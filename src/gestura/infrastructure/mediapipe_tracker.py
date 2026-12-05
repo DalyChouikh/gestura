@@ -50,8 +50,9 @@ class MediaPipeHandTracker:
         self._last_timestamp = timestamp_ms
         image = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb))
         result = self._landmarker.detect_for_video(image, timestamp_ms)
+        aspect = rgb.shape[1] / rgb.shape[0]
         return tuple(
-            self._to_hand(points, world, categories)
+            self._to_hand(points, world, categories, aspect)
             for points, world, categories in zip(
                 result.hand_landmarks, result.hand_world_landmarks, result.handedness, strict=True
             )
@@ -60,13 +61,14 @@ class MediaPipeHandTracker:
     def close(self) -> None:
         self._landmarker.close()
 
-    def _to_hand(self, points: Sequence[Any], world: Sequence[Any], categories: Sequence[Any]) -> Hand:
+    def _to_hand(self, points: Sequence[Any], world: Sequence[Any], categories: Sequence[Any], aspect: float) -> Hand:
         best = categories[0]
         return Hand(
             landmarks=_as_array(points),
             world=_as_array(world),
             handedness=resolve_handedness(best.category_name, mirrored=self._mirrored),
             score=float(best.score),
+            aspect=aspect,
         )
 
 

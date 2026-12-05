@@ -23,8 +23,10 @@ def make_hand(
     handedness: Handedness = Handedness.RIGHT,
     image_xy: tuple[float, float] = (0.5, 0.5),
     scale: float = 1.0,
+    pinch_gap: float = 0.004,
 ) -> Hand:
-    """``pinch``: 'index' or 'middle' puts the thumb tip on that fingertip. ``image_xy``: where INDEX_MCP appears."""
+    """``pinch``: 'index' or 'middle' puts the thumb tip ``pinch_gap`` metres beside that fingertip.
+    ``image_xy``: where INDEX_MCP appears. Image coordinates use the world offsets (aspect 1, depth 0)."""
     w = np.zeros((NUM_LANDMARKS, 3), np.float32)
     for name, (mcp, pip, dip, tip) in _CHAINS.items():
         x = _MCP_X[name]
@@ -37,10 +39,10 @@ def make_hand(
     if "thumb" in extended:
         w[L.THUMB_IP], w[L.THUMB_TIP] = (-0.07, 0.06, 0), (-0.10, 0.075, 0)
     else:
-        w[L.THUMB_IP], w[L.THUMB_TIP] = (-0.04, 0.06, -0.02), (-0.01, 0.07, -0.03)
+        w[L.THUMB_IP], w[L.THUMB_TIP] = (-0.04, 0.06, -0.02), (-0.03, 0.045, -0.02)
     if pinch is not None:
         tip = {"index": L.INDEX_TIP, "middle": L.MIDDLE_TIP}[pinch]
-        w[L.THUMB_TIP] = w[tip] + (0.004, -0.003, 0.0)
+        w[L.THUMB_TIP] = w[tip] + (-pinch_gap, -0.003, 0.0)  # on the side away from the next finger
     w *= scale
 
     image = np.zeros((NUM_LANDMARKS, 3), np.float32)

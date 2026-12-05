@@ -1,7 +1,13 @@
-"""Scale-invariant hand measurements computed from the 3-D world landmarks (metres).
+"""Scale-invariant hand measurements.
 
-Every distance is divided by the palm length (wrist -> middle-finger knuckle), so the values don't change with the
-hand's distance from the camera or the user's hand size.
+Every distance is divided by the palm length (wrist -> middle-finger knuckle) measured the same way, so the values
+don't change with the hand's distance from the camera or the user's hand size.
+
+- Pinches use the image landmarks (x, y and the model's relative depth, in true image proportions). Measured on a
+  real recording: while the thumb touched the index, the image distance was 0.12-0.20 palm lengths and 0.8-1.0 once
+  released, but the 3-D world landmarks still said 0.3-0.6, overlapping with a relaxed hand. See docs/DIFFICULTIES.md.
+- Finger extension uses the world landmarks: comparing a fingertip's and a middle joint's distance to the wrist is
+  a coarse check that tolerates their depth error.
 """
 
 from __future__ import annotations
@@ -41,18 +47,19 @@ def _dist(points: FloatArray, a: int, b: int) -> float:
     return float(np.linalg.norm(points[a] - points[b]))
 
 
-def palm_length(hand: Hand) -> float:
-    return max(_dist(hand.world, L.WRIST, L.MIDDLE_MCP), _MIN_PALM)
+def palm_length(points: FloatArray) -> float:
+    return max(_dist(points, L.WRIST, L.MIDDLE_MCP), _MIN_PALM)
 
 
 def hand_features(hand: Hand) -> HandFeatures:
     w = hand.world
-    palm = palm_length(hand)
+    image = hand.image_points()
+    palm = palm_length(image)
     fingers = tuple(_dist(w, tip, L.WRIST) > EXTENDED_RATIO * _dist(w, pip, L.WRIST) for tip, pip in _FINGERS)
     # Thumb: compare against the pinky knuckle, because the thumb folds across the palm rather than towards the wrist.
     thumb = _dist(w, L.THUMB_TIP, L.PINKY_MCP) > THUMB_EXTENDED_RATIO * _dist(w, L.THUMB_IP, L.PINKY_MCP)
     return HandFeatures(
-        pinch_index=_dist(w, L.THUMB_TIP, L.INDEX_TIP) / palm,
-        pinch_middle=_dist(w, L.THUMB_TIP, L.MIDDLE_TIP) / palm,
+        pinch_index=_dist(image, L.THUMB_TIP, L.INDEX_TIP) / palm,
+        pinch_middle=_dist(image, L.THUMB_TIP, L.MIDDLE_TIP) / palm,
         extended=(thumb, *fingers),  # type: ignore[arg-type]
     )

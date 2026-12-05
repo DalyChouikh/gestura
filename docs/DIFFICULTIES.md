@@ -62,3 +62,43 @@ woman_hands.jpg Left extended(T,I,M,R,P)= (True, True, True, True, True) pinch_i
 - After the fix, the same photo gives `open_palm`, and a thumbs-up photo correctly gives four curled fingers with the thumb extended.
 
 **Next.** The thresholds will be checked on our own recorded data in milestone 3. The live status panel shows the pinch values to help tune them.
+
+---
+
+## 2026-12-05 · Mouse unstable, missed clicks and clicks nobody made
+
+**Problem.** In the first live test of mouse mode, the user reported:
+- the cursor kept moving and wasn't accurate;
+- clicks were hard to make;
+- left or right clicks sometimes fired on their own.
+
+Rather than guess, we wrote a guided recorder (`tools/capture.py`, landmarks only) and an analysis script that replays a recording through the real controller (`tools/analyze_capture.py`). The user recorded 98 s in 7 steps: open palm, point still, point and move, left pinches, right pinches, drag, natural use.
+
+**Measured.**
+
+1. **The 3-D "world" landmarks can't see a pinch.**
+   - While the thumb touched the index tip, the world distance was still 0.3-0.6 palm lengths, the same range as a relaxed hand (down to 0.18).
+   - Result with the old threshold (0.30): only 1 of 5 left pinches was detected, and natural use produced 6 unwanted clicks.
+   - The same distance measured on the image (x, y and the model's relative depth, in true pixel proportions) is 0.12-0.20 when pinched and 0.8-1.0 when open.
+2. **The fingertip is the worst point to steer with.** During a pinch, which took ~5 frames (170 ms), the cursor would have moved:
+   - index fingertip: ~155 screen px;
+   - index knuckle: ~29 px;
+   - centre of the four knuckles: ~14 px.
+3. **The previous "steady click" trick caused the shaking.** It froze the fingertip offset while the thumb was within 0.60 palm lengths, using the noisy world distance. That distance crossed 0.60 back and forth, so the cursor jumped 22 times per minute by more than 20 px (median 31 px, worst 711 px).
+4. **The active box was in the wrong place.** While aiming at every part of the screen, the user's right hand stayed in x 0.48-0.91 and y 0.30-0.49 of the image. The box was x 0.20-0.80, so the left of the screen was out of comfortable reach.
+
+**Fix.**
+- Pinches are measured on the image. Thresholds 0.20 to press and 0.32 to release, chosen by replaying the recording:
+  - all 5 left pinches and all 8 right pinches detected;
+  - 1 wrong-button click;
+  - 1 unwanted click in natural use.
+- The cursor follows the knuckle centre.
+- Click rollback: when a button is pressed, the cursor goes back to where it was just before the fingers started closing (0.2 s window). The median gap between the cursor when the hand was last open and the click fell from 23 px to 5 px. Windows of 0.3 s and 0.45 s were worse (9 and 14 px).
+- After a rollback, the cursor catches up with the hand only while the hand moves.
+- Active box x 0.45-0.90, y 0.28-0.60, mirrored for a left hand.
+- Cursor shaking with a still hand: about 1 screen px RMS.
+
+**Lessons.**
+- A test that passes on synthetic hands proves the logic, not the thresholds.
+- Measure on recordings of real use before tuning anything.
+- The synthetic test hand also had to be corrected: its folded thumb sat on the middle fingertip, which made it a right-click pinch.

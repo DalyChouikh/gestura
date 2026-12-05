@@ -69,18 +69,27 @@ class Hand:
 
     ``landmarks``: (21, 3) float32. x and y are normalised to [0, 1] in the (mirrored) image; z is depth
     relative to the wrist, in roughly the same scale as x.
-    ``world``: (21, 3) float32 in metres, origin at the hand's centre (useful for scale-invariant gestures).
+    ``world``: (21, 3) float32 in metres, origin at the hand's centre. Its depth is estimated by the model and can
+    be off by several centimetres, so it's only used for coarse shape checks.
+    ``aspect``: width / height of the image the landmarks are normalised to.
     """
 
     landmarks: FloatArray
     world: FloatArray
     handedness: Handedness
     score: float
+    aspect: float = 1.0
 
     def __post_init__(self) -> None:
         for name in ("landmarks", "world"):
             if getattr(self, name).shape != (NUM_LANDMARKS, 3):
                 raise ValueError(f"{name} must have shape ({NUM_LANDMARKS}, 3)")
+        if self.aspect <= 0:
+            raise ValueError("aspect must be positive")
+
+    def image_points(self) -> FloatArray:
+        """Landmarks in true image proportions (all three axes in units of the image height)."""
+        return self.landmarks * np.array((self.aspect, 1.0, self.aspect), np.float32)
 
 
 @dataclass(frozen=True, slots=True, eq=False)

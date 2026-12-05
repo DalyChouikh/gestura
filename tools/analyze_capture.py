@@ -20,11 +20,17 @@ from typing import Any
 
 import numpy as np
 
-from gestura.application.mouse_control import ControlState, MouseController, map_to_region
+from gestura.application.mouse_control import (
+    ControlState,
+    MouseController,
+    knuckle_centre,
+    map_to_region,
+    view_region,
+)
 from gestura.core.paths import data_dir
 from gestura.core.settings import ControlSettings
 from gestura.domain.filters import OneEuroFilter
-from gestura.domain.geometry import hand_features
+from gestura.domain.geometry import HandFeatures, hand_features
 from gestura.domain.gestures import RulePoseClassifier
 from gestura.domain.hand import Hand, Handedness, Landmark, TrackingResult
 from gestura.domain.ports import MouseButton
@@ -56,14 +62,24 @@ class Capture:
     def found(self) -> np.ndarray:
         return ~np.isnan(self.image[:, 0, 0])
 
+    @property
+    def aspect(self) -> float:
+        width, height = self.meta["frame_size"]
+        return float(width / height)
+
     def control(self) -> ControlSettings:
-        raw = dict(self.meta["settings"]["control"])
-        raw["dominant_hand"] = Handedness(raw["dominant_hand"])
-        return ControlSettings(**raw)
+        """The current default settings, with the hand the user chose when recording."""
+        return ControlSettings(dominant_hand=Handedness(self.meta["settings"]["control"]["dominant_hand"]))
+
+    @property
+    def mirrored(self) -> bool:
+        return bool(self.meta["settings"]["camera"]["mirror"])
 
     def hands(self) -> list[Hand | None]:
         return [
-            Hand(self.image[i], self.world[i], Handedness(self.handedness[i]), float(self.score[i])) if found else None
+            Hand(self.image[i], self.world[i], Handedness(self.handedness[i]), float(self.score[i]), self.aspect)
+            if found
+            else None
             for i, found in enumerate(self.found())
         ]
 
@@ -130,14 +146,27 @@ class Replay:
 def replay(cap: Capture, settings: ControlSettings, hands: list[Hand | None]) -> Replay:
     settings = dataclasses.replace(settings, enabled_on_start=True)
     pointer = Recorder()
-    ctrl = MouseController(
-        settings, pointer, RulePoseClassifier(), mirrored=bool(cap.meta["settings"]["camera"]["mirror"])
-    )
+    ctrl = MouseController(settings, pointer, RulePoseClassifier(), mirrored=cap.mirrored)
     states = []
     for i, hand in enumerate(hands):
         pointer.frame = i
         states.append(ctrl.update(TrackingResult(int(cap.t_ms[i]), (hand,) if hand else (), 0.0)).state)
     return Replay(pointer.presses, pointer.moves, states)
+
+
+def click_drift(r: Replay, feats: list[HandFeatures | None], sw: int, sh: int, open_above: float = 0.6) -> float:
+    """Median cursor move between the last 'hand open' frame before each press and the press itself."""
+    moves = []
+    for frame, button in r.presses:
+        for k in range(frame - 1, max(frame - 30, 0), -1):
+            f = feats[k]
+            if f is None or k not in r.cursor or frame not in r.cursor:
+                break
+            if (f.pinch_index if button is MouseButton.LEFT else f.pinch_middle) > open_above:
+                (x0, y0), (x1, y1) = r.cursor[k], r.cursor[frame]
+                moves.append(float(np.hypot((x1 - x0) * sw, (y1 - y0) * sh)))
+                break
+    return float(np.median(moves)) if moves else float("nan")
 
 
 def presses_in(r: Replay, mask: np.ndarray, button: MouseButton) -> int:
@@ -156,7 +185,8 @@ def report(cap: Capture) -> None:  # noqa: PLR0915 - a linear report, clearer in
     s = cap.control()
     fw, fh = cap.meta["frame_size"]
     sw, sh = cap.meta["screen_size"]
-    gain = np.array([sw / ((s.region_right - s.region_left) * fw), sh / ((s.region_bottom - s.region_top) * fh)])
+    r_left, r_top, r_right, r_bottom = view_region(s)
+    gain = np.array([sw / ((r_right - r_left) * fw), sh / ((r_bottom - r_top) * fh)])
     found = cap.found()
     hands = cap.hands()
     feats = [hand_features(h) if h else None for h in hands]
@@ -165,7 +195,7 @@ def report(cap: Capture) -> None:  # noqa: PLR0915 - a linear report, clearer in
         f"Capture: {len(cap.t_ms)} frames in {seconds:.0f} s ({len(cap.t_ms) / seconds:.1f} fps), "
         f"camera {fw}x{fh}, screen {sw}x{sh}, cursor gain {gain[0]:.1f} x {gain[1]:.1f} screen px per camera px"
     )
-    print(f"Dominant hand setting: {s.dominant_hand}\n")
+    print(f"Replays use the current defaults with the recorded hand: {s}\n")
 
     print("== Tracking per phase ==")
     rows: list[tuple[object, ...]] = []
@@ -221,25 +251,34 @@ def report(cap: Capture) -> None:  # noqa: PLR0915 - a linear report, clearer in
         "pinch_index, ~1 right press per second in pinch_middle.\n"
     )
 
-    print("== Pinch thresholds: wanted presses vs unwanted presses ==")
-    no_click = np.logical_or.reduce([cap.mask(n) for n in NO_CLICK_PHASES])
+    print("== Pinch thresholds (replayed through the controller) ==")
+    print("Wanted: left presses in pinch_index, right presses in pinch_middle. Wrong: the other button there.")
+    print("Drift: median distance (screen px) between the cursor when the hand was last open and the click.\n")
     rows.clear()
-    for on in (0.15, 0.20, 0.25, 0.30):
-        for gap in (0.10, 0.15):
-            trial = dataclasses.replace(s, pinch_on=on, pinch_off=on + gap, pinch_guard=max(s.pinch_guard, on + gap))
-            r = replay(cap, trial, hands)
-            rows.append(
-                (
-                    on,
-                    on + gap,
-                    presses_in(r, cap.mask("pinch_index"), MouseButton.LEFT),
-                    presses_in(r, cap.mask("pinch_index"), MouseButton.RIGHT),
-                    presses_in(r, cap.mask("pinch_middle"), MouseButton.RIGHT),
-                    presses_in(r, cap.mask("pinch_middle"), MouseButton.LEFT),
-                    presses_in(r, no_click, MouseButton.LEFT) + presses_in(r, no_click, MouseButton.RIGHT),
+    for on in (0.18, 0.20, 0.22, 0.25):
+        for gap in (0.08, 0.12):
+            for rollback in (0.0, 0.2, 0.3, 0.45):
+                trial = dataclasses.replace(s, pinch_on=on, pinch_off=on + gap, click_rollback_s=rollback)
+                r = replay(cap, trial, hands)
+                left, right = cap.mask("pinch_index"), cap.mask("pinch_middle")
+                unwanted = [
+                    presses_in(r, cap.mask(n), MouseButton.LEFT) + presses_in(r, cap.mask(n), MouseButton.RIGHT)
+                    for n in NO_CLICK_PHASES
+                ]
+                wrong = presses_in(r, left, MouseButton.RIGHT) + presses_in(r, right, MouseButton.LEFT)
+                rows.append(
+                    (
+                        on,
+                        on + gap,
+                        rollback,
+                        presses_in(r, left, MouseButton.LEFT),
+                        presses_in(r, right, MouseButton.RIGHT),
+                        wrong,
+                        *unwanted,
+                        click_drift(r, feats, sw, sh),
+                    )
                 )
-            )
-    print(table(("on", "off", "L in L-phase", "R in L-phase", "R in R-phase", "L in R-phase", "any in no-click"), rows))
+    print(table(("on", "off", "rollback", "L wanted", "R wanted", "wrong", *NO_CLICK_PHASES, "drift px"), rows))
     print()
 
     print("== Cursor filter: shaking while still vs error while moving (screen px RMS, lower is better) ==")
@@ -248,8 +287,9 @@ def report(cap: Capture) -> None:  # noqa: PLR0915 - a linear report, clearer in
     raw = {}
     for name, m in (("still", still), ("moving", moving)):
         idx = np.flatnonzero(m)
-        tip = cap.image[idx][:, Landmark.INDEX_TIP, :2]
-        raw[name] = (idx, np.array([map_to_region(float(x), float(y), s) for x, y in tip]))
+        region = view_region(s)
+        points = [knuckle_centre(h) for h in (hands[i] for i in idx) if h is not None]
+        raw[name] = (idx, np.array([map_to_region(x if cap.mirrored else 1 - x, y, region) for x, y in points]))
     rows.clear()
     for min_cutoff in (0.3, 0.5, 1.0, 2.0):
         for beta in (0.5, 2.0, 5.0, 10.0):
