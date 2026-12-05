@@ -130,3 +130,22 @@ Replaying both recordings step by step, starting awake:
 - **Click counts in the mouse recording:** unchanged.
 
 **Still open.** In the second recording's natural-use step, the thumb stayed 0.18-0.30 from the index tip for 8 s, right at the click threshold, and the replay fired 4 left clicks. That step's instruction didn't say "no pinch", so we can't tell from the data whether those were wanted. This goes to the trained model of milestone 3, which will learn from labelled examples instead of one distance threshold.
+
+## 2026-12-05 · The first training recording was too fast
+
+**Problem.** The first recorder ran on a fixed timer: 2.5 s between segments and a 1.5 s window per swipe. The participant said the instructions came too fast. The recording showed it:
+- some swipes ended up to 1.4 s after the cue, nearly at the end of the 1.5 s window;
+- left swipes often left the image (hand found in 73% of those frames);
+- two pose segments held another pose: `thumbs_down/move` kept the thumb above its base with the index extended, and `two_fingers/move` was an L shape, not a V.
+
+Wrong labels are worse than missing data, because the model learns them.
+
+**Fix.** The session is now self-paced:
+- Space starts each new gesture, then a 3-2-1 countdown runs;
+- R redoes a segment;
+- each swipe waits until the hand is visible and still;
+- the swipe window is 2 s;
+- a warning appears when the hand is lost;
+- the pose instructions are more precise.
+
+That first recording is not used for training.
