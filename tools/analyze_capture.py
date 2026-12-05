@@ -13,6 +13,7 @@ import argparse
 import dataclasses
 import json
 import sys
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,12 +32,13 @@ from gestura.core.paths import data_dir
 from gestura.core.settings import ControlSettings
 from gestura.domain.filters import OneEuroFilter
 from gestura.domain.geometry import HandFeatures, hand_features
-from gestura.domain.gestures import RulePoseClassifier
+from gestura.domain.gestures import Pose, RulePoseClassifier
 from gestura.domain.hand import Hand, Handedness, Landmark, TrackingResult
 from gestura.domain.ports import MouseButton
 
 READY = -1
 SMOOTH_WINDOW = 9  # frames (0.3 s at 30 fps) for the drift-free reference signal
+MOUSE_PHASES = ("open_palm", "point_still", "point_move", "pinch_index", "pinch_middle", "drag", "natural")
 STILL_PHASES = ("open_palm", "point_still")
 NO_CLICK_PHASES = ("open_palm", "point_still", "point_move", "natural")
 
@@ -92,7 +94,7 @@ def load(path: Path) -> Capture:
 
 
 def latest_capture() -> Path:
-    files = sorted((data_dir() / "captures").glob("capture-*.npz"))
+    files = sorted((data_dir() / "captures").glob("capture-*.npz"), key=lambda p: p.stat().st_mtime)
     if not files:
         raise SystemExit("No capture found. Record one with: python tools/capture.py")
     return files[-1]
@@ -169,6 +171,53 @@ def click_drift(r: Replay, feats: list[HandFeatures | None], sw: int, sh: int, o
     return float(np.median(moves)) if moves else float("nan")
 
 
+@dataclass(frozen=True)
+class PhaseReplay:
+    left: int
+    right: int
+    sleeps: int
+    first_sleep_s: float  # seconds into the phase, NaN if it never slept
+
+
+def replay_phase(cap: Capture, settings: ControlSettings, hands: list[Hand | None], name: str) -> PhaseReplay | None:
+    """Replay one phase on its own, starting with mouse control awake (armed with the capture's first open palm)."""
+    classifier = RulePoseClassifier()
+    wake = next(
+        (
+            h
+            for h in hands
+            if h is not None
+            and h.handedness is settings.dominant_hand
+            and classifier.classify(h, hand_features(h)) is Pose.OPEN_PALM
+        ),
+        None,
+    )
+    if wake is None:
+        return None
+    pointer = Recorder()
+    ctrl = MouseController(
+        dataclasses.replace(settings, enabled_on_start=True, wake_hold_s=0.0),
+        pointer,
+        classifier,
+        mirrored=cap.mirrored,
+    )
+    idx = np.flatnonzero(cap.mask(name))
+    t0 = int(cap.t_ms[idx[0]])
+    ctrl.update(TrackingResult(t0 - 100, (wake,), 0.0))
+    sleeps, first_sleep, previous = 0, float("nan"), ControlState.ARMED
+    for i in idx:
+        hand = hands[i]
+        pointer.frame = int(i)
+        state = ctrl.update(TrackingResult(int(cap.t_ms[i]), (hand,) if hand else (), 0.0)).state
+        if previous is ControlState.ARMED and state is ControlState.SLEEPING:
+            sleeps += 1
+            if sleeps == 1:
+                first_sleep = (int(cap.t_ms[i]) - t0) / 1000
+        previous = state
+    left = sum(1 for _, b in pointer.presses if b is MouseButton.LEFT)
+    return PhaseReplay(left, len(pointer.presses) - left, sleeps, first_sleep)
+
+
 def presses_in(r: Replay, mask: np.ndarray, button: MouseButton) -> int:
     return sum(1 for frame, b in r.presses if b is button and mask[frame])
 
@@ -181,7 +230,44 @@ def table(headers: Iterable[str], rows: Iterable[Iterable[object]]) -> str:
     return "\n".join([lines[0], "  ".join("-" * w for w in widths), *lines[1:]])
 
 
-def report(cap: Capture) -> None:  # noqa: PLR0915 - a linear report, clearer in one place
+def report(cap: Capture) -> None:
+    overview(cap)
+    if set(MOUSE_PHASES) <= set(cap.phase_names):
+        mouse_report(cap)
+
+
+def overview(cap: Capture) -> None:
+    """Sections that apply to any recording script."""
+    s = cap.control()
+    found = cap.found()
+    hands = cap.hands()
+    feats = [hand_features(h) if h else None for h in hands]
+    classifier = RulePoseClassifier()
+    seconds = (cap.t_ms[-1] - cap.t_ms[0]) / 1000
+    print(f"Capture: {len(cap.t_ms)} frames in {seconds:.0f} s ({len(cap.t_ms) / seconds:.1f} fps)\n")
+    print("== Per phase: tracking, poses (rule classifier), pinch distances 5th/50th/95th ==")
+    rows: list[tuple[object, ...]] = []
+    for name in cap.phase_names:
+        m = cap.mask(name)
+        idx = [i for i in np.flatnonzero(m) if hands[i] is not None]
+        labels = cap.handedness[m & found]
+        dominant = float(np.mean(labels == str(s.dominant_hand))) if len(labels) else 0.0
+        poses = Counter(classifier.classify(hands[i], feats[i]).value for i in idx)  # type: ignore[arg-type]
+        top = ", ".join(f"{p} {n / max(len(idx), 1):.0%}" for p, n in poses.most_common(3))
+        pi = np.array([feats[i].pinch_index for i in idx])  # type: ignore[union-attr]
+        pm = np.array([feats[i].pinch_middle for i in idx])  # type: ignore[union-attr]
+        r = replay_phase(cap, s, hands, name)
+        clicks = f"{r.left}/{r.right}" if r else "-"
+        slept = (f"{r.sleeps} (first at {r.first_sleep_s:.1f} s)" if r.sleeps else "0") if r else "-"
+        rows.append(
+            (name, f"{found[m].mean():.0%}", f"{dominant:.0%}", top, percentiles(pi), percentiles(pm), clicks, slept)
+        )
+    headers = ("phase", "found", s.dominant_hand.value, "poses", "thumb-index", "thumb-middle", "clicks L/R", "sleeps")
+    print(table(headers, rows))
+    print("Clicks and sleeps: each phase replayed on its own, starting with mouse control awake.\n")
+
+
+def mouse_report(cap: Capture) -> None:  # noqa: PLR0915 - a linear report, clearer in one place
     s = cap.control()
     fw, fh = cap.meta["frame_size"]
     sw, sh = cap.meta["screen_size"]

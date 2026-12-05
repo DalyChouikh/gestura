@@ -36,3 +36,19 @@ def test_features_are_scale_invariant():
 def test_rule_classifier(extended, pinch, expected):
     hand = make_hand(extended=extended, pinch=pinch)
     assert RulePoseClassifier().classify(hand, hand_features(hand)) is expected
+
+
+def test_fist_is_told_apart_from_a_pinch_with_curled_fingers():
+    """Measured on real hands: a left pinch often curls middle, ring and pinky, but the index still reaches out."""
+    pinch = make_hand(extended=frozenset({"thumb", "index"}), pinch="index")
+    fist = make_hand(extended=FIST, pinch="index")  # thumb folded onto the index
+    classifier = RulePoseClassifier()
+    assert classifier.classify(pinch, hand_features(pinch)) is not Pose.FIST
+    assert classifier.classify(fist, hand_features(fist)) is Pose.FIST
+
+
+def test_reach_is_short_for_curled_fingers():
+    open_reach = hand_features(make_hand(extended=OPEN)).reach
+    fist_reach = hand_features(make_hand(extended=FIST)).reach
+    assert min(open_reach) > 1.5
+    assert max(fist_reach) < 1.1

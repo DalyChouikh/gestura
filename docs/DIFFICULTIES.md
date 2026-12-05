@@ -102,3 +102,31 @@ Rather than guess, we wrote a guided recorder (`tools/capture.py`, landmarks onl
 - A test that passes on synthetic hands proves the logic, not the thresholds.
 - Measure on recordings of real use before tuning anything.
 - The synthetic test hand also had to be corrected: its folded thumb sat on the middle fingertip, which made it a right-click pinch.
+
+---
+
+## 2026-12-05 · A fist looks like a pinch
+
+**Problem.** We added "hold a fist for 1 s" to put mouse control to sleep. The first mouse recording already showed a conflict. The old fist rule (no finger extended, using world landmarks) matched 79% of the frames where the user held a left pinch, because they pinch with middle, ring and pinky curled. A naive fist rule would have put the mouse to sleep in the middle of a drag.
+
+**Measured** on a second guided recording (`tools/capture.py --script sleep`: fist held, open-to-fist cycles, held pinches, natural use):
+
+1. **In a fist, the thumb lies on the index finger.** The thumb-index distance was 0.15-0.18 palm lengths, below the 0.20 click threshold, so a fist also looked like a left click.
+2. **What tells them apart is fingertip reach:** the distance from each fingertip to the wrist, in palm lengths, measured on the image.
+   - In a held fist, the index reached 0.83-0.90.
+   - The index alone is not enough: during a held pinch it went down to 0.87.
+   - Requiring all four fingertips below 1.1 matched 100% of the held fist and at most 1% of frames in every pinch, drag and natural-use step, in both recordings.
+   - In those other steps, the longest unbroken stretch was 0.2 s, far below the 1 s hold.
+
+**Fix.**
+- Fist = all four fingertips within 1.1 palm lengths of the wrist.
+- While the hand is a fist: no clicks, the cursor doesn't move, and any held button is released. After a fist, a new click needs both pinches to open first.
+- Holding the fist for `sleep_hold_s` (1 s) puts control to sleep.
+
+Replaying both recordings step by step, starting awake:
+- **Fist held:** sleeps after 1.0 s, 0 clicks.
+- **Open-to-fist cycles:** 4 sleeps, 0 clicks.
+- **Every other step:** 0 sleeps.
+- **Click counts in the mouse recording:** unchanged.
+
+**Still open.** In the second recording's natural-use step, the thumb stayed 0.18-0.30 from the index tip for 8 s, right at the click threshold, and the replay fired 4 left clicks. That step's instruction didn't say "no pinch", so we can't tell from the data whether those were wanted. This goes to the trained model of milestone 3, which will learn from labelled examples instead of one distance threshold.

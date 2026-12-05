@@ -6,6 +6,8 @@ don't change with the hand's distance from the camera or the user's hand size.
 - Pinches use the image landmarks (x, y and the model's relative depth, in true image proportions). Measured on a
   real recording: while the thumb touched the index, the image distance was 0.12-0.20 palm lengths and 0.8-1.0 once
   released, but the 3-D world landmarks still said 0.3-0.6, overlapping with a relaxed hand. See docs/DIFFICULTIES.md.
+- Fingertip reach (tip-to-wrist distance, image landmarks) tells a fist from a pinch: in a fist all four
+  fingertips curl into the palm, while in a pinch the index reaches out to meet the thumb.
 - Finger extension uses the world landmarks: comparing a fingertip's and a middle joint's distance to the wrist is
   a coarse check that tolerates their depth error.
 """
@@ -37,6 +39,7 @@ class HandFeatures:
     pinch_index: float  # thumb tip <-> index tip, in palm lengths
     pinch_middle: float  # thumb tip <-> middle tip, in palm lengths
     extended: tuple[bool, bool, bool, bool, bool]  # thumb, index, middle, ring, pinky
+    reach: tuple[float, float, float, float] = (2.0, 2.0, 2.0, 2.0)  # index..pinky tip to wrist, in palm lengths
 
     @property
     def extended_count(self) -> int:
@@ -62,4 +65,5 @@ def hand_features(hand: Hand) -> HandFeatures:
         pinch_index=_dist(image, L.THUMB_TIP, L.INDEX_TIP) / palm,
         pinch_middle=_dist(image, L.THUMB_TIP, L.MIDDLE_TIP) / palm,
         extended=(thumb, *fingers),  # type: ignore[arg-type]
+        reach=tuple(_dist(image, tip, L.WRIST) / palm for tip, _ in _FINGERS),  # type: ignore[arg-type]
     )

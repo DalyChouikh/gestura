@@ -19,6 +19,7 @@ Everything runs on your computer. No image is saved or sent anywhere.
 |---|---|
 | Thumb + index pinch | Left click. Keep pinching and move to drag. Two quick pinches make a double click |
 | Thumb + middle pinch | Right click |
+| Fist held for 1 s | Back to sleep (a fist never clicks and freezes the cursor) |
 | Hand out of view for 2.5 s | Back to sleep |
 | Ctrl+Alt+G | Mouse control on/off at any time |
 
@@ -66,7 +67,7 @@ Settings and logs live in `%LOCALAPPDATA%\Gestura\`. Advanced mouse settings are
 - `click_rollback_s`: a click is placed where the cursor was just before your fingers started closing, looking back at most this long;
 - `region_*`: the active rectangle, as fractions of the image;
 - `smoothing_min_cutoff` / `smoothing_beta`: steadiness versus lag of the cursor;
-- `wake_hold_s` and `sleep_after_s`: timings;
+- `wake_hold_s`, `sleep_hold_s` and `sleep_after_s`: timings;
 - `hotkey`: the global shortcut.
 
 ## Architecture
@@ -107,6 +108,7 @@ Measuring and tuning with real hands:
 
 ```powershell
 python tools/capture.py          # guided 2-minute recording of hand landmarks (no images saved)
+python tools/capture.py --script sleep   # 1 minute: fist vs pinches and normal use
 python tools/analyze_capture.py  # tracking quality, jitter, pinch distances, replayed clicks, filter trade-offs
 ```
 

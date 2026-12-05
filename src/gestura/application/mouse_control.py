@@ -4,7 +4,11 @@ States
 - DISABLED: switched off by the user (toggle or global hotkey). Nothing is sent to the system.
 - SLEEPING: enabled but waiting. Holding an open palm for ``wake_hold_s`` arms it.
 - ARMED: the hand drives the cursor. A thumb-index pinch holds the left button (click, or drag while held). A
-  thumb-middle pinch holds the right button. If the hand is gone for ``sleep_after_s``, it sleeps again.
+  thumb-middle pinch holds the right button. Holding a fist for ``sleep_hold_s``, or the hand being gone for
+  ``sleep_after_s``, puts it back to sleep.
+
+A fist folds the thumb over the index, which also looks like a pinch, so while the hand is a fist nothing is clicked
+and the cursor doesn't move; after it, a new click needs the fingers to open first.
 
 Design choices, each measured on a real recording (``tools/analyze_capture.py``, see docs/DIFFICULTIES.md):
 - The cursor follows the centre of the four knuckles. During a pinch it moved ~14 screen px, against ~29 px for
@@ -53,7 +57,7 @@ class ControlStatus:
 
     state: ControlState
     pose: Pose = Pose.NONE
-    wake_progress: float = 0.0  # 0..1 while an open palm is held during SLEEPING
+    hold_progress: float = 0.0  # 0..1 while the wake (open palm) or sleep (fist) gesture is held
     features: HandFeatures | None = None
     anchor: Point | None = None  # in image coordinates (what the preview shows)
     cursor: Point | None = None  # normalised desktop coordinates
@@ -124,7 +128,8 @@ class MouseController:
         self._history: deque[_Sample] = deque(maxlen=_HISTORY)
         self._hand_point: Point | None = None  # last filtered hand position, in screen units
         self._offset: Point = (0.0, 0.0)  # cursor minus hand position, left by a click rollback
-        self._palm_since: float | None = None
+        self._hold_since: float | None = None  # when the current wake or sleep gesture started
+        self._await_release = False  # after a fist: no click until both pinches have opened
         self._last_seen = 0.0
 
     # ------------------------------------------------------------------------------------------- public API
@@ -149,7 +154,7 @@ class MouseController:
 
         hand = self._dominant(tracking.hands)
         if hand is None:
-            self._palm_since = None
+            self._hold_since = None
             if self._state is ControlState.ARMED and now - self._last_seen > self._s.sleep_after_s:
                 self._enter(ControlState.SLEEPING)
             return ControlStatus(self._state, button=self._button)
@@ -167,19 +172,37 @@ class MouseController:
         self._release_button()
 
     # -------------------------------------------------------------------------------------------- internals
+    def _held_for(self, now: float, holding: bool) -> float:
+        """Seconds the current wake/sleep gesture has been held (0 when it isn't)."""
+        if not holding:
+            self._hold_since = None
+            return 0.0
+        if self._hold_since is None:
+            self._hold_since = now
+        return now - self._hold_since
+
     def _update_sleeping(self, now: float, pose: Pose, features: HandFeatures, anchor: Point) -> ControlStatus:
-        if pose is not Pose.OPEN_PALM:
-            self._palm_since = None
-            return ControlStatus(self._state, pose, 0.0, features, anchor)
-        if self._palm_since is None:
-            self._palm_since = now
-        held = now - self._palm_since
-        if held < self._s.wake_hold_s:
-            return ControlStatus(self._state, pose, held / self._s.wake_hold_s, features, anchor)
+        held = self._held_for(now, pose is Pose.OPEN_PALM)
+        if pose is not Pose.OPEN_PALM or held < self._s.wake_hold_s:
+            progress = held / self._s.wake_hold_s if self._s.wake_hold_s else 0.0
+            return ControlStatus(self._state, pose, progress, features, anchor)
         self._enter(ControlState.ARMED)
         return self._update_armed(now, pose, features, anchor)
 
+    def _update_fist(self, now: float, pose: Pose, features: HandFeatures, anchor: Point) -> ControlStatus:
+        """A fist ends any drag, freezes the cursor and, held long enough, puts control to sleep."""
+        self._release_button()
+        self._await_release = True
+        held = self._held_for(now, holding=True)
+        if held >= self._s.sleep_hold_s:
+            self._enter(ControlState.SLEEPING)
+            return ControlStatus(self._state, pose, 0.0, features, anchor)
+        return ControlStatus(self._state, pose, held / self._s.sleep_hold_s, features, anchor)
+
     def _update_armed(self, now: float, pose: Pose, features: HandFeatures, anchor: Point) -> ControlStatus:
+        if pose is Pose.FIST:
+            return self._update_fist(now, pose, features, anchor)
+        self._held_for(now, holding=False)
         cursor = self._follow(now, anchor)
         self._history.append(_Sample(now, cursor, features.pinch_index, features.pinch_middle))
         press, release = self._button_changes(features)
@@ -190,7 +213,7 @@ class MouseController:
             self._release_button()
         if press is not None:
             self._press(press)
-        return ControlStatus(self._state, pose, 1.0, features, anchor, cursor, self._button)
+        return ControlStatus(self._state, pose, 0.0, features, anchor, cursor, self._button)
 
     def _follow(self, now: float, anchor: Point) -> Point:
         """Smoothed hand position on screen, plus what is left of a click rollback offset."""
@@ -218,6 +241,9 @@ class MouseController:
         """(button to press, whether to release the held one) for this frame."""
         left = self._pinch[MouseButton.LEFT].update(f.pinch_index)
         right = self._pinch[MouseButton.RIGHT].update(f.pinch_middle)
+        if self._await_release:
+            self._await_release = left or right
+            return None, False
         if self._button is None:
             # Both may be "on" when the fingers bunch together; the tighter pinch wins.
             if left and (not right or f.pinch_index <= f.pinch_middle):
@@ -229,7 +255,8 @@ class MouseController:
         if state is self._state:
             return
         self._release_button()
-        self._palm_since = None
+        self._hold_since = None
+        self._await_release = False
         self._history.clear()
         self._hand_point = None
         self._offset = (0.0, 0.0)

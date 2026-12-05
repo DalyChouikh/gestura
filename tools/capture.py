@@ -3,8 +3,11 @@
 Shows the webcam with on-screen instructions and records, for every frame, the 21 hand landmarks (image and world
 coordinates), handedness and confidence. No image is saved.
 
-    python tools/capture.py              # about 2 minutes, saved to %LOCALAPPDATA%\\Gestura\\captures\\
+    python tools/capture.py                   # mouse script, about 2 minutes
+    python tools/capture.py --script sleep    # fist (sleep gesture) vs pinches and normal use, about 1 minute
     python tools/capture.py --out x.npz
+
+Recordings are saved to %LOCALAPPDATA%\\Gestura\\captures\\ unless --out is given.
 
 Esc aborts without saving.
 """
@@ -44,7 +47,7 @@ class Phase:
     instruction: str
 
 
-PHASES = (
+MOUSE = (
     Phase("open_palm", 6, "Hold an OPEN PALM still (this wakes the mouse)"),
     Phase("point_still", 8, "POINT with your index finger, keep your hand STILL"),
     Phase("point_move", 12, "POINT and move SLOWLY around the dashed box. No pinching"),
@@ -53,13 +56,21 @@ PHASES = (
     Phase("drag", 12, "Pinch thumb + index, HOLD it, move, release. Repeat"),
     Phase("natural", 15, "Use your hand naturally: point, move, turn it. NO pinches"),
 )
+SLEEP = (
+    Phase("fist_hold", 8, "Make a FIST (thumb folded over your fingers) and HOLD it"),
+    Phase("fist_cycles", 15, "Open your hand, then close it into a FIST for ~1 s. Repeat"),
+    Phase("pinch_hold", 10, "Pinch thumb + INDEX and HOLD it while moving (like a drag)"),
+    Phase("pinch_middle_hold", 8, "Pinch thumb + MIDDLE and HOLD it"),
+    Phase("natural", 15, "Use your hand naturally: move, turn, point. NO fist"),
+)
+SCRIPTS = {"mouse": MOUSE, "sleep": SLEEP}
 
 
-def _schedule() -> list[tuple[int, float, str]]:
+def _schedule(phases: tuple[Phase, ...]) -> list[tuple[int, float, str]]:
     """(phase index, duration, text) including the pauses before each phase."""
     steps: list[tuple[int, float, str]] = []
-    for i, phase in enumerate(PHASES):
-        steps.append((READY, READY_S, f"Get ready ({i + 1}/{len(PHASES)}): {phase.instruction}"))
+    for i, phase in enumerate(phases):
+        steps.append((READY, READY_S, f"Get ready ({i + 1}/{len(phases)}): {phase.instruction}"))
         steps.append((i, phase.seconds, phase.instruction))
     return steps
 
@@ -93,13 +104,14 @@ class Recording:
         self.image.append(first.landmarks if first else empty)
         self.world.append(first.world if first else empty)
 
-    def save(self, path: Path, settings: Settings, frame_size: tuple[int, int]) -> None:
+    def save(self, path: Path, settings: Settings, frame_size: tuple[int, int], script: str) -> None:
         meta = {
             "version": __version__,
             "created": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "script": script,
             "frame_size": frame_size,
             "screen_size": _screen_size(),
-            "phases": [asdict(p) for p in PHASES],
+            "phases": [asdict(p) for p in SCRIPTS[script]],
             "settings": asdict(settings),
         }
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -131,12 +143,12 @@ def _draw(frame_bgr: np.ndarray, result: FrameResult, settings: Settings, text: 
     cv2.rectangle(frame_bgr, (0, 40), (int(w * progress), 44), (255, 139, 109), -1)
 
 
-def run(out: Path) -> int:
+def run(out: Path, script: str = "mouse") -> int:
     settings = Settings.load(settings_file())
     recording = Recording()
     frame_size = (settings.camera.width, settings.camera.height)
     with build_engine(settings) as engine:
-        for phase, seconds, text in _schedule():
+        for phase, seconds, text in _schedule(SCRIPTS[script]):
             started = time.monotonic()
             while (elapsed := time.monotonic() - started) < seconds:
                 result = engine.step()
@@ -152,7 +164,7 @@ def run(out: Path) -> int:
                     print("Aborted, nothing saved.")
                     return 1
     cv2.destroyAllWindows()
-    recording.save(out, settings, frame_size)
+    recording.save(out, settings, frame_size, script)
     print(f"Saved {len(recording.t_ms)} frames to {out}")
     return 0
 
@@ -160,12 +172,13 @@ def run(out: Path) -> int:
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    default = data_dir() / "captures" / time.strftime("capture-%Y%m%d-%H%M%S.npz")
-    parser.add_argument("--out", type=Path, default=default)
+    parser.add_argument("--script", choices=sorted(SCRIPTS), default="mouse", help="which guided steps to record")
+    parser.add_argument("--out", type=Path)
     args = parser.parse_args()
+    out = args.out or data_dir() / "captures" / time.strftime(f"capture-{args.script}-%Y%m%d-%H%M%S.npz")
     configure_logging("WARNING")
     try:
-        return run(args.out)
+        return run(out, args.script)
     except FrameSourceError as exc:
         print(f"Camera problem: {exc}. Close Gestura or any other app using the camera, then try again.")
         return 2

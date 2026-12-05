@@ -135,13 +135,13 @@ class PreviewWidget(QWidget):
             painter.setPen(QColor(theme.MUTED))
             painter.setFont(_font(8.5 * unit))
             painter.drawText(QRectF(box.x() + 14 * unit, box.y() + 34 * unit, box.width(), 22 * unit), detail)
-        if control.state is ControlState.SLEEPING and control.wake_progress > 0:
+        if control.hold_progress > 0:
             bar = QRectF(box.x() + 14 * unit, box.bottom() - 9 * unit, box.width() - 28 * unit, 4 * unit)
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(theme.SURFACE_HI))
             painter.drawRoundedRect(bar, 2 * unit, 2 * unit)
             painter.setBrush(QColor(theme.SUCCESS))
-            filled = QRectF(bar.x(), bar.y(), bar.width() * min(control.wake_progress, 1.0), bar.height())
+            filled = QRectF(bar.x(), bar.y(), bar.width() * min(control.hold_progress, 1.0), bar.height())
             painter.drawRoundedRect(filled, 2 * unit, 2 * unit)
 
     def _hud_text(self, control: ControlStatus) -> tuple[str, str, str]:
@@ -151,8 +151,10 @@ class PreviewWidget(QWidget):
             return "Mouse control off", f"Press {self._hotkey} or the Mouse button", theme.MUTED
         if control.state is ControlState.SLEEPING:
             return "Sleeping", "Hold an open palm to wake", theme.WARNING
+        if control.hold_progress > 0:
+            return "Going to sleep", "Keep holding the fist", theme.WARNING
         held = f"{control.button.value.capitalize()} button held" if control.button is not None else ""
-        return "Mouse active", held or measures, theme.SUCCESS
+        return "Mouse active", held or measures or "Hold a fist to sleep", theme.SUCCESS
 
     @staticmethod
     def _draw_pill(painter: QPainter, text: str, anchor: QPointF, color: QColor, unit: float) -> None:

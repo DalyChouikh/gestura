@@ -74,6 +74,7 @@ class ControlSettings:
     hotkey: str = "Ctrl+Alt+G"
     wake_hold_s: float = 0.8
     sleep_after_s: float = 2.5
+    sleep_hold_s: float = 1.0  # holding a fist this long puts mouse control to sleep
     pinch_on: float = 0.20
     pinch_off: float = 0.32
     click_rollback_s: float = 0.2  # a click lands where the cursor was before the fingers started closing
@@ -85,7 +86,10 @@ class ControlSettings:
     smoothing_beta: float = 10.0
 
     def __post_init__(self) -> None:
-        _require(self.wake_hold_s >= 0 and self.sleep_after_s > 0, "control timings must be positive")
+        _require(
+            self.wake_hold_s >= 0 and self.sleep_after_s > 0 and self.sleep_hold_s >= 0,
+            "control timings must be positive",
+        )
         _require(0 < self.pinch_on < self.pinch_off, "control.pinch_on must be > 0 and < pinch_off")
         _require(self.click_rollback_s >= 0, "control.click_rollback_s must not be negative")
         _require(0 <= self.region_left < self.region_right <= 1, "control region x must satisfy 0 <= left < right <= 1")
