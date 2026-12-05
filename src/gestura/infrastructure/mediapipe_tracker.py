@@ -25,8 +25,9 @@ class MediaPipeHandTracker:
     and only re-runs the palm detector when tracking is lost, which is several times faster than per-image
     detection.
 
-    MediaPipe labels handedness assuming a mirrored (selfie) image. Pass ``mirrored=False`` when frames are not
-    flipped so that "Left"/"Right" still describe the user's real hands.
+    Handedness: tested on 2026-12-05 with a real webcam. On mirrored (selfie) frames, MediaPipe's raw label was
+    the opposite of the user's real hand (right hand -> "Left"). The label is therefore swapped when ``mirrored``
+    is true, so "Left"/"Right" always name the user's real hands (see docs/DIFFICULTIES.md).
     """
 
     def __init__(self, model_path: Path, settings: TrackingSettings, *, mirrored: bool = True) -> None:
@@ -61,15 +62,18 @@ class MediaPipeHandTracker:
 
     def _to_hand(self, points: Sequence[Any], world: Sequence[Any], categories: Sequence[Any]) -> Hand:
         best = categories[0]
-        handedness = Handedness(best.category_name)
-        if not self._mirrored:
-            handedness = _SWAP[handedness]
         return Hand(
             landmarks=_as_array(points),
             world=_as_array(world),
-            handedness=handedness,
+            handedness=resolve_handedness(best.category_name, mirrored=self._mirrored),
             score=float(best.score),
         )
+
+
+def resolve_handedness(raw_label: str, *, mirrored: bool) -> Handedness:
+    """Map MediaPipe's label to the user's real hand (raw label is inverted on mirrored frames, measured)."""
+    handedness = Handedness(raw_label)
+    return _SWAP[handedness] if mirrored else handedness
 
 
 def _as_array(points: Sequence[Any]) -> np.ndarray:

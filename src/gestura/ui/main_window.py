@@ -26,7 +26,10 @@ from PySide6.QtWidgets import (
 
 from gestura import APP_NAME
 from gestura.application.engine import FrameResult
+from gestura.application.mouse_control import region_in_image
 from gestura.core.settings import Settings
+from gestura.domain.hand import Handedness
+from gestura.ui.hotkey import GlobalHotkey
 from gestura.ui.preview import PreviewWidget
 from gestura.ui.widgets import Card, StatTile, StatusPill, repolish, styled
 from gestura.ui.worker import FramePacket, TrackingWorker
@@ -57,6 +60,7 @@ class MainWindow(QMainWindow):
         self._latest: FrameResult | None = None
         self._restart_requested = False
         self._state = State.IDLE
+        self._control_enabled = settings.control.enabled_on_start
 
         self.setWindowTitle(APP_NAME)
         self.resize(1180, 720)
@@ -66,6 +70,12 @@ class MainWindow(QMainWindow):
         self._stats_timer.setInterval(STATS_REFRESH_MS)
         self._stats_timer.timeout.connect(self._refresh_stats)
         self._set_state(State.IDLE)
+        self._set_control_enabled(self._control_enabled)
+        self._refresh_overlay_options()
+        self._hotkey = GlobalHotkey(settings.control.hotkey, self)
+        self._hotkey.activated.connect(self._mouse_toggle.toggle)
+        if not self._hotkey.register():
+            self.statusBar().showMessage(f"Global hotkey {settings.control.hotkey} unavailable; use the Mouse button")
 
     # ------------------------------------------------------------------------------------------------- layout
     def _build_ui(self) -> None:
@@ -90,12 +100,20 @@ class MainWindow(QMainWindow):
         titles = QVBoxLayout()
         titles.setSpacing(0)
         titles.addWidget(styled(QLabel(APP_NAME), "title"))
-        titles.addWidget(styled(QLabel("Hand tracking preview"), "subtitle"))
+        titles.addWidget(styled(QLabel("Hand gesture control"), "subtitle"))
         header.addLayout(titles)
         header.addStretch(1)
         self._pill = StatusPill()
         header.addWidget(self._pill, 0, Qt.AlignmentFlag.AlignVCenter)
         header.addSpacing(8)
+        self._mouse_toggle = styled(QPushButton("Mouse off"), "mouse")
+        self._mouse_toggle.setCheckable(True)
+        self._mouse_toggle.setMinimumWidth(110)
+        self._mouse_toggle.setToolTip(
+            f"Let your hand control the mouse ({self._settings.control.hotkey} from anywhere)"
+        )
+        self._mouse_toggle.toggled.connect(self._set_control_enabled)
+        header.addWidget(self._mouse_toggle)
         self._toggle = styled(QPushButton("Start"), "primary")
         self._toggle.setMinimumWidth(110)
         self._toggle.setShortcut(QKeySequence("Ctrl+Return"))
@@ -152,6 +170,14 @@ class MainWindow(QMainWindow):
         self._mirror.setChecked(cam.mirror)
         self._mirror.toggled.connect(lambda on: self._update_camera(mirror=on))
         form.addRow(self._mirror)
+
+        self._hand_choice = QComboBox()
+        hands = (Handedness.RIGHT, Handedness.LEFT)
+        self._hand_choice.addItems([f"{h} hand" for h in hands])
+        self._hand_choice.setCurrentIndex(hands.index(self._settings.control.dominant_hand))
+        self._hand_choice.setToolTip("Only this hand controls the mouse")
+        self._hand_choice.currentIndexChanged.connect(lambda i: self._update_control(dominant_hand=hands[i]))
+        form.addRow("Mouse hand", self._hand_choice)
         card.body.addLayout(form)
         return card
 
@@ -171,8 +197,12 @@ class MainWindow(QMainWindow):
     def _update_tracking(self, **changes: Any) -> None:
         self._apply_settings(replace(self._settings, tracking=replace(self._settings.tracking, **changes)))
 
+    def _update_control(self, **changes: Any) -> None:
+        self._apply_settings(replace(self._settings, control=replace(self._settings.control, **changes)))
+
     def _apply_settings(self, settings: Settings) -> None:
         self._settings = settings
+        self._refresh_overlay_options()
         try:
             self._save_settings(self._settings)
         except OSError as exc:
@@ -181,6 +211,20 @@ class MainWindow(QMainWindow):
         if self._thread is not None:  # apply immediately by restarting the pipeline
             self._restart_requested = True
             self._stop_tracking()
+
+    def _refresh_overlay_options(self) -> None:
+        s = self._settings
+        self._preview.set_overlay_options(region_in_image(s.control, mirrored=s.camera.mirror), s.control.hotkey)
+
+    @Slot(bool)
+    def _set_control_enabled(self, enabled: bool) -> None:
+        self._control_enabled = enabled
+        if self._mouse_toggle.isChecked() != enabled:
+            self._mouse_toggle.setChecked(enabled)  # re-enters this slot once, harmlessly
+        self._mouse_toggle.setText("Mouse on" if enabled else "Mouse off")
+        if self._worker is not None:
+            self._worker.set_control_enabled(enabled)
+        self.statusBar().showMessage("Mouse control on: hold an open palm to wake" if enabled else "Mouse control off")
 
     # ------------------------------------------------------------------------------------------- tracking life
     @Slot()
@@ -194,7 +238,7 @@ class MainWindow(QMainWindow):
     def _start_tracking(self) -> None:
         self._latest = None
         self._thread = QThread(self)
-        self._worker = TrackingWorker(self._settings)
+        self._worker = TrackingWorker(self._settings, self._control_enabled)
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
         self._worker.frame_ready.connect(self._on_frame)
@@ -217,8 +261,9 @@ class MainWindow(QMainWindow):
     def _on_frame(self, packet: FramePacket) -> None:
         if self._state is State.STARTING:
             self._set_state(State.LIVE)
-        self._latest = packet.result
-        self._preview.show_frame(packet.image, packet.result.tracking.hands)
+        frame = packet.frame.frame
+        self._latest = frame
+        self._preview.show_frame(packet.image, frame.tracking.hands, packet.frame.control)
         if self._worker is not None:
             self._worker.frame_consumed()
 
@@ -267,6 +312,7 @@ class MainWindow(QMainWindow):
     # ---------------------------------------------------------------------------------------------- shutdown
     @override
     def closeEvent(self, event: QCloseEvent) -> None:
+        self._hotkey.unregister()
         if self._thread is not None:
             self._restart_requested = False
             if self._worker is not None:

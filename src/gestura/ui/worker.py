@@ -1,4 +1,4 @@
-"""Runs the tracking engine on a background thread and hands frames to the GUI without ever blocking it."""
+"""Runs a Gestura session on a background thread and hands frames to the GUI without ever blocking it."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ from dataclasses import dataclass
 from PySide6.QtCore import QObject, Signal, Slot
 from PySide6.QtGui import QImage
 
-from gestura.application.engine import FrameResult
-from gestura.bootstrap import build_engine
+from gestura.application.session import Session, SessionFrame
+from gestura.bootstrap import build_session
 from gestura.core.settings import Settings
 from gestura.domain.ports import FrameSourceError, ImageArray
 from gestura.infrastructure.model_store import ModelStoreError
@@ -21,7 +21,7 @@ log = logging.getLogger(__name__)
 @dataclass(frozen=True, slots=True, eq=False)
 class FramePacket:
     image: QImage
-    result: FrameResult
+    frame: SessionFrame
 
 
 def to_qimage(rgb: ImageArray) -> QImage:
@@ -31,10 +31,11 @@ def to_qimage(rgb: ImageArray) -> QImage:
 
 
 class TrackingWorker(QObject):
-    """Lives on a ``QThread``. Call ``stop()`` from any thread; ``finished`` is emitted exactly once.
+    """Lives on a ``QThread``. ``stop``, ``frame_consumed`` and ``set_control_enabled`` may be called from any
+    thread; ``finished`` is emitted exactly once.
 
-    Back-pressure: a new frame is only emitted after the GUI called ``frame_consumed()``, so if painting is ever
-    slower than the camera, old frames are dropped instead of queuing up and adding lag.
+    Back-pressure: a frame is only sent to the GUI after it called ``frame_consumed()``, so if painting is ever
+    slower than the camera, frames are dropped for display. The mouse controller still runs on every frame.
     """
 
     frame_ready = Signal(object)  # FramePacket
@@ -42,9 +43,11 @@ class TrackingWorker(QObject):
     failed = Signal(str)
     finished = Signal()
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, control_enabled: bool) -> None:
         super().__init__()
         self._settings = settings
+        self._control_enabled = control_enabled
+        self._session: Session | None = None
         self._stop = threading.Event()
         self._gui_ready = threading.Event()
         self._gui_ready.set()
@@ -55,19 +58,26 @@ class TrackingWorker(QObject):
     def frame_consumed(self) -> None:
         self._gui_ready.set()
 
+    def set_control_enabled(self, enabled: bool) -> None:
+        self._control_enabled = enabled
+        if (session := self._session) is not None:
+            session.set_control_enabled(enabled)
+
     @Slot()
     def run(self) -> None:
         try:
             self.status_changed.emit("Loading hand model…")
-            engine = build_engine(self._settings, progress=self._report_download)
+            session = build_session(self._settings, progress=self._report_download)
+            self._session = session  # publish first, then apply: no lost update from set_control_enabled
+            session.set_control_enabled(self._control_enabled)
             self.status_changed.emit("Opening camera…")
-            with engine:
-                self.status_changed.emit(engine.source_description)
+            with session:
+                self.status_changed.emit(session.source_description)
                 while not self._stop.is_set():
-                    result = engine.step()
-                    if result is not None and self._gui_ready.is_set():
+                    frame = session.step()
+                    if frame is not None and self._gui_ready.is_set():
                         self._gui_ready.clear()
-                        self.frame_ready.emit(FramePacket(to_qimage(result.frame_rgb), result))
+                        self.frame_ready.emit(FramePacket(to_qimage(frame.frame.frame_rgb), frame))
         except (FrameSourceError, ModelStoreError) as exc:
             log.error("%s", exc)
             self.failed.emit(str(exc))
@@ -75,6 +85,7 @@ class TrackingWorker(QObject):
             log.exception("Tracking stopped by an unexpected error")
             self.failed.emit("Unexpected error. Details are in the log file.")
         finally:
+            self._session = None
             self.finished.emit()
 
     def _report_download(self, done: int, total: int) -> None:

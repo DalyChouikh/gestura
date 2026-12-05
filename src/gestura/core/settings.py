@@ -16,6 +16,8 @@ from enum import Enum, StrEnum
 from pathlib import Path
 from typing import Any, get_type_hints
 
+from gestura.domain.hand import Handedness
+
 log = logging.getLogger(__name__)
 
 
@@ -59,9 +61,37 @@ class TrackingSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class ControlSettings:
+    """Mouse control. Pinch values are thumb-to-fingertip distances in palm lengths; the region is the part of the
+    camera image (fractions of width/height, mirrored view) that maps to the whole screen."""
+
+    enabled_on_start: bool = False
+    dominant_hand: Handedness = Handedness.RIGHT
+    hotkey: str = "Ctrl+Alt+G"
+    wake_hold_s: float = 0.8
+    sleep_after_s: float = 2.5
+    pinch_on: float = 0.30
+    pinch_off: float = 0.45
+    region_left: float = 0.20
+    region_right: float = 0.80
+    region_top: float = 0.15
+    region_bottom: float = 0.70
+    smoothing_min_cutoff: float = 1.0
+    smoothing_beta: float = 10.0
+
+    def __post_init__(self) -> None:
+        _require(self.wake_hold_s >= 0 and self.sleep_after_s > 0, "control timings must be positive")
+        _require(0 < self.pinch_on < self.pinch_off, "control.pinch_on must be > 0 and < pinch_off")
+        _require(0 <= self.region_left < self.region_right <= 1, "control region x must satisfy 0 <= left < right <= 1")
+        _require(0 <= self.region_top < self.region_bottom <= 1, "control region y must satisfy 0 <= top < bottom <= 1")
+        _require(self.smoothing_min_cutoff > 0 and self.smoothing_beta >= 0, "invalid smoothing parameters")
+
+
+@dataclass(frozen=True, slots=True)
 class Settings:
     camera: CameraSettings = field(default_factory=CameraSettings)
     tracking: TrackingSettings = field(default_factory=TrackingSettings)
+    control: ControlSettings = field(default_factory=ControlSettings)
 
     @classmethod
     def load(cls, path: Path) -> Settings:
@@ -125,6 +155,9 @@ def _from_mapping[T](cls: type[T], data: Mapping[str, Any]) -> T:
 def _coerce(expected: type, raw: Any) -> Any:
     if expected is bool:
         _require(isinstance(raw, bool), "expected true/false")
+        return raw
+    if expected is str:
+        _require(isinstance(raw, str), "expected a string")
         return raw
     if expected is int:
         _require(isinstance(raw, int) and not isinstance(raw, bool), "expected an integer")

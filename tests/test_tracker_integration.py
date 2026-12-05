@@ -32,3 +32,13 @@ def test_repeated_timestamps_are_tolerated(tracker):
     frame = np.zeros((240, 320, 3), np.uint8)
     tracker.detect(frame, 10)
     tracker.detect(frame, 10)  # would raise inside MediaPipe without the guard
+
+
+@pytest.mark.parametrize(
+    ("raw", "mirrored", "expected"),
+    [("Left", True, "Right"), ("Right", True, "Left"), ("Left", False, "Left"), ("Right", False, "Right")],
+)
+def test_handedness_follows_the_real_hand(raw, mirrored, expected):
+    from gestura.infrastructure.mediapipe_tracker import resolve_handedness
+
+    assert resolve_handedness(raw, mirrored=mirrored) == expected

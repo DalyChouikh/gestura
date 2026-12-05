@@ -1,7 +1,7 @@
 # Gestura — control your Windows PC with hand gestures
 
 **Computer Vision project · ING-A3-04 · Mohamed Ali CHOUIKH & Younes CHOUIKH**
-Status: design draft, waiting for teacher approval of the topic (the project PDF requires prior validation for topics outside its list).
+Status: topic approved by the teacher. Milestones 1 and 2 are done (see section 6).
 
 ## 1. Goal
 
@@ -89,7 +89,7 @@ webcam ─► MediaPipe Hand Landmarker ─► 21 points × (x,y,z) per hand
 | Numbers | numpy | 2.5.5 | 2026-11-15 |
 | Models | tensorflow / keras | 2.22 / 3.15.1 | already used in TP4 |
 | UI (settings window, tray icon, overlay) | PySide6 | 6.12.1 | 2026-12-01 |
-| Mouse / keyboard / hotkey | pynput | 1.8.2 | 2026-05-12 |
+| Mouse / keyboard / hotkey | none: Windows `SendInput` and `RegisterHotKey` through `ctypes` (standard library) | – | ✅ checked on this laptop |
 | Volume (absolute level) | pycaw (+ comtypes 1.5.0) | 20260927 | 2026-09-26 |
 | Brightness (optional) | screen-brightness-control | 0.27.2 | 2026-06-01 |
 | Windows .exe | pyinstaller | 6.22.3 | 2026-09-12 |
@@ -97,11 +97,12 @@ webcam ─► MediaPipe Hand Landmarker ─► 21 points × (x,y,z) per hand
 **Rejected:**
 - pyautogui: last release 2023-05-24.
 - pystray: last release 2023-09-17. PySide6 provides a tray icon anyway.
+- pynput: maintained, but not needed. The two Windows calls we use are direct, so one dependency less.
 
 ## 6. Milestones
 
-1. **Core loop:** camera → landmarks → live skeleton preview, with FPS measured on the real webcam.
-2. **Mouse mode:** cursor, clicks, drag. Wake gesture and hotkey.
+1. ✅ **Core loop:** camera → landmarks → live skeleton preview, with FPS measured on the real webcam.
+2. ✅ **Mouse mode:** cursor, clicks, drag. Wake gesture and hotkey.
 3. **Data recorder** and the first static and dynamic models, trained on Kaggle/Colab.
 4. **Scroll, reels, media, volume.**
 5. **App launcher and window actions.**

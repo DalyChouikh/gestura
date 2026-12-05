@@ -6,11 +6,14 @@ lets an adapter be swapped (another camera API, another hand model) without touc
 
 from __future__ import annotations
 
+from enum import StrEnum
 from typing import Protocol
 
 import numpy as np
 import numpy.typing as npt
 
+from gestura.domain.geometry import HandFeatures
+from gestura.domain.gestures import Pose
 from gestura.domain.hand import Hand
 
 ImageArray = npt.NDArray[np.uint8]
@@ -41,3 +44,24 @@ class HandTracker(Protocol):
     def detect(self, rgb: ImageArray, timestamp_ms: int) -> tuple[Hand, ...]: ...
 
     def close(self) -> None: ...
+
+
+class PoseClassifier(Protocol):
+    """Names the static hand pose in one frame (rule-based today, a trained model later)."""
+
+    def classify(self, hand: Hand, features: HandFeatures) -> Pose: ...
+
+
+class MouseButton(StrEnum):
+    LEFT = "left"
+    RIGHT = "right"
+
+
+class PointerOutput(Protocol):
+    """Drives the system mouse. Coordinates are normalised to [0, 1] across the whole desktop."""
+
+    def move_to(self, x: float, y: float) -> None: ...
+
+    def press(self, button: MouseButton) -> None: ...
+
+    def release(self, button: MouseButton) -> None: ...

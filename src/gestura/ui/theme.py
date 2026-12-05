@@ -42,6 +42,7 @@ QPushButton:hover {{ border-color: {ACCENT}; }}
 QPushButton#primary {{ background: {ACCENT}; border: none; color: #0b0d12; }}
 QPushButton#primary:hover {{ background: {ACCENT_HI}; }}
 QPushButton#primary[running="true"] {{ background: {DANGER}; }}
+QPushButton#mouse:checked {{ background: #173a2c; border-color: {SUCCESS}; color: {SUCCESS}; }}
 QPushButton:disabled {{ color: {MUTED}; }}
 QSpinBox, QComboBox {{
     background: {SURFACE_HI}; border: 1px solid {BORDER}; border-radius: 6px; padding: 4px 8px; min-height: 22px;
