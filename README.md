@@ -96,10 +96,17 @@ Design notes:
 ```powershell
 pip install -r requirements-dev.txt
 pytest                 # unit tests + integration tests on the real model
-ruff check src tests   # lint
-ruff format src tests  # format
+ruff check src tests tools   # lint
+ruff format src tests tools  # format
 mypy                   # strict type checking
 pip-audit              # known-vulnerability scan of the environment
+```
+
+Measuring and tuning with real hands:
+
+```powershell
+python tools/capture.py          # guided 2-minute recording of hand landmarks (no images saved)
+python tools/analyze_capture.py  # tracking quality, jitter, pinch distances, replayed clicks, filter trade-offs
 ```
 
 ## Credits
