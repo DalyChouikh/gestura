@@ -180,3 +180,16 @@ A window over the whole segment would hold both the swipe and its reverse.
 **Fix.** The dataset builder finds each swipe along the asked direction and keeps only 0.8 s windows that hold the whole swipe and end before the hand comes back. A test checks this on a synthetic swipe. Live detection will need a short pause after a recognised swipe, so the return isn't read as the opposite swipe.
 
 Two left swipes gave no window: the hand left the image for 28% and 48% of the frames. Those windows go over the 25% missing-hand limit, the same limit live detection uses, so they are listed rather than used.
+
+## 2026-12-05 · The LiteRT runtime didn't load on the laptop
+
+**Problem.** The plan was to run the trained models with LiteRT (`ai-edge-litert` 2.4.1), Google's runtime for `.tflite` files. It installed, but failed to load ("DLL load failed"). Its DLLs import `MSVCP140.dll` and `VCRUNTIME140_THREADS.dll` from the Microsoft Visual C++ runtime, which wasn't installed: Windows only had the .NET copies, and Python ships `VCRUNTIME140.dll` alone. Gestura didn't need that runtime until then, because MediaPipe brings its own. Keeping LiteRT would have meant:
+- every user installing the Visual C++ runtime, or the `.exe` bundling it;
+- about 43 MB of DLLs;
+- five more libraries to keep free of vulnerabilities.
+
+**Fix.** The models are small (a dense network and a 1-D convolution network) and use five layer types. So the app runs them with NumPy (`gestura/infrastructure/gesture_model.py`), which it already uses, and LiteRT was uninstalled.
+- The notebook saves each model's layers and weights with a self-check: real samples and the outputs Keras gave for them.
+- Loading a model reruns those samples and refuses the model if any output differs from Keras by more than 0.0001.
+- Tests compare the NumPy layers with plain-loop versions written separately. Two deliberately planted bugs (a reversed kernel, padding on the wrong side) were both caught.
+- Training stays in Keras.

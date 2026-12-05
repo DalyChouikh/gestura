@@ -113,7 +113,11 @@ Output, one `.npz` in `%LOCALAPPDATA%\Gestura\datasets\`:
 | `motion_group` | (M,) str | `<participant>/<segment>` |
 | `meta` | JSON string | Format, creation time, features version, window settings, class names, sources (file, SHA-256, participant, kinds used), swipes left out |
 
-The notebook `notebooks/train_gestures.ipynb` trains on it (Kaggle or Colab). It produces the models in Keras and LiteRT (`.tflite`) form and `gestura_models.json`, which holds their classes, settings and cross-validated scores.
+The notebook `notebooks/train_gestures.ipynb` trains on it (Kaggle or Colab). For each model it saves:
+- `gestura_<kind>.npz`, what the app runs with NumPy: the layer list, the weights, and a self-check (real samples with Keras's outputs for them). The app refuses a model whose outputs on those samples differ from Keras's;
+- `gestura_<kind>.keras` and `.tflite`, for further work and reference.
+
+`gestura_models.json` holds the classes, settings and cross-validated scores of both models.
 
 ## Earlier tuning captures
 
