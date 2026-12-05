@@ -45,7 +45,7 @@ The session is self-paced, because the first one (fixed timing) was too fast: so
 
 - **Space** starts each new gesture. Its instruction stays on screen until then, followed by a 3-2-1 countdown.
 - The three variations of a pose follow each other with a 3 s countdown ("Same pose, now ...").
-- Each swipe waits until the hand is visible and still for 0.5 s, records 1 s of `idle`, then shows the cue and an arrow.
+- After each swipe, the hand goes back to the start. The next swipe waits until the hand is visible and still for 0.5 s, records 1 s of `idle`, then shows the cue and an arrow. If the hand moves more than 5% of the image during that second, the `idle` segment is dropped and recorded again, so `idle` never contains the return movement.
 - **R** redoes the current segment: its frames are dropped and it starts again after a countdown.
 - **Esc** stops early. Finished segments are kept and the unfinished one is dropped.
 - A red "Hand not visible" warning appears whenever the hand is lost during a segment.

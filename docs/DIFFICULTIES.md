@@ -149,3 +149,21 @@ Wrong labels are worse than missing data, because the model learns them.
 - the pose instructions are more precise.
 
 That first recording is not used for training.
+
+## 2026-12-05 · The "idle" segments held the hand's return movement
+
+**Problem.** In the first self-paced session, the swipe protocol said "swipe, then stay there". The participant stopped at the end of each swipe long enough for the "still hand" check to pass, then brought the hand back to the start during the 1 s `idle` segment. Measured on the knuckle centre:
+- only 2 of 32 `idle` segments were really still (they moved 0.011 and 0.029 of the image);
+- 27 moved more than 0.08, up to 0.49: a full swipe in the opposite direction, labelled `idle`.
+
+The swipe segments themselves were fine. Swipe distances were measured along the asked direction:
+- left and right: 0.37-0.49 of the image, except one weak left swipe (0.10);
+- up and down: 0.12-0.20.
+
+The poses were fine too.
+
+**Fix.**
+- The instruction is now "swipe, then bring it back to the start".
+- An `idle` step is redone automatically ("You moved: hold still until the cue") when the hand moves more than 0.05 of the image or is lost.
+
+That session's poses are kept, and its motions are recorded again.

@@ -2,6 +2,7 @@
 
 The session is self-paced so that every segment really contains what its label says:
 - a step can wait for the user (``Gate.KEY``: press Space) or for a visible, still hand (``Gate.STILL``) first;
+  a ``Gate.STILL`` step is also redone automatically when the hand moves or is lost during it;
 - countdown steps show 3-2-1 before recording starts;
 - R redoes the current segment (its frames so far are dropped), Esc stops and keeps finished segments;
 - a red warning shows whenever the hand is not visible during a segment.
@@ -41,6 +42,9 @@ REDO_KEYS = (ord("r"), ord("R"))
 REDO_COUNTDOWN_S = 3.0
 STILL_FOR_S = 0.5  # Gate.STILL: the hand must be visible and still this long
 STILL_TRAVEL = 0.03  # ... moving less than this (fraction of the image)
+#: A Gate.STILL step is redone when the hand moves more than this during it. Measured on the first self-paced
+#: session: truly still 1 s idle segments moved 0.011 and 0.029; the others held the return from the last swipe.
+STILL_STEP_TRAVEL = 0.05
 
 
 class Gate(StrEnum):
@@ -62,7 +66,8 @@ class Step:
 
 class Outcome(Enum):
     DONE = "done"
-    REDO = "redo"
+    REDO = "redo"  # the user asked to redo the step
+    MOVED = "moved"  # a Gate.STILL step was not still
     STOP = "stop"
 
 
@@ -97,30 +102,36 @@ class _Session:
     def run(self) -> bool:
         """Returns False when the user stopped early."""
         for n, step in enumerate(self._steps, start=1):
-            if not self._gate(step, n):
-                return False
-            outcome = self._timed(step, n)
-            while outcome is Outcome.REDO:
-                self._writer.discard_segment(step.segment)
-                countdown = Step(NO_SEGMENT, REDO_COUNTDOWN_S, f"Again: {step.text}", countdown=True)
-                if self._timed(countdown, n) is Outcome.STOP:
-                    return False
-                outcome = self._timed(step, n)
-            if outcome is Outcome.STOP:
+            if self._attempt(step, n) is Outcome.STOP:
                 if step.segment != NO_SEGMENT:
                     self._writer.discard_segment(step.segment)
                 return False
             self.completed += step.segment != NO_SEGMENT
         return True
 
+    def _attempt(self, step: Step, n: int) -> Outcome:
+        """Gate then record the step, again and again while it must be redone. Returns DONE or STOP."""
+        if not self._gate(step, n):
+            return Outcome.STOP
+        while (outcome := self._timed(step, n)) not in (Outcome.DONE, Outcome.STOP):
+            self._writer.discard_segment(step.segment)
+            if outcome is Outcome.MOVED:
+                again = self._gate(step, n, note="You moved: hold still until the cue")
+            else:
+                countdown = Step(NO_SEGMENT, REDO_COUNTDOWN_S, f"Again: {step.text}", countdown=True)
+                again = self._timed(countdown, n) is not Outcome.STOP
+            if not again:
+                return Outcome.STOP
+        return outcome
+
     # ------------------------------------------------------------------------------------------ phases
-    def _gate(self, step: Step, n: int) -> bool:
+    def _gate(self, step: Step, n: int, note: str | None = None) -> bool:
         if step.gate is Gate.NONE:
             return True
         cue = "press SPACE" if step.gate is Gate.KEY else "hold still"
         while True:
             result, hand = self._next(NO_SEGMENT)
-            key = self._show(result, step, n, 0.0, cue=cue, warning=None if hand else "Hand not visible")
+            key = self._show(result, step, n, 0.0, cue=cue, warning=note if hand else "Hand not visible")
             if key == ESC:
                 return False
             if (step.gate is Gate.KEY and key == SPACE) or (step.gate is Gate.STILL and self._still()):
@@ -128,8 +139,10 @@ class _Session:
 
     def _timed(self, step: Step, n: int) -> Outcome:
         started = time.monotonic()
+        points: list[tuple[float, float] | None] = []
         while (elapsed := time.monotonic() - started) < step.seconds:
             result, hand = self._next(step.segment)
+            points.append(knuckle_centre(hand) if hand else None)
             cue = str(math.ceil(step.seconds - elapsed)) if step.countdown else step.cue
             warning = "Hand not visible" if hand is None and step.segment != NO_SEGMENT else None
             key = self._show(result, step, n, elapsed / step.seconds, cue=cue, warning=warning)
@@ -137,6 +150,8 @@ class _Session:
                 return Outcome.STOP
             if key in REDO_KEYS and step.segment != NO_SEGMENT:
                 return Outcome.REDO
+        if step.gate is Gate.STILL and not _still(points, STILL_STEP_TRAVEL):
+            return Outcome.MOVED
         return Outcome.DONE
 
     # ----------------------------------------------------------------------------------------- helpers
@@ -151,11 +166,7 @@ class _Session:
         return result, hand
 
     def _still(self) -> bool:
-        points = [p for _, p in self._recent]
-        if len(points) < 5 or any(p is None for p in points):
-            return False
-        span = np.ptp(np.array(points, dtype=float), axis=0)
-        return bool(span.max() < STILL_TRAVEL)
+        return _still([p for _, p in self._recent], STILL_TRAVEL)
 
     def _show(self, result: FrameResult, step: Step, n: int, progress: float, *, cue: str, warning: str | None) -> int:
         frame = cv2.cvtColor(result.frame_rgb, cv2.COLOR_RGB2BGR)
@@ -169,6 +180,14 @@ class _Session:
             draw_warning(frame, warning)
         cv2.imshow(WINDOW, frame)
         return cv2.waitKey(1) & 0xFF
+
+
+def _still(points: Sequence[tuple[float, float] | None], travel: float) -> bool:
+    """The hand was visible in every frame (at least 5) and its knuckle centre moved less than ``travel``."""
+    if len(points) < 5 or any(p is None for p in points):
+        return False
+    span = np.ptp(np.array(points, dtype=float), axis=0)
+    return bool(span.max() < travel)
 
 
 def run_guided(

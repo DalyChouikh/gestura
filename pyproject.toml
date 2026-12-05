@@ -29,6 +29,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tools"]  # the recording tools are tested too
 markers = ["integration: uses the real MediaPipe model"]
 addopts = "-ra"
 

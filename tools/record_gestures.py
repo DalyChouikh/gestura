@@ -108,11 +108,20 @@ def motion_protocol(mirrored: bool, first_index: int = 0) -> tuple[list[Segment]
 
     for label, words, (dx, dy) in SWIPES:
         arrow = (dx if mirrored else -dx, dy)
-        how = f"{words} with an open hand, then stay there. Keep the hand inside the image"
+        how = f"{words} with an open hand, then bring it back to the start. Keep the hand inside the image"
         steps += _intro(f"{how} ({SWIPE_REPS} times)")
         for rep in range(1, SWIPE_REPS + 1):
             idle = Segment(f"{label}/idle{rep}", "idle", LabelKind.MOTION, IDLE_S, "Hold still")
-            add(idle, Step(NO_SEGMENT, IDLE_S, f"{words} {rep}/{SWIPE_REPS}: hold still", "ready...", gate=Gate.STILL))
+            add(
+                idle,
+                Step(
+                    NO_SEGMENT,
+                    IDLE_S,
+                    f"{words} {rep}/{SWIPE_REPS}: back to the start, hold still",
+                    "ready...",
+                    gate=Gate.STILL,
+                ),
+            )
             swipe = Segment(f"{label}/{rep}", label, LabelKind.MOTION, SWIPE_S, words)
             add(swipe, Step(NO_SEGMENT, SWIPE_S, f"{words} {rep}/{SWIPE_REPS}", f"{words}!", arrow))
     for name, text, seconds in NO_SWIPE:
