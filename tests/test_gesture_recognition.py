@@ -1,0 +1,119 @@
+"""Live recognition (gestura.application.gesture_recognition) with stand-in models whose answers are known."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from gestura.application.gesture_recognition import NONE, PoseRecognizer, Recognition, SwipeDetector
+from gestura.domain.features import MOTION_STEPS, POSE_SIZE
+from gestura.domain.hand import Handedness, Landmark
+from handmaker import FIST, OPEN, make_hand
+
+FRAME_MS = 33
+
+
+class _SwipeModel:
+    """'swipe_right' with ``confidence`` when the wrist moved right by over half a palm length in the window."""
+
+    classes = (NONE, "swipe_right")
+    input_shape = (MOTION_STEPS, POSE_SIZE)
+
+    def __init__(self, confidence: float = 0.97) -> None:
+        self.confidence = confidence
+        self.calls = 0
+
+    def predict(self, x: np.ndarray) -> np.ndarray:
+        self.calls += 1
+        moved = x[:, -1, 0] - x[:, 0, 0] > 0.5
+        p = np.where(moved, self.confidence, 0.01)
+        return np.stack([1 - p, p], axis=1).astype(np.float32)
+
+
+class _PoseModel:
+    """'fist' when the middle fingertip is close to the wrist, else 'open_palm'."""
+
+    classes = ("open_palm", "fist")
+    input_shape = (POSE_SIZE,)
+
+    def predict(self, x: np.ndarray) -> np.ndarray:
+        tip = x.reshape(len(x), 21, 3)[:, Landmark.MIDDLE_TIP, :2]
+        fist = np.linalg.norm(tip, axis=1) < 1.3
+        return np.stack([np.where(fist, 0.1, 0.9), np.where(fist, 0.9, 0.1)], axis=1).astype(np.float32)
+
+
+def _feed(detector: SwipeDetector, xs: list[float | None], start_ms: int = 0) -> list[tuple[int, Recognition]]:
+    found = []
+    for k, x in enumerate(xs):
+        t = start_ms + k * FRAME_MS
+        hand = None if x is None else make_hand(extended=OPEN, image_xy=(x, 0.5))
+        if (r := detector.update(t, hand)) is not None:
+            found.append((t, r))
+    return found
+
+
+def _swipe(still_frames: int = 40, move_frames: int = 9, after_frames: int = 40) -> list[float | None]:
+    xs: list[float | None] = [0.3] * still_frames
+    xs += [0.3 + 0.3 * (k + 1) / move_frames for k in range(move_frames)]
+    return xs + [0.6] * after_frames
+
+
+def test_one_movement_gives_one_swipe() -> None:
+    found = _feed(SwipeDetector(_SwipeModel(), mirrored=True), _swipe())
+    assert len(found) == 1
+    t, r = found[0]
+    assert r.label == "swipe_right"
+    assert r.confidence == pytest.approx(0.97)
+    assert 40 * FRAME_MS <= t <= (40 + 9 + 5) * FRAME_MS  # right after the movement, not seconds later
+
+
+def test_after_the_cooldown_a_new_swipe_counts() -> None:
+    detector = SwipeDetector(_SwipeModel(), mirrored=True, cooldown_ms=800)
+    xs = _swipe(after_frames=40) + [0.3] * 1 + _swipe(still_frames=40)[40:]  # jump back, then a second swipe
+    found = _feed(detector, xs)
+    assert len(found) == 2
+    assert found[1][0] - found[0][0] >= 800
+
+
+def test_below_the_threshold_nothing_counts() -> None:
+    assert _feed(SwipeDetector(_SwipeModel(confidence=0.85), mirrored=True, threshold=0.9), _swipe()) == []
+
+
+def test_a_still_hand_never_swipes() -> None:
+    model = _SwipeModel()
+    assert _feed(SwipeDetector(model, mirrored=True), [0.4] * 100) == []
+    assert model.calls > 50  # it was asked every frame once the window was full
+
+
+def test_a_lost_hand_is_bridged_or_ignored() -> None:
+    xs = _swipe()
+    xs[43] = xs[44] = None  # a short gap during the swipe: still found
+    assert len(_feed(SwipeDetector(_SwipeModel(), mirrored=True), xs)) == 1
+    assert _feed(SwipeDetector(_SwipeModel(), mirrored=True), [None] * 80) == []
+
+
+def test_reset_and_bad_input() -> None:
+    detector = SwipeDetector(_SwipeModel(), mirrored=True)
+    _feed(detector, _swipe())
+    with pytest.raises(ValueError, match="increase"):
+        detector.update(0, None)
+    detector.reset()
+    assert len(_feed(detector, _swipe(), start_ms=10_000)) == 1
+    with pytest.raises(ValueError, match="threshold"):
+        SwipeDetector(_SwipeModel(), mirrored=True, threshold=0)
+    with pytest.raises(ValueError, match="shape"):
+        SwipeDetector(_PoseModel(), mirrored=True)
+
+
+def test_pose_recognizer() -> None:
+    recognizer = PoseRecognizer(_PoseModel(), mirrored=True)
+    open_hand, fist = make_hand(extended=OPEN), make_hand(extended=FIST)
+    assert recognizer.recognize(open_hand).label == "open_palm"
+    assert recognizer.recognize(open_hand).confidence == pytest.approx(0.9)
+    assert recognizer.recognize(fist).label == "fist"
+    assert [r.label for r in recognizer.recognize_all([fist, open_hand])] == ["fist", "open_palm"]
+    assert recognizer.recognize_all([]) == []
+    left = make_hand(extended=FIST, handedness=Handedness.LEFT)
+    assert recognizer.recognize(left).label == "fist"
+    with pytest.raises(ValueError, match="shape"):
+        PoseRecognizer(_SwipeModel(), mirrored=True)

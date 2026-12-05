@@ -1,13 +1,35 @@
-# The recordings that make up Gestura's training dataset, read by tools/build_dataset.py.
-# The files themselves are in %LOCALAPPDATA%/Gestura/recordings (landmarks only, never in the repository).
-# `use` lists which segments to take: "pose" (still hand shapes) and/or "motion" (swipes, idle, no_swipe).
-# Recordings left out on purpose, and why, are in docs/DIFFICULTIES.md.
+# The recordings behind Gestura's gesture models.
+# Paths are relative to the Gestura data folder, %LOCALAPPDATA%/Gestura (landmarks only, never in the repository).
+#
+# [[recording]]: used for training by tools/build_dataset.py. `use` lists which segments to take: "pose" (still
+#   hand shapes) and/or "motion" (swipes, idle, no_swipe, and the pauses between steps).
+# [[test]]: never trained on; tools/evaluate_models.py replays them through the models as the app would. `use`:
+#   "pose" (each pose named right?), "motion" (cued swipes found, and swipes nobody made), "natural" (swipes nobody
+#   made during normal use).
+#
+# Left out on purpose, see docs/DIFFICULTIES.md: recordings/rec-P1-all-20261205-203736.npz, the first, too-fast
+# session (several poses held wrongly, e.g. thumbs down with the thumb up).
 
 [[recording]]
-file = "rec-P1-all-20261205-205823.npz"
+file = "recordings/rec-P1-all-20261205-205823.npz"
 use = ["pose"]
-note = "motions not used: the idle segments held the return from each swipe"
+note = "motions not trained on: the idle segments held the return from each swipe; they are a test instead"
 
 [[recording]]
-file = "rec-P1-motions-20261205-213828.npz"
+file = "recordings/rec-P1-motions-20261205-213828.npz"
 use = ["motion"]
+
+[[test]]
+file = "recordings/rec-P1-all-20261205-205823.npz"
+use = ["motion"]
+note = "swipes from another session, with the hand coming back during 'idle'"
+
+[[test]]
+file = "captures/capture-20261205-193152.npz"
+use = ["natural"]
+note = "mouse tuning capture: pointing, clicking, dragging, natural use"
+
+[[test]]
+file = "captures/capture-sleep-20261205-195238.npz"
+use = ["natural"]
+note = "fist and pinch tuning capture"

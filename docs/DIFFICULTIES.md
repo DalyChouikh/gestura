@@ -193,3 +193,39 @@ Two left swipes gave no window: the hand left the image for 28% and 48% of the f
 - Loading a model reruns those samples and refuses the model if any output differs from Keras by more than 0.0001.
 - Tests compare the NumPy layers with plain-loop versions written separately. Two deliberately planted bugs (a reversed kernel, padding on the wrong side) were both caught.
 - Training stays in Keras.
+
+## 2026-12-06 · The first pose model learned one session, not the poses
+
+**Problem.** The first models were trained on one session. Their cross-validation held out whole segments of that same session: 97-99% on poses moved around or brought closer, 72% on turned poses. Replayed on a session they never saw (the first, excluded one), the pose model named only 32.4% of the frames right, against 100% on its own session:
+
+| Pose | open palm | fist | point | V sign | pinch index | pinch middle | thumbs up | thumbs down | relaxed |
+|---|---|---|---|---|---|---|---|---|---|
+| Right on the other session | 58% | 86% | 43% | 65% | 0% | 5% | 0% | 0% | 37% |
+
+The hand-written rules did better on point (97%) and fist (89%). Part of the gap is the other session itself: some poses were made another way there (pinches with the other fingers open, a bent open palm) and some wrongly (thumbs down with the thumb up). So one session can't show the many ways people make a pose, and a score measured inside one session says little.
+
+**Fix.**
+- Poses made in two common ways are recorded both ways: the fist with the thumb over the fingers or along the side, and both pinches with the other fingers curled or open. We decided that an OK-sign pinch counts as a click.
+- The turned variation lasts 6 s instead of 4 s.
+- Training adds random 3-D rotations (±20° towards or away from the camera, ±15° in the image).
+- Cross-validation holds out whole sessions (or people) once there are several.
+- `tools/evaluate_models.py` replays recordings that are never trained on, through the same code the app runs, and the app keeps its rules until a model beats them there.
+
+Status: a new pose session is to be recorded, then the models retrained and tested again.
+
+## 2026-12-06 · Swipes detected where nobody swiped
+
+**Problem.** The first motion model found 30 of 32 cued swipes in a session it never trained on, with two missed (`swipe_down`) and two wrong extra directions. But it also found 30 swipes nobody made in that session:
+- 18 in `idle` steps, which in that session held the hand coming back from the previous swipe;
+- 9 between steps, while the hand moved into place;
+- 3 in `no_swipe`.
+
+In normal use (the two tuning captures, 2.8 minutes), it found 5 swipes, 1.8 per minute, all false. The model had never been shown a hand coming back, or moving between steps, as "no swipe": its `none` examples were still hands, poses and the `no_swipe` movements. Changing the probability threshold and the cooldown didn't remove these swipes.
+
+A second problem appeared while writing the live detector: one swipe stays inside the 0.8 s window for several frames, so once the cooldown ended, the end of the same movement could count again.
+
+**Fix.**
+- The dataset builder adds `none` windows from every return (307 windows) and from the pauses between steps (509).
+- After a swipe, the detector waits for the model to say `none` before it accepts another one (re-arming), on top of the 800 ms cooldown. Tests check that one movement gives one swipe.
+
+A return is a movement in the opposite direction, slower and starting from the end of a swipe. Whether the model can tell it from a real swipe is measured by the next evaluation, not assumed.

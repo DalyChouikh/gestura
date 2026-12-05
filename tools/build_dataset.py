@@ -21,7 +21,7 @@ from pathlib import Path
 
 import numpy as np
 import numpy.typing as npt
-from record_gestures import POSES, SWIPES
+from record_gestures import POSE_LABELS, SWIPES
 
 from gestura import __version__
 from gestura.core.paths import data_dir
@@ -35,13 +35,13 @@ from gestura.domain.features import (
 )
 from gestura.domain.hand import FloatArray, Handedness
 from gestura.infrastructure.model_store import sha256_of
-from gestura.infrastructure.recordings import LabelKind, Recording
+from gestura.infrastructure.recordings import NO_SEGMENT, LabelKind, Recording
 
 MANIFEST = Path(__file__).resolve().parents[1] / "dataset" / "recordings.toml"
 FORMAT = 1
 
 NONE = "none"  # the motion model's "no swipe" class
-POSE_CLASSES = tuple(p.label for p in POSES)
+POSE_CLASSES = POSE_LABELS
 MOTION_CLASSES = (NONE, *(label for label, _, _ in SWIPES))
 SWIPE_DIRECTIONS = {label: np.array(direction) for label, _, direction in SWIPES}  # as the user sees it
 
@@ -50,6 +50,9 @@ NONE_STRIDE_MS = 100  # between two 'none' windows
 MIN_SWIPE_TRAVEL = 0.08
 #: The return movement has started once the hand is back under this fraction of the swipe's distance.
 RETURN_FRACTION = 0.9
+#: Windows ending this long after the return started are 'none' examples: the hand coming back is not a swipe.
+#: Measured on unseen data, the first model (trained without them) read 27 returns and moves between steps as swipes.
+RETURN_NONE_AFTER_MS = 200
 _KNUCKLES = [5, 9, 13, 17]
 
 
@@ -70,8 +73,8 @@ def load_manifest(path: Path = MANIFEST) -> list[Source]:
 
 @dataclass
 class Samples:
-    """Inputs, class indices, and a group per sample: '<participant>/<segment>', for splits that keep a segment's
-    strongly correlated frames on the same side."""
+    """Inputs, class indices, and a group per sample: '<participant>/<session>/<segment>', for splits that keep a
+    segment's strongly correlated frames on the same side, or hold out a whole session or person."""
 
     x: list[FloatArray] = field(default_factory=list)
     y: list[int] = field(default_factory=list)
@@ -87,7 +90,20 @@ class Samples:
         return x.astype(np.float32), np.asarray(self.y, np.int16), np.asarray(self.group, dtype=np.str_)
 
 
-def pose_samples(rec: Recording, participant: str, out: Samples) -> None:
+@dataclass
+class MotionStats:
+    dropped: list[str] = field(default_factory=list)  # swipe segments that gave no window, with the reason
+    returns: int = 0  # 'none' windows holding the hand coming back after a swipe
+    pauses: int = 0  # 'none' windows from the pauses between steps
+
+
+def session_prefix(rec: Recording) -> str:
+    """'<participant>/<session>', the session being when it was recorded (e.g. 'P1/20261205-205823')."""
+    created = str(rec.meta.get("created", "unknown")).replace("-", "").replace(":", "").replace("T", "-")
+    return f"{rec.meta['participant']}/{created}"
+
+
+def pose_samples(rec: Recording, prefix: str, out: Samples) -> None:
     """Every frame with a hand, in every pose segment."""
     found = rec.found()
     for i, seg in enumerate(rec.segments):
@@ -96,7 +112,7 @@ def pose_samples(rec: Recording, participant: str, out: Samples) -> None:
         for k in np.flatnonzero((rec.segment == i) & found):
             hand = Handedness(str(rec.handedness[k]))
             x = pose_vector(rec.image[k], rec.aspect, hand, mirrored=rec.mirrored)
-            out.add(x, POSE_CLASSES.index(seg.label), f"{participant}/{seg.name}")
+            out.add(x, POSE_CLASSES.index(seg.label), f"{prefix}/{seg.name}")
 
 
 def swipe_extent(rec: Recording, segment: int) -> tuple[float, float, float] | None:
@@ -131,50 +147,72 @@ def _window_ends(t_ms: npt.NDArray[np.int64], first: float, last: float, stride_
     return [float(times[i]) for i in np.unique(picked[picked < len(times)])]
 
 
-def motion_samples(rec: Recording, participant: str, use: frozenset[LabelKind], out: Samples) -> list[str]:
-    """Swipe windows that hold the whole swipe and none of the return; 'none' windows inside every other used
-    segment (idle, no_swipe, and the pose segments, whose hands move without swiping).
+def _pause_runs(segment: npt.NDArray[np.int16]) -> list[tuple[int, int]]:
+    """(first, last) frame indices of each run of pause frames."""
+    pause = np.concatenate(([False], segment == NO_SEGMENT, [False]))
+    edges = np.flatnonzero(np.diff(pause.astype(np.int8)))
+    return [(int(a), int(b) - 1) for a, b in zip(edges[::2], edges[1::2], strict=True)]
 
-    Returns the swipe segments that gave no window, each with the reason."""
+
+def motion_samples(rec: Recording, prefix: str, use: frozenset[LabelKind], out: Samples) -> MotionStats:
+    """Motion windows from the segments of the kinds in ``use``:
+
+    - swipe segments: windows holding the whole swipe and none of the return, labelled with the swipe; then
+      windows from ``RETURN_NONE_AFTER_MS`` after the return started, labelled 'none';
+    - every other segment (idle, no_swipe, poses, whose hands move without swiping): 'none' windows inside it;
+    - when motions are used, 'none' windows inside the pauses between steps, where the hand moves back, gets
+      ready or rests. Frames dropped with R (marked DISCARDED) are not pauses and are never used.
+    """
     window_ms = MOTION_SECONDS * 1000
-    dropped: list[str] = []
-    for i, seg in enumerate(rec.segments):
-        if seg.kind not in use:
-            continue
-        times = rec.t_ms[rec.segment == i]
-        if seg.label in SWIPE_DIRECTIONS:
-            extent = swipe_extent(rec, i)
-            if extent is None:
-                dropped.append(f"{participant}/{seg.name}: moved less than {MIN_SWIPE_TRAVEL} of the image")
-                continue
-            onset, done, back = extent
-            ends = _window_ends(rec.t_ms, done, min(onset + window_ms, back))
-            label = MOTION_CLASSES.index(seg.label)
-        else:
-            ends = _window_ends(times, times[0] + window_ms, times[-1], NONE_STRIDE_MS) if len(times) else []
-            label = MOTION_CLASSES.index(NONE)
+    none = MOTION_CLASSES.index(NONE)
+    stats = MotionStats()
+
+    def add(ends: list[float], label: int, group: str) -> int:
         windows = [motion_window(rec.t_ms, rec.image, end, rec.aspect, mirrored=rec.mirrored) for end in ends]
         for window in windows:
             if window is not None:
-                out.add(window, label, f"{participant}/{seg.name}")
-        if seg.label in SWIPE_DIRECTIONS and all(w is None for w in windows):
-            dropped.append(f"{participant}/{seg.name}: hand out of view too long")
-    return dropped
+                out.add(window, label, group)
+        return sum(w is not None for w in windows)
+
+    for i, seg in enumerate(rec.segments):
+        if seg.kind not in use:
+            continue
+        group = f"{prefix}/{seg.name}"
+        times = rec.t_ms[rec.segment == i]
+        if seg.label not in SWIPE_DIRECTIONS:
+            add(_window_ends(times, times[0] + window_ms, times[-1], NONE_STRIDE_MS) if len(times) else [], none, group)
+            continue
+        extent = swipe_extent(rec, i)
+        if extent is None:
+            stats.dropped.append(f"{group}: moved less than {MIN_SWIPE_TRAVEL} of the image")
+            continue
+        onset, done, back = extent
+        if not add(_window_ends(rec.t_ms, done, min(onset + window_ms, back)), MOTION_CLASSES.index(seg.label), group):
+            stats.dropped.append(f"{group}: hand out of view too long")
+        stats.returns += add(_window_ends(times, back + RETURN_NONE_AFTER_MS, times[-1], NONE_STRIDE_MS), none, group)
+
+    if LabelKind.MOTION in use:
+        for n, (first, last) in enumerate(_pause_runs(rec.segment)):
+            ends = _window_ends(rec.t_ms[first : last + 1], rec.t_ms[first] + window_ms, rec.t_ms[last], NONE_STRIDE_MS)
+            stats.pauses += add(ends, none, f"{prefix}/pause{n + 1}")
+    return stats
 
 
-def build(sources: list[Source], recordings_dir: Path, out: Path) -> dict[str, object]:
+def build(sources: list[Source], data: Path, out: Path) -> dict[str, object]:
     poses, motions = Samples(), Samples()
     used, dropped = [], []
+    returns = pauses = 0
     for source in sources:
-        path = recordings_dir / source.file
+        path = data / source.file
         rec = Recording.load(path)
-        participant = str(rec.meta["participant"])
+        prefix = session_prefix(rec)
         if LabelKind.POSE in source.use:
-            pose_samples(rec, participant, poses)
-        dropped += motion_samples(rec, participant, source.use, motions)
-        used.append(
-            {"file": source.file, "sha256": sha256_of(path), "participant": participant, "use": sorted(source.use)}
-        )
+            pose_samples(rec, prefix, poses)
+        stats = motion_samples(rec, prefix, source.use, motions)
+        dropped += stats.dropped
+        returns += stats.returns
+        pauses += stats.pauses
+        used.append({"file": source.file, "sha256": sha256_of(path), "session": prefix, "use": sorted(source.use)})
     pose_x, pose_y, pose_group = poses.arrays((POSE_SIZE,))
     motion_x, motion_y, motion_group = motions.arrays((MOTION_STEPS, POSE_SIZE))
     meta: dict[str, object] = {
@@ -188,6 +226,8 @@ def build(sources: list[Source], recordings_dir: Path, out: Path) -> dict[str, o
         "motion_classes": list(MOTION_CLASSES),
         "sources": used,
         "dropped": dropped,
+        "none_from_returns": returns,
+        "none_from_pauses": pauses,
     }
     out.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(
@@ -208,12 +248,14 @@ def print_summary(path: Path) -> None:
         meta = json.loads(str(z["meta"]))
         for kind in ("pose", "motion"):
             y, groups = z[f"{kind}_y"], z[f"{kind}_group"]
-            participants = sorted({g.split("/")[0] for g in groups})
-            print(f"\n{kind} samples: {len(y)}, input {z[f'{kind}_x'].shape[1:]}, participants {participants}")
+            sessions = sorted({"/".join(g.split("/")[:2]) for g in groups})
+            print(f"\n{kind} samples: {len(y)}, input {z[f'{kind}_x'].shape[1:]}, sessions {sessions}")
             counts = Counter(int(v) for v in y)
             for n, name in enumerate(meta[f"{kind}_classes"]):
                 segments = len({g for g, v in zip(groups, y, strict=True) if v == n})
                 print(f"  {name:>14}  {counts[n]:>6} samples  from {segments:>3} segments")
+    print(f"\n'none' also holds {meta['none_from_returns']} windows of the hand coming back after a swipe")
+    print(f"and {meta['none_from_pauses']} windows from the pauses between steps.")
     if meta["dropped"]:
         print("\nSwipes left out:")
         for line in meta["dropped"]:
@@ -224,12 +266,12 @@ def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--manifest", type=Path, default=MANIFEST)
-    parser.add_argument("--recordings", type=Path, default=data_dir() / "recordings")
+    parser.add_argument("--data", type=Path, default=data_dir(), help="folder the manifest paths are relative to")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     out = args.out or data_dir() / "datasets" / f"gestura-{time.strftime('%Y%m%d-%H%M%S')}.npz"
     try:
-        build(load_manifest(args.manifest), args.recordings, out)
+        build(load_manifest(args.manifest), args.data, out)
     except (OSError, ValueError, KeyError) as exc:
         print(f"Could not build the dataset: {exc}")
         return 1

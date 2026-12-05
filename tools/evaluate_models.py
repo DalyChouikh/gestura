@@ -1,0 +1,210 @@
+"""Replays the [[test]] recordings of dataset/recordings.toml through the trained models, the way the app runs them.
+
+    python tools/evaluate_models.py                      # models from %LOCALAPPDATA%/Gestura/models
+    python tools/evaluate_models.py --models D:/Downloads --json report.json
+
+Test recordings are never trained on, so these numbers say how the models do on data they haven't seen:
+- pose: share of frames whose pose is named right, per segment and per class, next to today's hand-written rules
+  for the poses they know;
+- motion: cued swipes found with the right direction, missed, or with a wrong extra direction, and swipes found
+  where none was asked (in idle, between steps, ...);
+- natural: swipes found per minute during normal hand use, where every one is a false alarm.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import tomllib
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from build_dataset import MANIFEST
+
+from gestura.application.gesture_recognition import PoseRecognizer, Recognition, SwipeDetector
+from gestura.core.paths import data_dir
+from gestura.domain.geometry import hand_features
+from gestura.domain.gestures import Pose, RulePoseClassifier
+from gestura.infrastructure.gesture_model import GestureModel, ModelError
+from gestura.infrastructure.recordings import DISCARDED, NO_SEGMENT, LabelKind, Recording
+
+KINDS = ("pose", "motion", "natural")
+_RULE_NAMES = {Pose.OPEN_PALM: "open_palm", Pose.FIST: "fist", Pose.POINT: "point"}
+_LATE_MS = 300  # a swipe found this soon after its segment ended still belongs to it
+
+
+@dataclass(frozen=True, slots=True)
+class TestRecording:
+    file: str
+    use: frozenset[str]
+    note: str = ""
+
+
+def load_tests(path: Path = MANIFEST) -> list[TestRecording]:
+    entries = tomllib.loads(path.read_text(encoding="utf-8")).get("test", [])
+    tests = [TestRecording(e["file"], frozenset(e["use"]), e.get("note", "")) for e in entries]
+    for t in tests:
+        if not t.use <= set(KINDS):
+            raise ValueError(f"{t.file}: unknown use {sorted(t.use - set(KINDS))}, expected some of {KINDS}")
+    return tests
+
+
+# --------------------------------------------------------------------------------------------------- poses
+def evaluate_poses(rec: Recording, recognizer: PoseRecognizer) -> dict[str, Any]:
+    hands = rec.hands()
+    rules = RulePoseClassifier()
+    per_segment: dict[str, dict[str, Any]] = {}
+    per_class: dict[str, list[bool]] = defaultdict(list)
+    model_vs_rules: dict[str, dict[str, list[bool]]] = defaultdict(lambda: {"model": [], "rules": []})
+    for i, seg in enumerate(rec.segments):
+        if seg.kind is not LabelKind.POSE:
+            continue
+        idx = [k for k in np.flatnonzero(rec.segment == i) if hands[k] is not None]
+        found = [h for k in idx if (h := hands[k]) is not None]
+        names = [r.label for r in recognizer.recognize_all(found)]
+        right = [n == seg.label for n in names]
+        mistakes = Counter(n for n in names if n != seg.label).most_common(2)
+        per_segment[seg.name] = {
+            "frames": len(right),
+            "right": float(np.mean(right)) if right else 0.0,
+            "mistakes": mistakes,
+        }
+        per_class[seg.label] += right
+        if seg.label in _RULE_NAMES.values():
+            model_vs_rules[seg.label]["model"] += right
+            model_vs_rules[seg.label]["rules"] += [
+                _RULE_NAMES.get(rules.classify(h, hand_features(h))) == seg.label for h in found
+            ]
+    every = [r for v in per_class.values() for r in v]
+    return {
+        "right": float(np.mean(every)) if every else 0.0,
+        "per_class": {c: float(np.mean(v)) for c, v in per_class.items()},
+        "per_segment": per_segment,
+        "model_vs_rules": {c: {k: float(np.mean(v)) for k, v in d.items()} for c, d in model_vs_rules.items()},
+    }
+
+
+def print_poses(r: dict[str, Any]) -> None:
+    print(f"  {'segment':28s} right  most common mistakes")
+    for name, s in r["per_segment"].items():
+        mistakes = ", ".join(f"{label} {n}" for label, n in s["mistakes"])
+        print(f"  {name:28s} {s['right']:5.0%}  {mistakes}")
+    print(f"  all pose frames: {r['right']:.1%} named right")
+    print("  " + ", ".join(f"{c} {v:.0%}" for c, v in r["per_class"].items()))
+    for c, d in r["model_vs_rules"].items():
+        print(f"  {c}: model {d['model']:.0%}, hand-written rules {d['rules']:.0%}")
+
+
+# -------------------------------------------------------------------------------------------------- swipes
+def detect(rec: Recording, detector: SwipeDetector) -> list[tuple[int, Recognition]]:
+    detector.reset()
+    found = []
+    for t, hand in zip(rec.t_ms, rec.hands(), strict=True):
+        if (r := detector.update(int(t), hand)) is not None:
+            found.append((int(t), r))
+    return found
+
+
+def _where(rec: Recording, t: int) -> str:
+    k = min(int(np.searchsorted(rec.t_ms, t)), len(rec.t_ms) - 1)
+    s = int(rec.segment[k])
+    if s == NO_SEGMENT:
+        return "between steps"
+    if s == DISCARDED:
+        return "a dropped attempt"
+    seg = rec.segments[s]
+    return seg.label if seg.label in ("idle", "no_swipe") else f"{seg.kind.value} segment"
+
+
+def evaluate_motion(rec: Recording, found: list[tuple[int, Recognition]]) -> dict[str, Any]:
+    cued = [(i, s) for i, s in enumerate(rec.segments) if s.label.startswith("swipe_")]
+    hits, missed, wrong = 0, [], []
+    used: set[int] = set()
+    for i, seg in cued:
+        times = rec.t_ms[rec.segment == i]
+        inside = [(t, r) for t, r in found if times[0] <= t <= times[-1] + _LATE_MS]
+        used.update(t for t, _ in inside)
+        if any(r.label == seg.label for _, r in inside):
+            hits += 1
+        else:
+            missed.append(seg.name)
+        wrong += [f"{seg.name}: {r.label}" for _, r in inside if r.label != seg.label]
+    extra = Counter(_where(rec, t) for t, _ in found if t not in used)
+    return {"cued": len(cued), "found": hits, "missed": missed, "wrong_direction": wrong, "unasked": dict(extra)}
+
+
+def evaluate_natural(rec: Recording, found: list[tuple[int, Recognition]]) -> dict[str, Any]:
+    minutes = float(rec.t_ms[-1] - rec.t_ms[0]) / 60000
+    return {"minutes": minutes, "swipes": len(found), "per_minute": len(found) / minutes if minutes else 0.0}
+
+
+# ---------------------------------------------------------------------------------------------------- main
+def evaluate(
+    tests: list[TestRecording], data: Path, models: Path, threshold: float, cooldown_ms: float
+) -> dict[str, Any]:
+    pose_model = GestureModel.load(models / "gestura_pose.npz")
+    motion_model = GestureModel.load(models / "gestura_motion.npz")
+    report: dict[str, Any] = {
+        "models": {m.name: {k: m.meta.get(k) for k in ("created", "dataset")} for m in (pose_model, motion_model)},
+        "swipe_rule": {"threshold": threshold, "cooldown_ms": cooldown_ms},
+        "tests": {},
+    }
+    natural_swipes, natural_minutes = 0, 0.0
+    for test in tests:
+        rec = Recording.load(data / test.file)
+        result: dict[str, Any] = {"note": test.note}
+        print(f"\n=== {test.file} ({', '.join(sorted(test.use))}) {test.note}")
+        if "pose" in test.use:
+            result["pose"] = evaluate_poses(rec, PoseRecognizer(pose_model, mirrored=rec.mirrored))
+            print_poses(result["pose"])
+        if test.use & {"motion", "natural"}:
+            detector = SwipeDetector(motion_model, mirrored=rec.mirrored, threshold=threshold, cooldown_ms=cooldown_ms)
+            found = detect(rec, detector)
+            if "motion" in test.use:
+                m = result["motion"] = evaluate_motion(rec, found)
+                print(f"  cued swipes found: {m['found']}/{m['cued']}; missed: {', '.join(m['missed']) or 'none'}")
+                print(f"  wrong extra direction: {', '.join(m['wrong_direction']) or 'none'}")
+                unasked = ", ".join(f"{n} in {w}" for w, n in m["unasked"].items()) or "none"
+                print(f"  swipes nobody asked for: {sum(m['unasked'].values())} ({unasked})")
+            if "natural" in test.use:
+                n = result["natural"] = evaluate_natural(rec, found)
+                natural_swipes += n["swipes"]
+                natural_minutes += n["minutes"]
+                print(f"  swipes during normal use: {n['swipes']} in {n['minutes']:.1f} min")
+        report["tests"][test.file] = result
+    if natural_minutes:
+        report["natural_per_minute"] = natural_swipes / natural_minutes
+        print(
+            f"\nFalse swipes during normal use: {natural_swipes} in {natural_minutes:.1f} min "
+            f"({report['natural_per_minute']:.1f} per minute)"
+        )
+    return report
+
+
+def main() -> int:
+    sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--models", type=Path, default=data_dir() / "models", help="folder with gestura_*.npz")
+    parser.add_argument("--manifest", type=Path, default=MANIFEST)
+    parser.add_argument("--data", type=Path, default=data_dir(), help="folder the manifest paths are relative to")
+    parser.add_argument("--threshold", type=float, default=0.9, help="swipe probability needed")
+    parser.add_argument("--cooldown", type=float, default=800.0, help="ms after a swipe before the next one")
+    parser.add_argument("--json", type=Path, help="also write the full report here")
+    args = parser.parse_args()
+    try:
+        report = evaluate(load_tests(args.manifest), args.data, args.models, args.threshold, args.cooldown)
+    except (OSError, ValueError, KeyError, ModelError) as exc:
+        print(f"Could not evaluate: {exc}")
+        return 1
+    if args.json:
+        args.json.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print(f"Report written to {args.json}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

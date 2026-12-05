@@ -14,7 +14,7 @@ import numpy.typing as npt
 
 from gestura.domain.geometry import HandFeatures
 from gestura.domain.gestures import Pose
-from gestura.domain.hand import Hand
+from gestura.domain.hand import FloatArray, Hand
 
 ImageArray = npt.NDArray[np.uint8]
 
@@ -50,6 +50,20 @@ class PoseClassifier(Protocol):
     """Names the static hand pose in one frame (rule-based today, a trained model later)."""
 
     def classify(self, hand: Hand, features: HandFeatures) -> Pose: ...
+
+
+class GestureClassifier(Protocol):
+    """A trained gesture model: one probability per class for each input (``gestura.infrastructure.gesture_model``)."""
+
+    @property
+    def classes(self) -> tuple[str, ...]: ...
+
+    @property
+    def input_shape(self) -> tuple[int, ...]: ...
+
+    def predict(self, x: FloatArray) -> FloatArray:
+        """(N, *input_shape) -> (N, len(classes)) probabilities."""
+        ...
 
 
 class MouseButton(StrEnum):

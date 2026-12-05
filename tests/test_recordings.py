@@ -5,6 +5,7 @@ import pytest
 
 from gestura.domain.hand import Handedness, TrackingResult
 from gestura.infrastructure.recordings import (
+    DISCARDED,
     NO_SEGMENT,
     LabelKind,
     Recording,
@@ -66,7 +67,7 @@ def test_discarding_an_unfinished_segment(tmp_path):
     writer.add(frame(33, make_hand()), 1)
     writer.discard_segment(1)
     writer.save(tmp_path / "rec.npz", META)
-    assert Recording.load(tmp_path / "rec.npz").segment.tolist() == [0, NO_SEGMENT]
+    assert Recording.load(tmp_path / "rec.npz").segment.tolist() == [0, DISCARDED]
 
 
 def test_rejects_bad_input():

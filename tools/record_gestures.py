@@ -33,24 +33,32 @@ class Pose:
     label: str
     instruction: str
     seconds: float = 4.0
+    variant: str = ""  # the same gesture made another accepted way, e.g. a pinch with the other fingers open
 
 
+#: A model trained on one way of making each pose failed on another session where the same person made some of them
+#: differently (e.g. pinches with the other fingers open: 0% recognised). So the accepted ways are recorded too.
 POSES = (
     Pose("open_palm", "OPEN PALM: fingers spread, palm to the camera"),
-    Pose("fist", "FIST: all fingers closed, thumb folded over them"),
+    Pose("fist", "FIST: all fingers closed, thumb folded over them", variant="thumb_over"),
+    Pose("fist", "FIST: all fingers closed, thumb along the side", variant="thumb_side"),
     Pose("point", "POINT: only the index up, other fingers folded"),
-    Pose("two_fingers", "V SIGN: index and middle up, others folded"),
-    Pose("pinch_index", "PINCH: thumb touching the INDEX fingertip"),
-    Pose("pinch_middle", "PINCH: thumb touching the MIDDLE fingertip"),
+    Pose("two_fingers", "V SIGN: index and middle up and apart, others folded"),
+    Pose("pinch_index", "PINCH: thumb on the INDEX tip, other fingers curled", variant="curled"),
+    Pose("pinch_index", "PINCH: thumb on the INDEX tip, other fingers open (OK sign)", variant="open"),
+    Pose("pinch_middle", "PINCH: thumb on the MIDDLE tip, other fingers curled", variant="curled"),
+    Pose("pinch_middle", "PINCH: thumb on the MIDDLE tip, other fingers open", variant="open"),
     Pose("thumbs_up", "THUMBS UP: fist, thumb pointing to the ceiling"),
     Pose("thumbs_down", "THUMBS DOWN: fist, thumb pointing to the floor"),
     Pose("relaxed", "RELAXED: hand loose, NONE of the gestures", seconds=6.0),
 )
-#: Each pose is recorded several times with a different movement, so the model sees it from many angles.
+POSE_LABELS = tuple(dict.fromkeys(p.label for p in POSES))  # the pose model's classes, in order
+#: Each pose is recorded several times with a different movement, so the model sees it from many angles:
+#: (name, words, extra seconds). Turned hands were the weakest (72% when held out), so they get longer.
 VARIATIONS = (
-    ("move", "move it slowly around"),
-    ("depth", "bring it closer, then farther"),
-    ("turn", "tilt and turn it a little"),
+    ("move", "move it slowly around", 0.0),
+    ("depth", "bring it closer, then farther", 0.0),
+    ("turn", "turn it slowly: palm to the side, then tilt it forward and back", 2.0),
 )
 COUNTDOWN_S = 3.0
 
@@ -83,14 +91,16 @@ def pose_protocol() -> tuple[list[Segment], list[Step]]:
     segments: list[Segment] = []
     steps: list[Step] = []
     for pose in POSES:
-        for n, (key, how) in enumerate(VARIATIONS):
+        for n, (key, how, extra) in enumerate(VARIATIONS):
             text = f"{pose.instruction}, {how}"
-            segments.append(Segment(f"{pose.label}/{key}", pose.label, LabelKind.POSE, pose.seconds, text))
+            name = "/".join(part for part in (pose.label, pose.variant, key) if part)
+            seconds = pose.seconds + extra
+            segments.append(Segment(name, pose.label, LabelKind.POSE, seconds, text))
             if n == 0:
                 steps += _intro(text)
             else:
                 steps.append(Step(NO_SEGMENT, COUNTDOWN_S, f"Same pose, now {how}", countdown=True))
-            steps.append(Step(len(segments) - 1, pose.seconds, text))
+            steps.append(Step(len(segments) - 1, seconds, text))
     return segments, steps
 
 

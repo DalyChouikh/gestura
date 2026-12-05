@@ -10,16 +10,16 @@ The data used to train Gestura's gesture models (milestone 3). It is recorded by
 
 ## Gestures
 
-**Poses** are recognised from a single frame. Each one is recorded three times, while the hand moves around the image, comes closer and farther, and tilts and turns.
+**Poses** are recognised from a single frame. Each one is recorded three times: while the hand moves around the image, comes closer and farther, and turns (palm to the side, then tilted forward and back; 2 s longer, because turned hands were the hardest case). Poses that people make in more than one way are recorded in each way, as variants of the same label: the first pose model, trained on one way only, failed on the other (see DIFFICULTIES.md).
 
 | Label | How to make it | Planned use |
 |---|---|---|
 | `open_palm` | Fingers spread, palm to the camera | Wake mouse control |
-| `fist` | All fingers closed, thumb folded over them | Sleep, mute (media mode) |
+| `fist` | All fingers closed, thumb folded over them or along the side (two variants) | Sleep, mute (media mode) |
 | `point` | Only the index finger up, other fingers folded | Pointing (launcher) |
 | `two_fingers` | V sign: index and middle up and apart, others folded | Scroll mode |
-| `pinch_index` | Thumb touching the index fingertip | Left click, drag |
-| `pinch_middle` | Thumb touching the middle fingertip | Right click |
+| `pinch_index` | Thumb touching the index fingertip, other fingers curled or open as in an OK sign (two variants, both count) | Left click, drag |
+| `pinch_middle` | Thumb touching the middle fingertip, other fingers curled or open (two variants) | Right click |
 | `thumbs_up` | Fist, thumb pointing to the ceiling | Volume up |
 | `thumbs_down` | Fist, thumb pointing to the floor | Volume down |
 | `relaxed` | Loose hand, none of the above | "Nothing": keeps normal hand use from triggering actions |
@@ -32,7 +32,7 @@ The data used to train Gestura's gesture models (milestone 3). It is recorded by
 | `idle` | The 1 s of holding still before each cued swipe, recorded once the hand is still |
 | `no_swipe` | 2 × 10 s of moving without swiping: moving like the mouse, pinching, turning, resting |
 
-The recording itself lasts about 5.5 minutes: 3.2 for poses (`--part poses`) and 2.2 for motions (`--part motions`), plus the pauses the user takes. Use the hand set as the mouse hand in Gestura.
+The recording itself lasts about 7 minutes: 4.7 for poses (`--part poses`, 36 segments) and 2.2 for motions (`--part motions`), countdowns included, plus the pauses the user takes. Use the hand set as the mouse hand in Gestura.
 
 ## Recording
 
@@ -46,7 +46,7 @@ The session is self-paced, because the first one (fixed timing) was too fast: so
 - **Space** starts each new gesture. Its instruction stays on screen until then, followed by a 3-2-1 countdown.
 - The three variations of a pose follow each other with a 3 s countdown ("Same pose, now ...").
 - After each swipe, the hand goes back to the start. The next swipe waits until the hand is visible and still for 0.5 s, records 1 s of `idle`, then shows the cue and an arrow. If the hand moves more than 5% of the image during that second, the `idle` segment is dropped and recorded again, so `idle` never contains the return movement.
-- **R** redoes the current segment: its frames are dropped and it starts again after a countdown.
+- **R** redoes the current segment: its frames are marked as dropped (`segment` = -2) and it starts again after a countdown.
 - **Esc** stops early. Finished segments are kept and the unfinished one is dropped.
 - A red "Hand not visible" warning appears whenever the hand is lost during a segment.
 - At the end, the tool prints the frame count per label and warns when the hand was often lost.
@@ -58,7 +58,7 @@ One compressed NumPy archive (`.npz`) per session. `N` is the number of frames.
 | Array | Shape, type | Meaning |
 |---|---|---|
 | `t_ms` | (N,) int64 | Frame time in milliseconds |
-| `segment` | (N,) int16 | Index into `meta.segments`. `-1` for the pauses between segments, which must not be used for training |
+| `segment` | (N,) int16 | Index into `meta.segments`. `-1` for the pauses between segments, `-2` for attempts dropped with R. Neither is a labelled gesture |
 | `image` | (N, 21, 3) float32 | Image landmarks. x and y in 0..1 of the (mirrored) image; z is depth relative to the wrist, in the scale of x. NaN when no hand was found |
 | `world` | (N, 21, 3) float32 | World landmarks in metres. NaN when no hand was found |
 | `handedness` | (N,) str | `Left`, `Right`, or empty when no hand. This is the user's real hand. When both hands are visible, the mouse hand is kept |
@@ -78,6 +78,7 @@ Reading a recording in Python:
 
 ```python
 from gestura.infrastructure.recordings import Recording
+
 rec = Recording.load(path)
 fist_frames = rec.image[rec.label_mask("fist") & rec.found()]
 ```
@@ -88,18 +89,23 @@ Without Gestura installed, `np.load(path)` and `json.loads(str(z["meta"]))` are 
 
 ```powershell
 python tools/build_dataset.py
+python tools/build_dataset.py --data D:/other/Gestura --out D:/datasets   # recordings kept elsewhere
 ```
 
-- **Which recordings.** Only those listed in `dataset/recordings.toml` are used, and from each only the kinds of segment listed (`pose`, `motion`). A flawed session can't slip in, and the file records exactly which data each model was trained on.
+- **Which recordings.** Only the `[[recording]]` entries of `dataset/recordings.toml` are used, and from each only the kinds of segment listed (`pose`, `motion`). A flawed session can't slip in, and the file records exactly which data each model was trained on. Paths are relative to the data folder (`--data`).
 - **Model inputs.** They are computed by `gestura.domain.features`, the same code the app uses live:
   - all coordinates are as the user sees the preview (x flipped when the camera image is not mirrored);
   - distances are in palm lengths, in true image proportions.
 - **Pose samples.** Every frame with a hand in a pose segment: 63 values, the 21 points relative to the wrist. A left hand is mirrored to look like a right hand. The hand's tilt is kept, because it is what tells thumbs up from thumbs down.
 - **Motion samples.** Windows of 0.8 s, resampled to 24 evenly spaced frames, relative to the wrist's mean position over the window. When the hand is missing in more than 25% of a window, the window isn't used, in training or live.
   - **Swipe windows** hold the whole swipe and none of the hand coming back, which starts inside the 2 s swipe segment. Each window ends after the hand covered 90% of the swipe's distance, and before it came back under 90%. It also starts before the swipe began (10% of the distance).
-  - **`none` windows** are taken every 0.1 s inside `idle`, `no_swipe` and pose segments (hands moving without swiping), and never cross a segment boundary.
+  - **`none` windows** are taken every 0.1 s from movements that must not count as swipes. None of them crosses into another segment.
+    - Inside `idle`, `no_swipe` and pose segments: hands still, or moving without swiping.
+    - **The hand coming back** after each swipe: windows ending from 0.2 s after the return began to the end of the segment. The first models, which never saw a return as `none`, detected many returns as swipes the other way.
+    - **The pauses between steps** (`segment` = -1), when `motion` is used: the user moving into place, resting, reading. Only windows entirely inside one pause are used.
+    - The output lists how many came from returns and from pauses.
   - Swipes that moved less than 0.08 of the image, or where the hand was out of view too long, are listed in the output rather than used.
-- **Groups.** Each sample keeps a group `<participant>/<segment>`, so evaluation can hold out whole segments or whole people. Frames of one segment are nearly identical, so splitting them would inflate the scores.
+- **Groups.** Each sample keeps a group `<participant>/<session>/<segment>` (the session is the recording's start time, e.g. `P1/20261205-205823/fist/thumb_over/move`), so evaluation can hold out whole segments, sessions or people. Frames of one segment are nearly identical, so splitting them would inflate the scores. Pause windows use `pause<n>` as the segment.
 
 Output, one `.npz` in `%LOCALAPPDATA%\Gestura\datasets\`:
 
@@ -107,17 +113,31 @@ Output, one `.npz` in `%LOCALAPPDATA%\Gestura\datasets\`:
 |---|---|---|
 | `pose_x` | (P, 63) float32 | Pose inputs |
 | `pose_y` | (P,) int16 | Index into `meta.pose_classes` |
-| `pose_group` | (P,) str | `<participant>/<segment>` |
+| `pose_group` | (P,) str | `<participant>/<session>/<segment>` |
 | `motion_x` | (M, 24, 63) float32 | Motion inputs |
 | `motion_y` | (M,) int16 | Index into `meta.motion_classes` (`none` first) |
-| `motion_group` | (M,) str | `<participant>/<segment>` |
-| `meta` | JSON string | Format, creation time, features version, window settings, class names, sources (file, SHA-256, participant, kinds used), swipes left out |
+| `motion_group` | (M,) str | `<participant>/<session>/<segment>` |
+| `meta` | JSON string | Format, creation time, features version, window settings, class names, sources (file, SHA-256, participant, session, kinds used), swipes left out, how many `none` windows came from returns and pauses |
 
-The notebook `notebooks/train_gestures.ipynb` trains on it (Kaggle or Colab). For each model it saves:
+The notebook `notebooks/train_gestures.ipynb` trains on it (Kaggle or Colab). Its cross-validation holds out whole people when there are several with every class, else whole sessions, else whole segments. For each model it saves:
 - `gestura_<kind>.npz`, what the app runs with NumPy: the layer list, the weights, and a self-check (real samples with Keras's outputs for them). The app refuses a model whose outputs on those samples differ from Keras's;
 - `gestura_<kind>.keras` and `.tflite`, for further work and reference.
 
 `gestura_models.json` holds the classes, settings and cross-validated scores of both models.
+
+## Testing the models on recordings they never saw
+
+```powershell
+python tools/evaluate_models.py --models D:/Downloads --json report.json
+```
+
+Cross-validation inside one session overestimates: the first pose model scored 100% on its own session and 32% on another (DIFFICULTIES.md). So the `[[test]]` entries of `dataset/recordings.toml` list recordings that are never trained on, and this tool replays them frame by frame through `gestura.application.gesture_recognition`, the same classes the app uses, with the same swipe rule (probability ≥ 0.9, 800 ms cooldown, and a `none` in between). `use` says what to measure:
+
+- `pose`: the share of frames named right, per segment and per class, and the hand-written rules' share for the poses they know (open palm, fist, point);
+- `motion`: cued swipes found in the right direction, missed, or with a wrong extra direction, and swipes found where none was asked (in `idle`, `no_swipe`, between steps);
+- `natural`: swipes per minute during normal hand use (the tuning captures), where every one is a false alarm.
+
+The app keeps its hand-written rules until a model does clearly better on these recordings.
 
 ## Earlier tuning captures
 

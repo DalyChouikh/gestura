@@ -1,8 +1,9 @@
 """Landmark recordings: what the guided recorders save, and what tuning and training read.
 
 A recording is one ``.npz`` file. Only hand landmarks are stored, never images. Every frame belongs to a *segment*
-(one instruction shown to the user, e.g. "fist, move it around") or to a pause between segments
-(``segment == NO_SEGMENT``). A segment carries the *label* its frames should be learned as, so a label is never
+(one instruction shown to the user, e.g. "fist, move it around"), to a pause between segments
+(``segment == NO_SEGMENT``), or to an attempt the user dropped with R (``segment == DISCARDED``), whose content is
+unknown and must never be used. A segment carries the *label* its frames should be learned as, so a label is never
 guessed after the fact. The file layout is documented in docs/DATASET.md.
 
 Format 1 replaced the first tuning captures, which called segments "phases"; those still load.
@@ -25,7 +26,8 @@ from gestura import __version__
 from gestura.domain.hand import NUM_LANDMARKS, Hand, Handedness, TrackingResult
 
 FORMAT = 1
-NO_SEGMENT = -1
+NO_SEGMENT = -1  # a pause between segments
+DISCARDED = -2  # a dropped attempt (until Dec 6 2026 these were stored as NO_SEGMENT)
 
 
 class LabelKind(StrEnum):
@@ -80,8 +82,8 @@ class RecordingWriter:
         return hand
 
     def discard_segment(self, segment: int) -> None:
-        """Turn an unfinished segment's frames into pause frames (e.g. when the user aborts mid-segment)."""
-        self._segment = [NO_SEGMENT if s == segment else s for s in self._segment]
+        """Mark a segment's frames so far as DISCARDED (the user redid it, or stopped in the middle of it)."""
+        self._segment = [DISCARDED if s == segment else s for s in self._segment]
 
     def save(self, path: Path, meta: Mapping[str, Any]) -> None:
         """Write atomically. ``meta`` is stored as JSON next to the format version and the segment list."""
@@ -114,7 +116,7 @@ class RecordingWriter:
 @dataclass(frozen=True)
 class Recording:
     t_ms: npt.NDArray[np.int64]
-    segment: npt.NDArray[np.int16]  # index into ``segments``, NO_SEGMENT for pauses
+    segment: npt.NDArray[np.int16]  # index into ``segments``, NO_SEGMENT for pauses, DISCARDED
     n_hands: npt.NDArray[np.int8]
     handedness: npt.NDArray[np.str_]  # "Left", "Right" or "" when no hand
     score: npt.NDArray[np.float32]

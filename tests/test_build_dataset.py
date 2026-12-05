@@ -20,7 +20,7 @@ from build_dataset import (
 
 from gestura.domain.features import MOTION_SECONDS, MOTION_STEPS, POSE_SIZE
 from gestura.domain.hand import Handedness, TrackingResult
-from gestura.infrastructure.recordings import LabelKind, Recording, RecordingWriter, Segment
+from gestura.infrastructure.recordings import NO_SEGMENT, LabelKind, Recording, RecordingWriter, Segment
 from handmaker import FIST, OPEN, make_hand
 
 FRAME_MS = 33
@@ -32,6 +32,9 @@ SEGMENTS = (
 )
 # The swipe segment: still for 0.4 s, 0.3 image widths to the right in 0.3 s, still, back from 1.0 s.
 SWIPE_START, SWIPE_END, RETURN_START, RETURN_END = 0.4, 0.7, 1.0, 1.4
+PAUSE_S = 1.4  # before the first segment, the hand moving to the right
+CREATED = "2026-12-05T20:58:23"
+PREFIX = "T1/20261205-205823"
 
 
 def _swipe_x(s: float, distance: float) -> float:
@@ -47,6 +50,10 @@ def _swipe_x(s: float, distance: float) -> float:
 def _record(path: Path, *, distance: float = 0.3, participant: str = "T1") -> Recording:
     writer = RecordingWriter(SEGMENTS, Handedness.RIGHT)
     t = 0
+    for k in range(round(PAUSE_S * 1000 / FRAME_MS)):
+        hand = make_hand(extended=OPEN, image_xy=(0.3 + 0.15 * k * FRAME_MS / 1000, 0.5))
+        writer.add(TrackingResult(t, (hand,), 5.0), NO_SEGMENT)
+        t += FRAME_MS
     for index, segment in enumerate(SEGMENTS):
         for k in range(round(segment.seconds * 1000 / FRAME_MS)):
             s = k * FRAME_MS / 1000
@@ -58,7 +65,8 @@ def _record(path: Path, *, distance: float = 0.3, participant: str = "T1") -> Re
             writer.add(TrackingResult(t, (hand,), 5.0), index)
             t += FRAME_MS
     settings = {"camera": {"mirror": True}, "control": {"dominant_hand": "Right"}}
-    writer.save(path, {"participant": participant, "frame_size": (640, 480), "settings": settings})
+    meta = {"participant": participant, "created": CREATED, "frame_size": (640, 480), "settings": settings}
+    writer.save(path, meta)
     return Recording.load(path)
 
 
@@ -73,26 +81,57 @@ def test_swipe_extent_finds_the_swipe_and_the_return(tmp_path: Path) -> None:
     assert RETURN_START * 1000 <= back <= (RETURN_START + 0.1) * 1000
 
 
+def _by_group(out: Samples, label: str) -> dict[str, list[np.ndarray]]:
+    groups: dict[str, list[np.ndarray]] = {}
+    for x, y, g in zip(out.x, out.y, out.group, strict=True):
+        if MOTION_CLASSES[y] == label:
+            groups.setdefault(g, []).append(x)
+    return groups
+
+
 def test_swipe_windows_hold_the_swipe_and_not_the_return(tmp_path: Path) -> None:
     rec = _record(tmp_path / "r.npz")
     out = Samples()
-    assert motion_samples(rec, "T1", frozenset({MOTION}), out) == []
-    swipes = [x for x, y in zip(out.x, out.y, strict=True) if MOTION_CLASSES[y] == "swipe_right"]
+    stats = motion_samples(rec, PREFIX, frozenset({MOTION}), out)
+    assert stats.dropped == []
+    swipes = _by_group(out, "swipe_right")[f"{PREFIX}/swipe_right/1"]
     assert len(swipes) >= 3
     for window in swipes:
         wrist_x = window[:, 0]
         assert wrist_x[-1] - wrist_x[0] > 0.5  # the whole swipe, in palm lengths
         swipe = wrist_x.max() - wrist_x[0]
         assert wrist_x[-1] >= wrist_x.max() - 0.1 * swipe  # at most 10% of the way back
-    groups = {g for g, y in zip(out.group, out.y, strict=True) if MOTION_CLASSES[y] == "none"}
-    assert groups == {"T1/swipe_right/idle1"}  # pose segments are not used for motion here
+    # pose segments are not used for motion here; returns and pauses are
+    assert set(_by_group(out, "none")) == {f"{PREFIX}/swipe_right/idle1", f"{PREFIX}/swipe_right/1", f"{PREFIX}/pause1"}
+
+
+def test_the_hand_coming_back_is_not_a_swipe(tmp_path: Path) -> None:
+    rec = _record(tmp_path / "r.npz")
+    out = Samples()
+    stats = motion_samples(rec, PREFIX, frozenset({MOTION}), out)
+    returns = _by_group(out, "none")[f"{PREFIX}/swipe_right/1"]
+    assert stats.returns == len(returns) >= 5
+    for window in returns:
+        wrist_x = window[:, 0]
+        assert wrist_x[-1] < wrist_x.max() - 0.1 * (wrist_x.max() - wrist_x.min())  # clearly on its way back
+
+
+def test_pauses_between_steps_are_not_swipes(tmp_path: Path) -> None:
+    rec = _record(tmp_path / "r.npz")
+    out = Samples()
+    stats = motion_samples(rec, PREFIX, frozenset({MOTION}), out)
+    expected = int((PAUSE_S - MOTION_SECONDS) / 0.1) + 1
+    assert abs(stats.pauses - expected) <= 1
+    assert len(_by_group(out, "none")[f"{PREFIX}/pause1"]) == stats.pauses
+    out = Samples()
+    assert motion_samples(rec, PREFIX, frozenset({POSE}), out).pauses == 0  # only where motions are used
 
 
 def test_none_windows_stay_inside_their_segment(tmp_path: Path) -> None:
     rec = _record(tmp_path / "r.npz")
     out = Samples()
-    motion_samples(rec, "T1", frozenset({POSE}), out)
-    assert set(out.group) == {"T1/fist/move"}
+    motion_samples(rec, PREFIX, frozenset({POSE}), out)
+    assert set(out.group) == {f"{PREFIX}/fist/move"}
     assert set(out.y) == {MOTION_CLASSES.index("none")}
     expected = int((SEGMENTS[0].seconds - MOTION_SECONDS) / 0.1) + 1
     assert abs(len(out.x) - expected) <= 1
@@ -101,9 +140,9 @@ def test_none_windows_stay_inside_their_segment(tmp_path: Path) -> None:
 def test_a_swipe_that_hardly_moves_is_left_out(tmp_path: Path) -> None:
     rec = _record(tmp_path / "r.npz", distance=0.03)
     out = Samples()
-    dropped = motion_samples(rec, "T1", frozenset({MOTION}), out)
+    dropped = motion_samples(rec, PREFIX, frozenset({MOTION}), out).dropped
     assert len(dropped) == 1
-    assert dropped[0].startswith("T1/swipe_right/1: moved less")
+    assert dropped[0].startswith(f"{PREFIX}/swipe_right/1: moved less")
     assert "swipe_right" not in {MOTION_CLASSES[y] for y in out.y}
 
 
@@ -116,10 +155,10 @@ def test_build_writes_the_dataset(tmp_path: Path) -> None:
         assert z["pose_x"].shape[1:] == (POSE_SIZE,)
         assert z["motion_x"].shape[1:] == (MOTION_STEPS, POSE_SIZE)
         assert set(z["pose_y"]) == {POSE_CLASSES.index("fist")}
-        assert {g.split("/")[0] for g in z["pose_group"]} == {"T1"}
+        assert {g.rsplit("/", 2)[0] for g in z["pose_group"]} == {PREFIX}
         assert {g.split("/")[0] for g in z["motion_group"] if not g.endswith("fist/move")} == {"T2"}
         assert json.loads(str(z["meta"]))["sources"] == meta["sources"]
-    assert [s["participant"] for s in meta["sources"]] == ["T1", "T2"]  # type: ignore[attr-defined]
+    assert [s["session"] for s in meta["sources"]] == [PREFIX, "T2/20261205-205823"]  # type: ignore[attr-defined]
 
 
 def test_manifest(tmp_path: Path) -> None:
