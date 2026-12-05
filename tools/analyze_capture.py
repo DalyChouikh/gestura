@@ -11,13 +11,11 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
-import json
 import sys
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 
@@ -33,8 +31,9 @@ from gestura.core.settings import ControlSettings
 from gestura.domain.filters import OneEuroFilter
 from gestura.domain.geometry import HandFeatures, hand_features
 from gestura.domain.gestures import Pose, RulePoseClassifier
-from gestura.domain.hand import Hand, Handedness, Landmark, TrackingResult
+from gestura.domain.hand import Hand, Landmark, TrackingResult
 from gestura.domain.ports import MouseButton
+from gestura.infrastructure.recordings import Recording, latest
 
 READY = -1
 SMOOTH_WINDOW = 9  # frames (0.3 s at 30 fps) for the drift-free reference signal
@@ -43,61 +42,23 @@ STILL_PHASES = ("open_palm", "point_still")
 NO_CLICK_PHASES = ("open_palm", "point_still", "point_move", "natural")
 
 
-@dataclass(frozen=True)
-class Capture:
-    t_ms: np.ndarray
-    phase: np.ndarray
-    n_hands: np.ndarray
-    handedness: np.ndarray
-    score: np.ndarray
-    image: np.ndarray  # (N, 21, 3), NaN when no hand
-    world: np.ndarray
-    meta: dict[str, Any]
-
-    @property
-    def phase_names(self) -> list[str]:
-        return [p["name"] for p in self.meta["phases"]]
-
-    def mask(self, name: str) -> np.ndarray:
-        return np.asarray(self.phase == self.phase_names.index(name), dtype=bool)
-
-    def found(self) -> np.ndarray:
-        return ~np.isnan(self.image[:, 0, 0])
-
-    @property
-    def aspect(self) -> float:
-        width, height = self.meta["frame_size"]
-        return float(width / height)
-
-    def control(self) -> ControlSettings:
-        """The current default settings, with the hand the user chose when recording."""
-        return ControlSettings(dominant_hand=Handedness(self.meta["settings"]["control"]["dominant_hand"]))
-
-    @property
-    def mirrored(self) -> bool:
-        return bool(self.meta["settings"]["camera"]["mirror"])
-
-    def hands(self) -> list[Hand | None]:
-        return [
-            Hand(self.image[i], self.world[i], Handedness(self.handedness[i]), float(self.score[i]), self.aspect)
-            if found
-            else None
-            for i, found in enumerate(self.found())
-        ]
+Capture = Recording
 
 
-def load(path: Path) -> Capture:
-    with np.load(path) as z:
-        arrays = {k: z[k] for k in z.files}
-    meta = json.loads(str(arrays.pop("meta")))
-    return Capture(meta=meta, **arrays)
+def defaults_for(cap: Recording) -> ControlSettings:
+    """The current default settings, with the hand the user chose when recording."""
+    return ControlSettings(dominant_hand=cap.dominant_hand)
+
+
+def load(path: Path) -> Recording:
+    return Recording.load(path)
 
 
 def latest_capture() -> Path:
-    files = sorted((data_dir() / "captures").glob("capture-*.npz"), key=lambda p: p.stat().st_mtime)
-    if not files:
+    path = latest((data_dir() / "captures").glob("capture-*.npz"))
+    if path is None:
         raise SystemExit("No capture found. Record one with: python tools/capture.py")
-    return files[-1]
+    return path
 
 
 # ---------------------------------------------------------------------------------------------------- measures
@@ -232,13 +193,13 @@ def table(headers: Iterable[str], rows: Iterable[Iterable[object]]) -> str:
 
 def report(cap: Capture) -> None:
     overview(cap)
-    if set(MOUSE_PHASES) <= set(cap.phase_names):
+    if set(MOUSE_PHASES) <= set(cap.segment_names):
         mouse_report(cap)
 
 
 def overview(cap: Capture) -> None:
     """Sections that apply to any recording script."""
-    s = cap.control()
+    s = defaults_for(cap)
     found = cap.found()
     hands = cap.hands()
     feats = [hand_features(h) if h else None for h in hands]
@@ -247,7 +208,7 @@ def overview(cap: Capture) -> None:
     print(f"Capture: {len(cap.t_ms)} frames in {seconds:.0f} s ({len(cap.t_ms) / seconds:.1f} fps)\n")
     print("== Per phase: tracking, poses (rule classifier), pinch distances 5th/50th/95th ==")
     rows: list[tuple[object, ...]] = []
-    for name in cap.phase_names:
+    for name in cap.segment_names:
         m = cap.mask(name)
         idx = [i for i in np.flatnonzero(m) if hands[i] is not None]
         labels = cap.handedness[m & found]
@@ -268,7 +229,7 @@ def overview(cap: Capture) -> None:
 
 
 def mouse_report(cap: Capture) -> None:  # noqa: PLR0915 - a linear report, clearer in one place
-    s = cap.control()
+    s = defaults_for(cap)
     fw, fh = cap.meta["frame_size"]
     sw, sh = cap.meta["screen_size"]
     r_left, r_top, r_right, r_bottom = view_region(s)
@@ -285,7 +246,7 @@ def mouse_report(cap: Capture) -> None:  # noqa: PLR0915 - a linear report, clea
 
     print("== Tracking per phase ==")
     rows: list[tuple[object, ...]] = []
-    for name in cap.phase_names:
+    for name in cap.segment_names:
         m = cap.mask(name)
         labels = cap.handedness[m & found]
         dominant = float(np.mean(labels == str(s.dominant_hand))) if len(labels) else 0.0
@@ -303,7 +264,7 @@ def mouse_report(cap: Capture) -> None:  # noqa: PLR0915 - a linear report, clea
 
     print("== Pinch distances (palm lengths): 5th / 50th / 95th percentile ==")
     rows.clear()
-    for name in cap.phase_names:
+    for name in cap.segment_names:
         m = cap.mask(name)
         pi = np.array([f.pinch_index for f, ok in zip(feats, m, strict=True) if ok and f])
         pm = np.array([f.pinch_middle for f, ok in zip(feats, m, strict=True) if ok and f])
@@ -316,7 +277,7 @@ def mouse_report(cap: Capture) -> None:  # noqa: PLR0915 - a linear report, clea
         f"filter {s.smoothing_min_cutoff}/{s.smoothing_beta}) =="
     )
     rows.clear()
-    for name in cap.phase_names:
+    for name in cap.segment_names:
         m = cap.mask(name)
         armed = np.mean([st is ControlState.ARMED for st, ok in zip(current.states, m, strict=True) if ok])
         frames = [int(i) for i in np.flatnonzero(m) if int(i) in current.cursor]

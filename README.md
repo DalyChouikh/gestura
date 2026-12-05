@@ -3,7 +3,7 @@
 **Control your Windows PC with hand gestures, using only a webcam.**
 Computer Vision project · ING-A3-04 · Mohamed Ali CHOUIKH & Younes CHOUIKH
 
-> **Status: milestone 2 of 7 — mouse control.** Scroll, media, launcher and custom gestures come next. See [docs/SPEC.md](docs/SPEC.md).
+> **Status: milestone 3 of 7 in progress — gesture dataset and models.** Mouse control works; scroll, media, launcher and custom gestures come next. See [docs/SPEC.md](docs/SPEC.md).
 
 Everything runs on your computer. No image is saved or sent anywhere.
 
@@ -110,6 +110,12 @@ Measuring and tuning with real hands:
 python tools/capture.py          # guided 2-minute recording of hand landmarks (no images saved)
 python tools/capture.py --script sleep   # 1 minute: fist vs pinches and normal use
 python tools/analyze_capture.py  # tracking quality, jitter, pinch distances, replayed clicks, filter trade-offs
+```
+
+Recording training data for the gesture models (5 minutes per person, landmarks only, see [docs/DATASET.md](docs/DATASET.md)):
+
+```powershell
+python tools/record_gestures.py --participant P1
 ```
 
 ## Credits
