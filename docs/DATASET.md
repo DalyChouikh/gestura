@@ -15,24 +15,24 @@ The data used to train Gestura's gesture models (milestone 3). It is recorded by
 | Label | How to make it | Planned use |
 |---|---|---|
 | `open_palm` | Fingers spread, palm to the camera | Wake mouse control |
-| `fist` | Thumb folded over the fingers | Sleep, mute (media mode) |
-| `point` | Only the index finger up | Pointing (launcher) |
-| `two_fingers` | Index and middle up, V sign | Scroll mode |
+| `fist` | All fingers closed, thumb folded over them | Sleep, mute (media mode) |
+| `point` | Only the index finger up, other fingers folded | Pointing (launcher) |
+| `two_fingers` | V sign: index and middle up and apart, others folded | Scroll mode |
 | `pinch_index` | Thumb touching the index fingertip | Left click, drag |
 | `pinch_middle` | Thumb touching the middle fingertip | Right click |
-| `thumbs_up` | Thumb up, other fingers folded | Volume up |
-| `thumbs_down` | Thumb down, other fingers folded | Volume down |
+| `thumbs_up` | Fist, thumb pointing to the ceiling | Volume up |
+| `thumbs_down` | Fist, thumb pointing to the floor | Volume down |
 | `relaxed` | Loose hand, none of the above | "Nothing": keeps normal hand use from triggering actions |
 
 **Motions** are recognised from a sequence of frames, about 1 s.
 
 | Label | How it is recorded |
 |---|---|
-| `swipe_left`, `swipe_right`, `swipe_up`, `swipe_down` | 8 cued swipes per direction, with an open hand. Each swipe window is 1.5 s and starts when the cue appears. Directions are the user's own: "left" is towards the user's left. |
-| `idle` | The 1 s of holding still before each cued swipe |
+| `swipe_left`, `swipe_right`, `swipe_up`, `swipe_down` | 8 cued swipes per direction, with an open hand. Each cue waits until the hand is visible and still, then the swipe window lasts 2 s (the first session showed swipes ending up to 1.4 s after the cue, too close to the old 1.5 s window). Directions are the user's own: "left" is towards the user's left. |
+| `idle` | The 1 s of holding still before each cued swipe, recorded once the hand is still |
 | `no_swipe` | 2 × 10 s of moving without swiping: moving like the mouse, pinching, turning, resting |
 
-The whole session lasts about 5 minutes: 3 for poses (`--part poses`) and 2 for motions (`--part motions`). Use the hand set as the mouse hand in Gestura.
+The recording itself lasts about 5.5 minutes: 3.2 for poses (`--part poses`) and 2.2 for motions (`--part motions`), plus the pauses the user takes. Use the hand set as the mouse hand in Gestura.
 
 ## Recording
 
@@ -41,9 +41,14 @@ python tools/record_gestures.py --participant P1
 python tools/record_gestures.py --participant P2 --part poses
 ```
 
-- Before each step, the banner shows what comes next. A progress bar shows the time left.
-- For swipes, a large cue and an arrow appear when it is time to move.
+The session is self-paced, because the first one (fixed timing) was too fast: some segments held the wrong pose and some swipes were cut off.
+
+- **Space** starts each new gesture. Its instruction stays on screen until then, followed by a 3-2-1 countdown.
+- The three variations of a pose follow each other with a 3 s countdown ("Same pose, now ...").
+- Each swipe waits until the hand is visible and still for 0.5 s, records 1 s of `idle`, then shows the cue and an arrow.
+- **R** redoes the current segment: its frames are dropped and it starts again after a countdown.
 - **Esc** stops early. Finished segments are kept and the unfinished one is dropped.
+- A red "Hand not visible" warning appears whenever the hand is lost during a segment.
 - At the end, the tool prints the frame count per label and warns when the hand was often lost.
 
 ## File format (`format: 1`)

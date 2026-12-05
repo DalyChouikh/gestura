@@ -54,3 +54,11 @@ def draw_cue(frame: np.ndarray, text: str, direction: tuple[float, float] | None
     origin = (cx - tw // 2, int(h * 0.85))
     cv2.putText(frame, text, origin, _FONT, 1.2, (0, 0, 0), 6, cv2.LINE_AA)
     cv2.putText(frame, text, origin, _FONT, 1.2, _WHITE, 3, cv2.LINE_AA)
+
+
+def draw_warning(frame: np.ndarray, text: str) -> None:
+    """Red notice under the banner (e.g. when the hand is not visible)."""
+    (tw, th), _ = cv2.getTextSize(text, _FONT, 0.6, 2)
+    x, y = 10, BANNER_H + 10
+    cv2.rectangle(frame, (x - 6, y - 4), (x + tw + 6, y + th + 8), (40, 40, 200), -1)
+    cv2.putText(frame, text, (x, y + th), _FONT, 0.6, _WHITE, 2, cv2.LINE_AA)

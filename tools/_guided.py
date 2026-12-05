@@ -1,28 +1,52 @@
-"""Runs a guided recording session: shows each instruction over the webcam and records landmarks per segment."""
+"""Runs a guided recording session: shows each instruction over the webcam and records landmarks per segment.
+
+The session is self-paced so that every segment really contains what its label says:
+- a step can wait for the user (``Gate.KEY``: press Space) or for a visible, still hand (``Gate.STILL``) first;
+- countdown steps show 3-2-1 before recording starts;
+- R redoes the current segment (its frames so far are dropped), Esc stops and keeps finished segments;
+- a red warning shows whenever the hand is not visible during a segment.
+"""
 
 from __future__ import annotations
 
 import ctypes
 import dataclasses
+import math
 import sys
 import time
+from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from enum import Enum, StrEnum
 from pathlib import Path
 from typing import Any
 
 import cv2
-from _overlay import draw_banner, draw_cue, draw_hands, draw_region
+import numpy as np
+from _overlay import draw_banner, draw_cue, draw_hands, draw_region, draw_warning
 
-from gestura.application.mouse_control import region_in_image
+from gestura.application.engine import FrameResult, TrackingEngine
+from gestura.application.mouse_control import knuckle_centre, region_in_image
 from gestura.bootstrap import build_engine
 from gestura.core.paths import settings_file
 from gestura.core.settings import Settings
+from gestura.domain.hand import Hand
 from gestura.domain.ports import FrameSourceError
 from gestura.infrastructure.recordings import NO_SEGMENT, Recording, RecordingWriter, Segment, summarize
 
-WINDOW = "Gestura recording (Esc to stop)"
-ESC = 27
+WINDOW = "Gestura recording"
+KEYS_HELP = "Space start | R redo | Esc stop"
+ESC, SPACE = 27, 32
+REDO_KEYS = (ord("r"), ord("R"))
+REDO_COUNTDOWN_S = 3.0
+STILL_FOR_S = 0.5  # Gate.STILL: the hand must be visible and still this long
+STILL_TRAVEL = 0.03  # ... moving less than this (fraction of the image)
+
+
+class Gate(StrEnum):
+    NONE = "none"
+    KEY = "key"  # wait until the user presses Space
+    STILL = "still"  # wait until the hand is visible and still
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,9 +56,18 @@ class Step:
     text: str  # banner text
     cue: str = ""  # large text in the middle of the image
     direction: tuple[float, float] | None = None  # arrow drawn with the cue
+    gate: Gate = Gate.NONE
+    countdown: bool = False  # show the seconds left as the cue
+
+
+class Outcome(Enum):
+    DONE = "done"
+    REDO = "redo"
+    STOP = "stop"
 
 
 def duration(steps: Sequence[Step]) -> float:
+    """Recording time without the user's own pauses (gates)."""
     return sum(s.seconds for s in steps)
 
 
@@ -51,65 +84,125 @@ def load_settings() -> Settings:
     return dataclasses.replace(settings, tracking=dataclasses.replace(settings.tracking, max_hands=2))
 
 
+class _Session:
+    def __init__(self, engine: TrackingEngine, writer: RecordingWriter, settings: Settings, steps: Sequence[Step]):
+        self._engine = engine
+        self._writer = writer
+        self._steps = steps
+        self._region = region_in_image(settings.control, mirrored=settings.camera.mirror)
+        self._recent: deque[tuple[float, tuple[float, float] | None]] = deque()
+        self.frame_size = (settings.camera.width, settings.camera.height)
+        self.completed = 0
+
+    def run(self) -> bool:
+        """Returns False when the user stopped early."""
+        for n, step in enumerate(self._steps, start=1):
+            if not self._gate(step, n):
+                return False
+            outcome = self._timed(step, n)
+            while outcome is Outcome.REDO:
+                self._writer.discard_segment(step.segment)
+                countdown = Step(NO_SEGMENT, REDO_COUNTDOWN_S, f"Again: {step.text}", countdown=True)
+                if self._timed(countdown, n) is Outcome.STOP:
+                    return False
+                outcome = self._timed(step, n)
+            if outcome is Outcome.STOP:
+                if step.segment != NO_SEGMENT:
+                    self._writer.discard_segment(step.segment)
+                return False
+            self.completed += step.segment != NO_SEGMENT
+        return True
+
+    # ------------------------------------------------------------------------------------------ phases
+    def _gate(self, step: Step, n: int) -> bool:
+        if step.gate is Gate.NONE:
+            return True
+        cue = "press SPACE" if step.gate is Gate.KEY else "hold still"
+        while True:
+            result, hand = self._next(NO_SEGMENT)
+            key = self._show(result, step, n, 0.0, cue=cue, warning=None if hand else "Hand not visible")
+            if key == ESC:
+                return False
+            if (step.gate is Gate.KEY and key == SPACE) or (step.gate is Gate.STILL and self._still()):
+                return True
+
+    def _timed(self, step: Step, n: int) -> Outcome:
+        started = time.monotonic()
+        while (elapsed := time.monotonic() - started) < step.seconds:
+            result, hand = self._next(step.segment)
+            cue = str(math.ceil(step.seconds - elapsed)) if step.countdown else step.cue
+            warning = "Hand not visible" if hand is None and step.segment != NO_SEGMENT else None
+            key = self._show(result, step, n, elapsed / step.seconds, cue=cue, warning=warning)
+            if key == ESC:
+                return Outcome.STOP
+            if key in REDO_KEYS and step.segment != NO_SEGMENT:
+                return Outcome.REDO
+        return Outcome.DONE
+
+    # ----------------------------------------------------------------------------------------- helpers
+    def _next(self, segment: int) -> tuple[FrameResult, Hand | None]:
+        while (result := self._engine.step()) is None:
+            pass
+        hand = self._writer.add(result.tracking, segment)
+        now = result.tracking.timestamp_ms / 1000
+        self._recent.append((now, knuckle_centre(hand) if hand else None))
+        while self._recent and now - self._recent[0][0] > STILL_FOR_S:
+            self._recent.popleft()
+        return result, hand
+
+    def _still(self) -> bool:
+        points = [p for _, p in self._recent]
+        if len(points) < 5 or any(p is None for p in points):
+            return False
+        span = np.ptp(np.array(points, dtype=float), axis=0)
+        return bool(span.max() < STILL_TRAVEL)
+
+    def _show(self, result: FrameResult, step: Step, n: int, progress: float, *, cue: str, warning: str | None) -> int:
+        frame = cv2.cvtColor(result.frame_rgb, cv2.COLOR_RGB2BGR)
+        self.frame_size = (frame.shape[1], frame.shape[0])
+        draw_region(frame, self._region)
+        draw_hands(frame, result.tracking.hands)
+        draw_banner(frame, step.text, progress, f"step {n}/{len(self._steps)} | {KEYS_HELP}")
+        if cue:
+            draw_cue(frame, cue, step.direction if cue == step.cue else None)
+        if warning:
+            draw_warning(frame, warning)
+        cv2.imshow(WINDOW, frame)
+        return cv2.waitKey(1) & 0xFF
+
+
 def run_guided(
     steps: Sequence[Step], segments: Sequence[Segment], out: Path, extra_meta: Mapping[str, Any] | None = None
 ) -> int:
     """Record ``steps``; Esc stops early and keeps the segments already finished. Returns a process exit code."""
     settings = load_settings()
     writer = RecordingWriter(segments, settings.control.dominant_hand)
-    region = region_in_image(settings.control, mirrored=settings.camera.mirror)
-    frame_size = (settings.camera.width, settings.camera.height)
-    completed = 0
-    stopped = False
     try:
         with build_engine(settings) as engine:
-            total = len(steps)
-            for n, step in enumerate(steps, start=1):
-                started = time.monotonic()
-                while (elapsed := time.monotonic() - started) < step.seconds:
-                    result = engine.step()
-                    if result is None:
-                        continue
-                    writer.add(result.tracking, step.segment)
-                    frame = cv2.cvtColor(result.frame_rgb, cv2.COLOR_RGB2BGR)
-                    frame_size = (frame.shape[1], frame.shape[0])
-                    draw_region(frame, region)
-                    draw_hands(frame, result.tracking.hands)
-                    draw_banner(frame, step.text, elapsed / step.seconds, f"step {n}/{total}")
-                    if step.cue:
-                        draw_cue(frame, step.cue, step.direction)
-                    cv2.imshow(WINDOW, frame)
-                    if cv2.waitKey(1) & 0xFF == ESC:
-                        stopped = True
-                        break
-                if stopped:
-                    if step.segment != NO_SEGMENT:
-                        writer.discard_segment(step.segment)
-                    break
-                completed += step.segment != NO_SEGMENT
+            session = _Session(engine, writer, settings, steps)
+            complete = session.run()
     except FrameSourceError as exc:
         print(f"Camera problem: {exc}. Close Gestura or any other app using the camera, then try again.")
         return 2
     finally:
         cv2.destroyAllWindows()
 
-    if completed == 0:
+    if session.completed == 0:
         print("Stopped before any segment was finished; nothing saved.")
         return 1
     meta = {
         "created": time.strftime("%Y-%m-%dT%H:%M:%S"),
-        "complete": not stopped,
-        "frame_size": frame_size,
+        "complete": complete,
+        "frame_size": session.frame_size,
         "screen_size": screen_size(),
         "settings": dataclasses.asdict(settings),
         **(extra_meta or {}),
     }
     writer.save(out, meta)
-    print(
-        f"Saved {writer.frames} frames to {out}" + ("" if not stopped else " (stopped early, finished segments kept)")
-    )
+    note = "" if complete else " (stopped early, finished segments kept)"
+    print(f"Saved {writer.frames} frames to {out}{note}")
     print_summary(Recording.load(out))
-    return 0 if not stopped else 1
+    return 0 if complete else 1
 
 
 def print_summary(recording: Recording) -> None:

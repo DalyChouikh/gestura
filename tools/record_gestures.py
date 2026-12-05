@@ -1,32 +1,31 @@
 """Guided recording of labelled gestures, the training data for Gestura's gesture models (milestone 3).
 
-Each person records once per session (about 5 minutes, or in two parts). Only hand landmarks are saved, never
-images. Use a short code instead of a name for the participant.
+Each person records once per session: about 6 minutes of recording at their own pace, or in two parts. Only hand
+landmarks are saved, never images. Use a short code instead of a name for the participant.
 
     python tools/record_gestures.py --participant P1                 # poses then motions
-    python tools/record_gestures.py --participant P1 --part poses    # about 3 minutes
-    python tools/record_gestures.py --participant P1 --part motions  # about 2 minutes
+    python tools/record_gestures.py --participant P1 --part poses
+    python tools/record_gestures.py --participant P1 --part motions
 
-Esc stops early and keeps the segments already finished. Files go to %LOCALAPPDATA%\\Gestura\\recordings\\.
-The protocol and the file format are described in docs/DATASET.md.
+Space starts each new gesture, R redoes the current step, Esc stops early and keeps the finished segments.
+Files go to %LOCALAPPDATA%/Gestura/recordings/. The protocol and file format are in docs/DATASET.md.
 """
 
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import re
 import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from _guided import Step, duration, load_settings, run_guided
+from _guided import Gate, Step, duration, load_settings, run_guided
 
 from gestura.core.logging_setup import configure_logging
 from gestura.core.paths import data_dir
 from gestura.infrastructure.recordings import NO_SEGMENT, LabelKind, Segment
-
-PAUSE_S = 2.5
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,13 +37,13 @@ class Pose:
 
 POSES = (
     Pose("open_palm", "OPEN PALM: fingers spread, palm to the camera"),
-    Pose("fist", "FIST: thumb folded over your fingers"),
-    Pose("point", "POINT: only the index finger up"),
-    Pose("two_fingers", "TWO FINGERS: index and middle up (V sign)"),
+    Pose("fist", "FIST: all fingers closed, thumb folded over them"),
+    Pose("point", "POINT: only the index up, other fingers folded"),
+    Pose("two_fingers", "V SIGN: index and middle up, others folded"),
     Pose("pinch_index", "PINCH: thumb touching the INDEX fingertip"),
     Pose("pinch_middle", "PINCH: thumb touching the MIDDLE fingertip"),
-    Pose("thumbs_up", "THUMBS UP: other fingers folded"),
-    Pose("thumbs_down", "THUMBS DOWN: other fingers folded"),
+    Pose("thumbs_up", "THUMBS UP: fist, thumb pointing to the ceiling"),
+    Pose("thumbs_down", "THUMBS DOWN: fist, thumb pointing to the floor"),
     Pose("relaxed", "RELAXED: hand loose, NONE of the gestures", seconds=6.0),
 )
 #: Each pose is recorded several times with a different movement, so the model sees it from many angles.
@@ -53,9 +52,10 @@ VARIATIONS = (
     ("depth", "bring it closer, then farther"),
     ("turn", "tilt and turn it a little"),
 )
+COUNTDOWN_S = 3.0
 
 SWIPE_REPS = 8
-SWIPE_S = 1.5
+SWIPE_S = 2.0  # measured: swipes peaked up to 1.4 s after the cue, so 1.5 s cut some off
 IDLE_S = 1.0
 #: (label, words, direction as seen by the user: x to their right, y down)
 SWIPES = (
@@ -70,37 +70,54 @@ NO_SWIPE = (
 )
 
 
+def _intro(text: str) -> list[Step]:
+    """Wait for Space with the instruction on screen, then count down."""
+    return [
+        Step(NO_SEGMENT, 0.0, f"Next: {text}", gate=Gate.KEY),
+        Step(NO_SEGMENT, COUNTDOWN_S, f"Get ready: {text}", countdown=True),
+    ]
+
+
 def pose_protocol() -> tuple[list[Segment], list[Step]]:
+    """Each new pose waits for Space; its variations follow after a short countdown."""
     segments: list[Segment] = []
     steps: list[Step] = []
     for pose in POSES:
-        for key, how in VARIATIONS:
+        for n, (key, how) in enumerate(VARIATIONS):
             text = f"{pose.instruction}, {how}"
             segments.append(Segment(f"{pose.label}/{key}", pose.label, LabelKind.POSE, pose.seconds, text))
-            steps.append(Step(NO_SEGMENT, PAUSE_S, f"Next: {text}"))
+            if n == 0:
+                steps += _intro(text)
+            else:
+                steps.append(Step(NO_SEGMENT, COUNTDOWN_S, f"Same pose, now {how}", countdown=True))
             steps.append(Step(len(segments) - 1, pose.seconds, text))
     return segments, steps
 
 
 def motion_protocol(mirrored: bool, first_index: int = 0) -> tuple[list[Segment], list[Step]]:
-    """Cued swipes. ``mirrored``: the preview is a mirror, so 'left' for the user is left on screen."""
+    """Cued swipes, each starting once the hand is visible and still.
+
+    ``mirrored``: the preview is a mirror, so 'left' for the user is left on screen.
+    """
     segments: list[Segment] = []
     steps: list[Step] = []
 
-    def add(segment: Segment, step_text: str, cue: str = "", direction: tuple[float, float] | None = None) -> None:
+    def add(segment: Segment, step: Step) -> None:
         segments.append(segment)
-        steps.append(Step(first_index + len(segments) - 1, segment.seconds, step_text, cue, direction))
+        steps.append(dataclasses.replace(step, segment=first_index + len(segments) - 1))
 
     for label, words, (dx, dy) in SWIPES:
         arrow = (dx if mirrored else -dx, dy)
-        intro = f"{words} with an open hand when told, {SWIPE_REPS} times. Hold still in between"
-        steps.append(Step(NO_SEGMENT, PAUSE_S + 1.0, f"Next: {intro}"))
+        how = f"{words} with an open hand, then stay there. Keep the hand inside the image"
+        steps += _intro(f"{how} ({SWIPE_REPS} times)")
         for rep in range(1, SWIPE_REPS + 1):
-            add(Segment(f"{label}/idle{rep}", "idle", LabelKind.MOTION, IDLE_S, "Hold still"), intro, "ready...")
-            add(Segment(f"{label}/{rep}", label, LabelKind.MOTION, SWIPE_S, words), intro, f"{words}!", arrow)
+            idle = Segment(f"{label}/idle{rep}", "idle", LabelKind.MOTION, IDLE_S, "Hold still")
+            add(idle, Step(NO_SEGMENT, IDLE_S, f"{words} {rep}/{SWIPE_REPS}: hold still", "ready...", gate=Gate.STILL))
+            swipe = Segment(f"{label}/{rep}", label, LabelKind.MOTION, SWIPE_S, words)
+            add(swipe, Step(NO_SEGMENT, SWIPE_S, f"{words} {rep}/{SWIPE_REPS}", f"{words}!", arrow))
     for name, text, seconds in NO_SWIPE:
-        steps.append(Step(NO_SEGMENT, PAUSE_S, f"Next: {text}"))
-        add(Segment(name, "no_swipe", LabelKind.MOTION, seconds, text), text)
+        steps += _intro(text)
+        add(Segment(name, "no_swipe", LabelKind.MOTION, seconds, text), Step(NO_SEGMENT, seconds, text))
     return segments, steps
 
 
@@ -136,8 +153,9 @@ def main() -> int:
     stamp = time.strftime("%Y%m%d-%H%M%S")
     out = args.out or data_dir() / "recordings" / f"rec-{args.participant}-{args.part}-{stamp}.npz"
     hand = settings.control.dominant_hand.value.lower()
-    print(f"About {duration(steps) / 60:.1f} minutes. Use your {hand} hand (the mouse hand in Gestura's settings).")
-    print("Keep the whole hand in view. Esc stops early and keeps the finished segments.")
+    print(f"About {duration(steps) / 60:.0f} minutes of recording, at your own pace.")
+    print(f"Use your {hand} hand (the mouse hand in Gestura's settings) and keep the whole hand in view.")
+    print("Space starts each new gesture, R redoes the current step, Esc stops and keeps finished steps.")
     return run_guided(steps, segments, out, {"participant": args.participant, "part": args.part})
 
 
