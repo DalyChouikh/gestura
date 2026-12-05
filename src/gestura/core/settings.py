@@ -1,0 +1,137 @@
+"""Typed, validated application settings persisted as JSON.
+
+Unknown keys are ignored and invalid values fall back to their defaults (with a warning), so a hand-edited or
+outdated settings file can never stop the app from starting.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import tempfile
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass, field, fields, is_dataclass
+from enum import Enum, StrEnum
+from pathlib import Path
+from typing import Any, get_type_hints
+
+log = logging.getLogger(__name__)
+
+
+class CameraBackend(StrEnum):
+    AUTO = "auto"
+    DSHOW = "dshow"
+    MSMF = "msmf"
+
+
+def _require(condition: bool, message: str) -> None:
+    if not condition:
+        raise ValueError(message)
+
+
+@dataclass(frozen=True, slots=True)
+class CameraSettings:
+    index: int = 0
+    width: int = 640
+    height: int = 480
+    fps: int = 30
+    backend: CameraBackend = CameraBackend.AUTO
+    mirror: bool = True
+
+    def __post_init__(self) -> None:
+        _require(self.index >= 0, "camera.index must be >= 0")
+        _require(self.width > 0 and self.height > 0, "camera resolution must be positive")
+        _require(1 <= self.fps <= 240, "camera.fps must be in [1, 240]")
+
+
+@dataclass(frozen=True, slots=True)
+class TrackingSettings:
+    max_hands: int = 1
+    min_detection_confidence: float = 0.6
+    min_presence_confidence: float = 0.5
+    min_tracking_confidence: float = 0.5
+
+    def __post_init__(self) -> None:
+        _require(1 <= self.max_hands <= 2, "tracking.max_hands must be 1 or 2")
+        for name in ("min_detection_confidence", "min_presence_confidence", "min_tracking_confidence"):
+            _require(0.0 <= getattr(self, name) <= 1.0, f"tracking.{name} must be in [0, 1]")
+
+
+@dataclass(frozen=True, slots=True)
+class Settings:
+    camera: CameraSettings = field(default_factory=CameraSettings)
+    tracking: TrackingSettings = field(default_factory=TrackingSettings)
+
+    @classmethod
+    def load(cls, path: Path) -> Settings:
+        """Read settings from ``path``; a missing or unreadable file gives the defaults."""
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return cls()
+        except (OSError, json.JSONDecodeError) as exc:
+            log.warning("Ignoring unreadable settings file %s: %s", path, exc)
+            return cls()
+        if not isinstance(data, Mapping):
+            log.warning("Ignoring settings file %s: top level is not an object", path)
+            return cls()
+        return _from_mapping(cls, data)
+
+    def save(self, path: Path) -> None:
+        """Write atomically (temp file + rename) so a crash never leaves a half-written file."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        payload = json.dumps(asdict(self), indent=2, default=_json_default)
+        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name, suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(payload)
+            Path(tmp).replace(path)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+
+
+# ----------------------------------------------------------------------------------------------- helpers
+def _json_default(value: object) -> object:
+    if isinstance(value, Enum):
+        return value.value
+    raise TypeError(f"Cannot serialise {type(value).__name__}")
+
+
+def _from_mapping[T](cls: type[T], data: Mapping[str, Any]) -> T:
+    """Build dataclass ``cls`` from ``data`` field by field, keeping defaults for anything invalid."""
+    hints = get_type_hints(cls)
+    kwargs: dict[str, Any] = {}
+    for f in fields(cls):  # type: ignore[arg-type]
+        if f.name not in data:
+            continue
+        expected, raw = hints[f.name], data[f.name]
+        try:
+            if is_dataclass(expected):
+                _require(isinstance(raw, Mapping), "expected an object")
+                kwargs[f.name] = _from_mapping(expected, raw)  # type: ignore[arg-type]
+            else:
+                kwargs[f.name] = _coerce(expected, raw)
+        except (TypeError, ValueError) as exc:
+            log.warning("Setting %s.%s=%r ignored: %s", cls.__name__, f.name, raw, exc)
+    try:
+        return cls(**kwargs)
+    except ValueError as exc:
+        log.warning("Invalid %s (%s); using defaults", cls.__name__, exc)
+        return cls()
+
+
+def _coerce(expected: type, raw: Any) -> Any:
+    if expected is bool:
+        _require(isinstance(raw, bool), "expected true/false")
+        return raw
+    if expected is int:
+        _require(isinstance(raw, int) and not isinstance(raw, bool), "expected an integer")
+        return raw
+    if expected is float:
+        _require(isinstance(raw, int | float) and not isinstance(raw, bool), "expected a number")
+        return float(raw)
+    if isinstance(expected, type) and issubclass(expected, Enum):
+        return expected(raw)
+    raise TypeError(f"unsupported setting type {expected!r}")
