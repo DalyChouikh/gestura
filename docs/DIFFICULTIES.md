@@ -167,3 +167,16 @@ The poses were fine too.
 - An `idle` step is redone automatically ("You moved: hold still until the cue") when the hand moves more than 0.05 of the image or is lost.
 
 That session's poses are kept, and its motions are recorded again.
+
+## 2026-12-05 · A swipe segment also holds the hand coming back
+
+**Problem.** Each cued swipe is recorded in a 2 s segment, so the label can't simply be "the whole segment". Measured on the motions recording (30 fps, frames every 32 ms):
+- the swipe began (10% of its distance) 0.2-0.9 s after the cue;
+- its core movement (10% → 90%) took 0.21 s at the median and 0.51 s at most;
+- the hand came back between 0.6 and 1.4 s after the cue, still inside the segment.
+
+A window over the whole segment would hold both the swipe and its reverse.
+
+**Fix.** The dataset builder finds each swipe along the asked direction and keeps only 0.8 s windows that hold the whole swipe and end before the hand comes back. A test checks this on a synthetic swipe. Live detection will need a short pause after a recognised swipe, so the return isn't read as the opposite swipe.
+
+Two left swipes gave no window: the hand left the image for 28% and 48% of the frames. Those windows go over the 25% missing-hand limit, the same limit live detection uses, so they are listed rather than used.

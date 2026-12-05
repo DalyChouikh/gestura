@@ -118,6 +118,12 @@ Recording training data for the gesture models (about 6 minutes per person at th
 python tools/record_gestures.py --participant P1
 ```
 
+Training: list the recordings to use in [dataset/recordings.toml](dataset/recordings.toml), build the dataset, then run [notebooks/train_gestures.ipynb](notebooks/train_gestures.ipynb) on Kaggle or Colab with that file:
+
+```powershell
+python tools/build_dataset.py    # -> %LOCALAPPDATA%\Gestura\datasets\gestura-<date>.npz
+```
+
 ## Credits
 
 - [MediaPipe Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) (Google)

@@ -52,5 +52,5 @@ def make_hand(
 
 
 OPEN = frozenset({"thumb", "index", "middle", "ring", "pinky"})
-FIST = frozenset()
+FIST: frozenset[str] = frozenset()
 POINT = frozenset({"index"})

@@ -84,6 +84,37 @@ fist_frames = rec.image[rec.label_mask("fist") & rec.found()]
 
 Without Gestura installed, `np.load(path)` and `json.loads(str(z["meta"]))` are enough.
 
+## Building the training dataset
+
+```powershell
+python tools/build_dataset.py
+```
+
+- **Which recordings.** Only those listed in `dataset/recordings.toml` are used, and from each only the kinds of segment listed (`pose`, `motion`). A flawed session can't slip in, and the file records exactly which data each model was trained on.
+- **Model inputs.** They are computed by `gestura.domain.features`, the same code the app uses live:
+  - all coordinates are as the user sees the preview (x flipped when the camera image is not mirrored);
+  - distances are in palm lengths, in true image proportions.
+- **Pose samples.** Every frame with a hand in a pose segment: 63 values, the 21 points relative to the wrist. A left hand is mirrored to look like a right hand. The hand's tilt is kept, because it is what tells thumbs up from thumbs down.
+- **Motion samples.** Windows of 0.8 s, resampled to 24 evenly spaced frames, relative to the wrist's mean position over the window. When the hand is missing in more than 25% of a window, the window isn't used, in training or live.
+  - **Swipe windows** hold the whole swipe and none of the hand coming back, which starts inside the 2 s swipe segment. Each window ends after the hand covered 90% of the swipe's distance, and before it came back under 90%. It also starts before the swipe began (10% of the distance).
+  - **`none` windows** are taken every 0.1 s inside `idle`, `no_swipe` and pose segments (hands moving without swiping), and never cross a segment boundary.
+  - Swipes that moved less than 0.08 of the image, or where the hand was out of view too long, are listed in the output rather than used.
+- **Groups.** Each sample keeps a group `<participant>/<segment>`, so evaluation can hold out whole segments or whole people. Frames of one segment are nearly identical, so splitting them would inflate the scores.
+
+Output, one `.npz` in `%LOCALAPPDATA%\Gestura\datasets\`:
+
+| Array | Shape, type | Meaning |
+|---|---|---|
+| `pose_x` | (P, 63) float32 | Pose inputs |
+| `pose_y` | (P,) int16 | Index into `meta.pose_classes` |
+| `pose_group` | (P,) str | `<participant>/<segment>` |
+| `motion_x` | (M, 24, 63) float32 | Motion inputs |
+| `motion_y` | (M,) int16 | Index into `meta.motion_classes` (`none` first) |
+| `motion_group` | (M,) str | `<participant>/<segment>` |
+| `meta` | JSON string | Format, creation time, features version, window settings, class names, sources (file, SHA-256, participant, kinds used), swipes left out |
+
+The notebook `notebooks/train_gestures.ipynb` trains on it (Kaggle or Colab). It produces the models in Keras and LiteRT (`.tflite`) form and `gestura_models.json`, which holds their classes, settings and cross-validated scores.
+
 ## Earlier tuning captures
 
 Made with `tools/capture.py`. They use the same layout, but call segments "phases": a `phase` array and `meta.phases`, without `label` or `kind`. `Recording.load` reads them too. They were used to tune the mouse and the fist rule (see DIFFICULTIES.md), not to train.

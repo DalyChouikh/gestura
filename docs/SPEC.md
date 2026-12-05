@@ -103,7 +103,7 @@ webcam ─► MediaPipe Hand Landmarker ─► 21 points × (x,y,z) per hand
 
 1. ✅ **Core loop:** camera → landmarks → live skeleton preview, with FPS measured on the real webcam.
 2. ✅ **Mouse mode:** cursor, clicks, drag. Wake gesture and hotkey.
-3. ⏳ **Data recorder** ✅ (`tools/record_gestures.py`, format in DATASET.md) and the first static and dynamic models, trained on Kaggle/Colab.
+3. ⏳ **Data recorder** ✅ (`tools/record_gestures.py`, format in DATASET.md), **dataset builder** ✅ (`tools/build_dataset.py`), **training notebook** ✅ (`notebooks/train_gestures.ipynb`), then the first static and dynamic models, trained on Kaggle/Colab, and their use in the app.
 4. **Scroll, reels, media, volume.**
 5. **App launcher and window actions.**
 6. **Settings UI:** mappings, per-app profiles, record your own gesture.
