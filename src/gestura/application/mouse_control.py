@@ -3,11 +3,13 @@
 States
 - DISABLED: switched off by the user (toggle or global hotkey). Nothing is sent to the system.
 - SLEEPING: enabled but waiting. Holding an open palm for ``wake_hold_s`` arms it.
-- ARMED: the index knuckle drives the cursor. A thumb-index pinch holds the left button (click, or drag while
+- ARMED: the index fingertip drives the cursor. A thumb-index pinch holds the left button (click, or drag while
   held). A thumb-middle pinch holds the right button. If the hand is gone for ``sleep_after_s``, it sleeps again.
 
-The knuckle (INDEX_MCP) is used as the anchor instead of the fingertip because it barely moves when the thumb
-pinches the index, so a click doesn't drag the cursor away from its target.
+Steady clicks: a pinch pulls the index tip towards the thumb, which would move the cursor off its target right when
+clicking. So the pointer is the knuckle (INDEX_MCP, which barely moves during a pinch) plus the knuckle-to-tip
+offset, and that offset is frozen while the thumb is closer than ``pinch_guard`` to the index or middle tip. While
+the hand is open this is exactly the fingertip; during a pinch or drag the whole hand still moves the cursor.
 """
 
 from __future__ import annotations
@@ -72,6 +74,7 @@ class MouseController:
             MouseButton.RIGHT: Hysteresis(settings.pinch_on, settings.pinch_off),
         }
         self._button: MouseButton | None = None
+        self._tip_offset: Point | None = None
         self._palm_since: float | None = None
         self._last_seen = 0.0
 
@@ -105,7 +108,7 @@ class MouseController:
         self._last_seen = now
         features = hand_features(hand)
         pose = self._classifier.classify(hand, features)
-        anchor = self._anchor(hand)
+        anchor = self._pointer_point(hand, features)
         if self._state is ControlState.SLEEPING:
             return self._update_sleeping(now, pose, features, anchor)
         return self._update_armed(now, pose, features, anchor)
@@ -152,6 +155,7 @@ class MouseController:
             return
         self._release_button()
         self._palm_since = None
+        self._tip_offset = None
         for f in self._filters:
             f.reset()
         for h in self._pinch.values():
@@ -170,10 +174,13 @@ class MouseController:
     def _dominant(self, hands: tuple[Hand, ...]) -> Hand | None:
         return next((h for h in hands if h.handedness is self._s.dominant_hand), None)
 
-    @staticmethod
-    def _anchor(hand: Hand) -> Point:
-        x, y = hand.landmarks[Landmark.INDEX_MCP, :2]
-        return float(x), float(y)
+    def _pointer_point(self, hand: Hand, f: HandFeatures) -> Point:
+        """The index fingertip, held steady during pinches (see the module docstring)."""
+        knuckle = hand.landmarks[Landmark.INDEX_MCP, :2]
+        tip = hand.landmarks[Landmark.INDEX_TIP, :2]
+        if self._tip_offset is None or min(f.pinch_index, f.pinch_middle) >= self._s.pinch_guard:
+            self._tip_offset = (float(tip[0] - knuckle[0]), float(tip[1] - knuckle[1]))
+        return float(knuckle[0]) + self._tip_offset[0], float(knuckle[1]) + self._tip_offset[1]
 
 
 def region_in_image(s: ControlSettings, *, mirrored: bool) -> tuple[float, float, float, float]:

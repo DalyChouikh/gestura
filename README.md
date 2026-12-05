@@ -12,7 +12,7 @@ Everything runs on your computer. No image is saved or sent anywhere.
 ### Mouse control
 1. Press **Start**, then **Mouse off → on**. From any app you can also press the global hotkey **Ctrl+Alt+G**.
 2. **Wake it:** hold an open palm (all five fingers spread) for about 1 second. The status panel on the preview shows the progress.
-3. **Move:** your index knuckle drives the cursor. Only the dashed rectangle in the preview is used, and it is stretched to the whole screen, so small hand moves are enough.
+3. **Move:** the tip of your index finger drives the cursor (the ring in the preview). Gestures are recognised anywhere in the camera view. For the cursor, the dashed rectangle is stretched to the whole screen, so you reach the screen edges while your hand is still fully visible.
 4. **Click:**
 
 | Gesture | Action |
@@ -63,6 +63,7 @@ python -m gestura --benchmark 10       # measure FPS and latency for 10 s, print
 
 Settings and logs live in `%LOCALAPPDATA%\Gestura\`. Advanced mouse settings are in `settings.json`, in the `control` section. For example:
 - `pinch_on` / `pinch_off`: thumb-to-fingertip distance, in palm lengths, that starts and ends a click;
+- `pinch_guard`: below this distance the cursor stops following the fingertip's own movement, so a click lands where you pointed;
 - `region_*`: the active rectangle, as fractions of the image;
 - `smoothing_min_cutoff` / `smoothing_beta`: steadiness versus lag of the cursor;
 - `wake_hold_s` and `sleep_after_s`: timings;
@@ -87,7 +88,7 @@ Design notes:
 - **Fast hand tracking.** The landmarker runs in VIDEO mode. It follows the hand from frame to frame and only re-runs the palm detector when tracking is lost.
 - **Testable core.** The engine depends on protocols, so the tests drive it with fake cameras and trackers.
 - **No extra libraries for input.** Mouse input goes straight through the Windows `SendInput` API in absolute desktop coordinates, so it works the same at any display scaling. The global hotkey uses `RegisterHotKey`. Both are checked on real hardware.
-- **No accidental clicks.** Pinches use hysteresis (different press and release thresholds), so a finger hovering near a threshold can't trigger a burst of clicks. The cursor follows the index knuckle, which barely moves during a pinch. Any held button is always released when control sleeps, is switched off, or tracking stops.
+- **No accidental clicks.** Pinches use hysteresis (different press and release thresholds), so a finger hovering near a threshold can't trigger a burst of clicks. A pinch pulls the index tip towards the thumb, so as soon as the thumb comes close, the cursor follows the knuckle (which barely moves) plus the last fingertip offset: clicks land where you pointed, and dragging still works. Any held button is always released when control sleeps, is switched off, or tracking stops.
 - **Settings can't break startup.** A settings file with bad or unknown values falls back to defaults, field by field, with a warning.
 
 ## Development

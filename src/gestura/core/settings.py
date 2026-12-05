@@ -72,16 +72,18 @@ class ControlSettings:
     sleep_after_s: float = 2.5
     pinch_on: float = 0.30
     pinch_off: float = 0.45
+    pinch_guard: float = 0.60  # below this the fingertip offset is frozen, so pinching doesn't move the cursor
     region_left: float = 0.20
     region_right: float = 0.80
-    region_top: float = 0.15
-    region_bottom: float = 0.70
+    region_top: float = 0.10
+    region_bottom: float = 0.60
     smoothing_min_cutoff: float = 1.0
     smoothing_beta: float = 10.0
 
     def __post_init__(self) -> None:
         _require(self.wake_hold_s >= 0 and self.sleep_after_s > 0, "control timings must be positive")
         _require(0 < self.pinch_on < self.pinch_off, "control.pinch_on must be > 0 and < pinch_off")
+        _require(self.pinch_guard >= self.pinch_off, "control.pinch_guard must be >= pinch_off")
         _require(0 <= self.region_left < self.region_right <= 1, "control region x must satisfy 0 <= left < right <= 1")
         _require(0 <= self.region_top < self.region_bottom <= 1, "control region y must satisfy 0 <= top < bottom <= 1")
         _require(self.smoothing_min_cutoff > 0 and self.smoothing_beta >= 0, "invalid smoothing parameters")

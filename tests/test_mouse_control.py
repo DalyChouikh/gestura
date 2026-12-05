@@ -1,9 +1,11 @@
+import dataclasses
+
 import pytest
 
 from gestura.application.mouse_control import ControlState, MouseController, map_to_region, region_in_image
 from gestura.core.settings import ControlSettings
 from gestura.domain.gestures import RulePoseClassifier
-from gestura.domain.hand import Handedness, TrackingResult
+from gestura.domain.hand import Handedness, Landmark, TrackingResult
 from gestura.domain.ports import MouseButton
 from handmaker import FIST, OPEN, POINT, make_hand
 
@@ -138,3 +140,31 @@ def test_region_mapping_and_display():
     assert map_to_region(0.0, 1.0, s) == (0.0, 1.0)
     assert region_in_image(s, mirrored=True) == (0.2, 0.1, 0.8, 0.6)
     assert region_in_image(s, mirrored=False) == pytest.approx((0.2, 0.1, 0.8, 0.6))
+
+
+def test_cursor_follows_the_index_tip_not_the_knuckle():
+    h = Harness()
+    h.wake()
+    h.feed(make_hand(extended=POINT), seconds=1)
+    pointing_y = h.pointer.events[-1][2]
+    h.feed(make_hand(extended=frozenset({"thumb"})), seconds=1)  # same knuckle, index curled down
+    assert h.pointer.events[-1][2] > pointing_y + 0.1
+
+
+def test_pinching_does_not_move_the_cursor():
+    """A real pinch also pulls the index tip towards the thumb; the cursor must stay on its target."""
+    h = Harness()
+    h.wake()
+    h.feed(make_hand(extended=OPEN), seconds=1)
+    before = h.pointer.events[-1][1:]
+    pinch = make_hand(extended=OPEN, pinch="index")
+    pulled = pinch.landmarks.copy()
+    pulled[Landmark.INDEX_TIP, :2] += (-0.04, 0.05)
+    status = h.feed(dataclasses.replace(pinch, landmarks=pulled), seconds=0.5)
+    assert status.button is MouseButton.LEFT
+    assert h.pointer.events[-1][1:] == pytest.approx(before, abs=1e-3)
+
+
+def test_pinch_guard_must_not_be_below_release_threshold():
+    with pytest.raises(ValueError, match="pinch_guard"):
+        ControlSettings(pinch_off=0.45, pinch_guard=0.4)
