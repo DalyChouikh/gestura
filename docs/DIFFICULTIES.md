@@ -377,3 +377,18 @@ Every test made with the current recorder passes the pose check: the weakest pos
 **Fixes.** P1's new session (fewer turns) is added to training; P2's stays a test. The notebook also trains a second motion model where half of the augmented windows, of every class, are "rigid": one frame's hand shape slid along the knuckles' path, so turning no longer tells a swipe from anything else. The two are compared on the tests.
 
 **Also found.** In the middle-pinch steps with the ring and pinky open, the thumb drifted to the index tip (the OK sign, which is a pinch index) in 34-54% of frames for P1 and 35-49% for P2, and in 30-36% in four older training steps. Those steps are skipped: training them as pinch middle teaches the OK sign as pinch middle, and P2's pinch index with the fingers open was read as pinch middle in 16 frames. P2's relaxed hand (reach up to 1.86) was read as an open palm in 30-43% of frames.
+
+## 2026-12-06 · Round 6: P2's gentle swipes look like P1's returns
+
+**Result.** Trained with P1's fourth session, on recordings never seen (threshold 0.9):
+
+| | Round 5 | Round 6 | Round 6, rigid copies |
+|---|---|---|---|
+| Each pose named right (weakest pose) | 91.2% | 92.7% (pinch index) | same pose model |
+| Cued swipes found | 90.5% (57/63) | 80.0% (76/95) | 81.1% (77/95) |
+| Detected swipes that were asked for | 80.3% | 82.6% | 71.3% |
+| P2: cued swipes found | 3/32 | 18/32 | 19/32 |
+
+The totals now include P2's 32 swipes. P1's clean session: 32/32 found, 6 unasked (14 in round 5). Without P1's first, fixed-timing session, every pose reaches 95% but relaxed (93.5%; P2's relaxed 88%, read as an open palm). The rigid copies found one more swipe and fired 16 more unasked ones, so the experiment is dropped from the notebook.
+
+**Why P2's swipes are still missed.** All 8 left swipes and the first 4 down swipes. They are as slow as P1's returns, which are trained as `none`: P2's left swipes peak at 1.00 image widths/s (0.47-2.30), P1's left returns at 0.99-1.19, P1's left swipes at 1.66-1.84; P2's down swipes at 0.60, P1's down returns at 0.48-0.60. Inside 0.8 s, a gentle swipe and a return are the same movement. Training without the returns was tried in rounds 2 and 3 and fired 19-27 wrong-direction swipes. What separates them is what came before: every return starts about 150 ms after a swipe ends, and a swipe and its return fit in 0.8-1.3 s (90% of them), so a longer window would hold both.
