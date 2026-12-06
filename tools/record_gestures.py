@@ -6,6 +6,7 @@ landmarks are saved, never images. Use a short code instead of a name for the pa
     python tools/record_gestures.py --participant P1                 # poses then motions
     python tools/record_gestures.py --participant P1 --part poses
     python tools/record_gestures.py --participant P1 --part motions
+    python tools/record_gestures.py --participant P1 --poses open_palm,relaxed   # only these poses
 
 Space starts each new gesture, R redoes the current step, Esc stops early and keeps the finished segments.
 Files go to %LOCALAPPDATA%/Gestura/recordings/. The protocol and file format are in docs/DATASET.md.
@@ -39,7 +40,7 @@ class Pose:
 #: A model trained on one way of making each pose failed on another session where the same person made some of them
 #: differently (e.g. pinches with the other fingers open: 0% recognised). So the accepted ways are recorded too.
 POSES = (
-    Pose("open_palm", "OPEN PALM: fingers spread, palm to the camera"),
+    Pose("open_palm", "OPEN PALM: fingers spread WIDE apart, palm to the camera"),
     Pose("fist", "FIST: all fingers closed, thumb folded over them", variant="thumb_over"),
     Pose("fist", "FIST: all fingers closed, thumb along the side", variant="thumb_side"),
     Pose("point", "POINT: only the index up, other fingers folded"),
@@ -50,8 +51,10 @@ POSES = (
     Pose("pinch_middle", "PINCH: thumb on the MIDDLE tip, other fingers open", variant="open"),
     Pose("thumbs_up", "THUMBS UP: fist, thumb pointing to the ceiling"),
     Pose("thumbs_down", "THUMBS DOWN: fist, thumb pointing to the floor"),
-    Pose("relaxed", "RELAXED: hand loose, NONE of the gestures", seconds=6.0),
+    Pose("relaxed", "RELAXED: hand loose and natural, fingers NOT spread, NONE of the gestures", seconds=6.0),
 )
+#: An open palm is spread wide on purpose: it wakes Gestura, and a loose hand with straight fingers close together
+#: overlapped it in shape (relaxed read as open palm in 34% of frames, docs/DIFFICULTIES.md).
 POSE_LABELS = tuple(dict.fromkeys(p.label for p in POSES))  # the pose model's classes, in order
 #: Each pose is recorded several times with a different movement, so the model sees it from many angles:
 #: (name, words, extra seconds). Turned hands were the weakest (72% when held out), so they get longer.
@@ -86,11 +89,13 @@ def _intro(text: str) -> list[Step]:
     ]
 
 
-def pose_protocol() -> tuple[list[Segment], list[Step]]:
-    """Each new pose waits for Space; its variations follow after a short countdown."""
+def pose_protocol(labels: frozenset[str] | None = None) -> tuple[list[Segment], list[Step]]:
+    """Each new pose waits for Space; its variations follow after a short countdown. ``labels``: only these poses."""
     segments: list[Segment] = []
     steps: list[Step] = []
     for pose in POSES:
+        if labels is not None and pose.label not in labels:
+            continue
         for n, (key, how, extra) in enumerate(VARIATIONS):
             text = f"{pose.instruction}, {how}"
             name = "/".join(part for part in (pose.label, pose.variant, key) if part)
@@ -140,7 +145,12 @@ def motion_protocol(mirrored: bool, first_index: int = 0) -> tuple[list[Segment]
     return segments, steps
 
 
-def build(part: str, mirrored: bool) -> tuple[list[Segment], list[Step]]:
+def build(part: str, mirrored: bool, poses: frozenset[str] | None = None) -> tuple[list[Segment], list[Step]]:
+    """The protocol of ``part``; ``poses`` keeps only these poses (and no motions)."""
+    if poses is not None:
+        if unknown := poses - set(POSE_LABELS):
+            raise ValueError(f"unknown poses {sorted(unknown)}, choose from {', '.join(POSE_LABELS)}")
+        return pose_protocol(poses)
     segments: list[Segment] = []
     steps: list[Step] = []
     if part in ("poses", "all"):
@@ -158,24 +168,37 @@ def participant_code(value: str) -> str:
     return value
 
 
+def _labels(value: str) -> frozenset[str]:
+    return frozenset(label.strip() for label in value.split(",") if label.strip())
+
+
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--participant", type=participant_code, required=True, help="short code, e.g. P1")
     parser.add_argument("--part", choices=("all", "poses", "motions"), default="all")
+    parser.add_argument(
+        "--poses", type=_labels, help="record only these poses, comma-separated, e.g. open_palm,relaxed"
+    )
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
+    if args.poses is not None and args.part != "all":
+        parser.error("--poses records poses only; leave out --part")
     configure_logging("WARNING")
 
     settings = load_settings()
-    segments, steps = build(args.part, settings.camera.mirror)
+    try:
+        segments, steps = build(args.part, settings.camera.mirror, args.poses)
+    except ValueError as error:
+        parser.error(str(error))
+    part = args.part if args.poses is None else "poses-" + "-".join(sorted(args.poses))
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    out = args.out or data_dir() / "recordings" / f"rec-{args.participant}-{args.part}-{stamp}.npz"
+    out = args.out or data_dir() / "recordings" / f"rec-{args.participant}-{part}-{stamp}.npz"
     hand = settings.control.dominant_hand.value.lower()
     print(f"About {duration(steps) / 60:.0f} minutes of recording, at your own pace.")
     print(f"Use your {hand} hand (the mouse hand in Gestura's settings) and keep the whole hand in view.")
     print("Space starts each new gesture, R redoes the current step, Esc stops and keeps finished steps.")
-    return run_guided(steps, segments, out, {"participant": args.participant, "part": args.part})
+    return run_guided(steps, segments, out, {"participant": args.participant, "part": part})
 
 
 if __name__ == "__main__":

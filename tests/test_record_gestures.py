@@ -1,0 +1,25 @@
+"""The recording protocol of tools/record_gestures.py: which segments a session holds."""
+
+from __future__ import annotations
+
+import pytest
+from record_gestures import POSE_LABELS, VARIATIONS, build
+
+from gestura.infrastructure.recordings import LabelKind
+
+
+def test_a_full_session_has_every_pose_then_the_motions() -> None:
+    segments, _ = build("all", mirrored=True)
+    kinds = [s.kind for s in segments]
+    assert kinds == sorted(kinds, key=lambda k: k is not LabelKind.POSE)  # poses first
+    assert {s.label for s in segments if s.kind is LabelKind.POSE} == set(POSE_LABELS)
+
+
+def test_only_some_poses() -> None:
+    segments, steps = build("all", mirrored=True, poses=frozenset({"open_palm", "relaxed"}))
+    assert [s.name for s in segments] == [
+        f"{label}/{key}" for label in ("open_palm", "relaxed") for key, _, _ in VARIATIONS
+    ]
+    assert {s.segment for s in steps if s.segment >= 0} == set(range(len(segments)))
+    with pytest.raises(ValueError, match="unknown poses"):
+        build("all", mirrored=True, poses=frozenset({"wave"}))

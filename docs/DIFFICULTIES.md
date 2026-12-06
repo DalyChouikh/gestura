@@ -256,7 +256,7 @@ These are measured with the first session's thumb segments left out. In every th
 
 **Next.** Record one full session as a test (never trained on) and one more motions session for training. The notebook trains the motion model twice, with and without the returns, to compare them, with and without the rule, on the new test session.
 
-## 2026-12-06 · A clean test session, and a "relaxed" hand that is an open palm (open)
+## 2026-12-06 · A clean test session, and a "relaxed" hand that is an open palm
 
 **Result.** A full session (`rec-P1-all-20261206-121009`) was recorded with the current recorder, only as a test. The round 2 models on it:
 
@@ -271,3 +271,5 @@ So most of round 2's failures came from the old test sessions, as suspected. On 
 **Swipes.** 3 of the 5 missed swipes reached 0.85–0.89, just under the 0.9 threshold; 2 up swipes stayed at 0.01 and 0.06. The 8 unasked swipes came during the pauses between steps and a redone step, 10–45 s after any cued swipe: hand movements between steps, not returns.
 
 **Relaxed.** The weakest pose is `relaxed`, 66%, read as `open_palm`. Measured in all three sessions, the relaxed hand has straight fingers (reach 1.3–2.0 palm lengths, open palm 1.6–2.2), only slightly closer together (fingertip gaps 0.14–0.50, open palm 0.30–0.69). The two classes overlap, so frames of one can't all be told from the other, by any model. What `relaxed` must mean for the app is a design decision, still open.
+
+**Decision.** An open palm is now spread wide on purpose: it is the wake gesture, so it should be a deliberate shape, and a loose hand, straight or bent, stays `relaxed`. The recorder says so, and `--poses` records only some poses. The older open-palm segments are measured against the new spread-wide ones before they are trained or tested on.

@@ -14,7 +14,7 @@ The data used to train Gestura's gesture models (milestone 3). It is recorded by
 
 | Label | How to make it | Planned use |
 |---|---|---|
-| `open_palm` | Fingers spread, palm to the camera | Wake mouse control |
+| `open_palm` | Fingers spread wide apart, palm to the camera | Wake mouse control |
 | `fist` | All fingers closed, thumb folded over them or along the side (two variants) | Sleep, mute (media mode) |
 | `point` | Only the index finger up, other fingers folded | Pointing (launcher) |
 | `two_fingers` | V sign: index and middle up and apart, others folded | Scroll mode |
@@ -22,7 +22,7 @@ The data used to train Gestura's gesture models (milestone 3). It is recorded by
 | `pinch_middle` | Thumb touching the middle fingertip, other fingers curled or open (two variants) | Right click |
 | `thumbs_up` | Fist, thumb pointing to the ceiling | Volume up |
 | `thumbs_down` | Fist, thumb pointing to the floor | Volume down |
-| `relaxed` | Loose hand, none of the above | "Nothing": keeps normal hand use from triggering actions |
+| `relaxed` | Loose, natural hand, fingers not spread; none of the above | "Nothing": keeps normal hand use from triggering actions |
 
 **Motions** are recognised from a sequence of frames, about 1 s.
 
@@ -39,7 +39,10 @@ The recording itself lasts about 7 minutes: 4.7 for poses (`--part poses`, 36 se
 ```powershell
 python tools/record_gestures.py --participant P1
 python tools/record_gestures.py --participant P2 --part poses
+python tools/record_gestures.py --participant P1 --poses open_palm,relaxed   # only these poses
 ```
+
+An open palm is spread wide on purpose. It wakes Gestura, and a loose hand with straight fingers close together overlapped it in shape: the model read relaxed as open palm in 34% of a test session's frames (docs/DIFFICULTIES.md).
 
 The session is self-paced, because the first one (fixed timing) was too fast: some segments held the wrong pose and some swipes were cut off.
 
