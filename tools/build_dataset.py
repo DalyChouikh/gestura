@@ -195,6 +195,11 @@ def swipe_extents(rec: Recording, segment: int) -> list[tuple[float, float, floa
     return extents
 
 
+def in_view(rec: Recording, end_ms: float) -> bool:
+    """Whether the model can see the movement ending at ``end_ms``: the window ending there has enough hand in it."""
+    return motion_window(rec.t_ms, rec.image, end_ms, rec.aspect, mirrored=rec.mirrored) is not None
+
+
 def _window_ends(t_ms: npt.NDArray[np.int64], first: float, last: float, stride_ms: float | None = None) -> list[float]:
     """Frame times in [first, last]: all of them, or the first one at or after every ``stride_ms`` step."""
     times = t_ms[(t_ms >= first) & (t_ms <= last)]
@@ -247,13 +252,11 @@ def motion_samples(
             if not extents:
                 stats.dropped.append(f"{group}: no swipe found in the row")
             for n, (onset, done, back) in enumerate(extents):
-                stats.row_swipes += bool(
-                    add(
-                        _window_ends(rec.t_ms, done, min(onset + window_ms, back)),
-                        MOTION_CLASSES.index(seg.label),
-                        group,
-                    )
-                )
+                ends = _window_ends(rec.t_ms, done, min(onset + window_ms, back))
+                if add(ends, MOTION_CLASSES.index(seg.label), group):
+                    stats.row_swipes += 1
+                else:
+                    stats.dropped.append(f"{group}: swipe {n + 1} of {len(extents)}: hand out of view too long")
                 # the hand coming back, up to where the next swipe starts
                 until = extents[n + 1][0] if n + 1 < len(extents) else times[-1]
                 stats.returns += add(

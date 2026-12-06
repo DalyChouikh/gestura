@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from build_dataset import MANIFEST, is_skipped, swipe_extents
+from build_dataset import MANIFEST, in_view, is_skipped, swipe_extents
 from record_gestures import ROW_SUFFIX
 
 from gestura.application.gesture_recognition import PoseRecognizer, Recognition, SwipeDetector
@@ -158,8 +158,9 @@ def evaluate_motion(
         inside = [(t, r) for t, r in found if times[0] <= t <= times[-1] + _LATE_MS]
         used.update(t for t, _ in inside)
         right = sum(r.label == seg.label for _, r in inside)
-        # a row holds as many swipes as the hand made, measured as the dataset builder does; other steps hold one
-        expected = len(swipe_extents(rec, i)) if seg.name.endswith(ROW_SUFFIX) else 1
+        # a row holds as many swipes as the hand made in view, measured as the dataset builder does; others hold one
+        row = seg.name.endswith(ROW_SUFFIX)
+        expected = sum(in_view(rec, done) for _, done, _ in swipe_extents(rec, i)) if row else 1
         asked += expected
         hits += min(right, expected)
         if right < expected:
