@@ -140,7 +140,7 @@ Cross-validation inside one session overestimates: the first pose model scored 1
 - `motion`: cued swipes found in the right direction, missed, or with a wrong extra direction, and swipes found where none was asked (in `idle`, `no_swipe`, between steps);
 - `natural`: swipes per minute during normal hand use (the tuning captures), where every one is a false alarm.
 
-`skip` lists segments known to be held wrongly, which would otherwise count against the model.
+`skip` lists segments known to be held wrongly, which would otherwise count against the model. It works the same in `[[recording]]` entries, where it keeps such segments, or ones recorded under an older definition of a pose, out of training.
 
 `--threshold`, `--cooldown` and `--opposite` (ms after a swipe during which the opposite direction is ignored) try other swipe rules on the same recordings.
 

@@ -5,14 +5,19 @@
 #   hand shapes) and/or "motion" (swipes, idle, no_swipe, and the pauses between steps).
 # [[test]]: never trained on; tools/evaluate_models.py replays them through the models as the app would. `use`:
 #   "pose" (each pose named right?), "motion" (cued swipes found, and swipes nobody made), "natural" (swipes nobody
-#   made during normal use). `skip` leaves out segments known to be held wrongly.
+#   made during normal use).
+# `skip`, in either: segments left out, because they were held wrongly or under an older definition of the pose
+#   (measured, with the numbers next to them).
 #
 # The first, too-fast session (recordings/rec-P1-all-20261205-203736.npz) is never trained on, see
-# docs/DIFFICULTIES.md. Its poses are a test, without the two segments held wrongly.
+# docs/DIFFICULTIES.md. Its poses are a test, without the segments held wrongly.
 
 [[recording]]
 file = "recordings/rec-P1-all-20261205-205823.npz"
 use = ["pose"]
+skip = [  # reach 1.26-1.88, a straight-fingered "relaxed" from before open palm meant spread wide
+    "relaxed/move", "relaxed/depth", "relaxed/turn",
+]
 note = "motions not trained on: the idle segments held the return from each swipe; they are a test instead"
 
 [[recording]]
@@ -22,6 +27,9 @@ use = ["motion"]
 [[recording]]
 file = "recordings/rec-P1-poses-20261206-005224.npz"
 use = ["pose"]
+skip = [  # reach 1.32-1.98, a straight-fingered "relaxed" from before open palm meant spread wide
+    "relaxed/move", "relaxed/depth", "relaxed/turn",
+]
 note = "second pose session: fist and pinch variants, longer turns"
 
 [[recording]]
@@ -29,10 +37,23 @@ file = "recordings/rec-P1-motions-20261206-122225.npz"
 use = ["motion"]
 note = "second motions session, every swipe inside the image"
 
+[[recording]]
+file = "recordings/rec-P1-poses-20261206-124428.npz"
+use = ["pose"]
+note = "third pose session: open palm spread wide, relaxed loose and curled; middle pinches made with the index up"
+
 [[test]]
 file = "recordings/rec-P1-all-20261206-121009.npz"
 use = ["pose", "motion"]
+skip = [  # reach 1.33-2.02, a straight-fingered "relaxed" from before open palm meant spread wide
+    "relaxed/move", "relaxed/depth", "relaxed/turn",
+]
 note = "a full session recorded only as a test, with the current recorder"
+
+[[test]]
+file = "recordings/rec-P1-poses-open_palm-relaxed-20261206-125200.npz"
+use = ["pose"]
+note = "open palm spread wide and a loose relaxed hand, recorded only as a test"
 
 [[test]]
 file = "recordings/rec-P1-all-20261205-203736.npz"
@@ -41,6 +62,8 @@ skip = [
     "two_fingers/move",  # an L shape, not a V
     "thumbs_up/move", "thumbs_up/depth", "thumbs_up/turn",  # fingers open (reach 1.24-1.67, folded is 0.67-1.30)
     "thumbs_down/move", "thumbs_down/depth", "thumbs_down/turn",  # thumb tip above its base in every one
+    "open_palm/depth", "open_palm/turn",  # fingers curled (reach 0.63-1.15, an open palm is 1.6-2.2)
+    "relaxed/move", "relaxed/depth", "relaxed/turn",  # spread like an open palm (reach 1.5-2.11, gaps 0.38-0.63)
 ]
 note = "first session: pinches made with the other fingers open (now a variant), a bent open palm"
 

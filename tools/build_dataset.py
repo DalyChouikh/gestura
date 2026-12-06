@@ -61,11 +61,15 @@ class Source:
     file: str
     use: frozenset[LabelKind]
     note: str = ""
+    skip: frozenset[str] = frozenset()  # segment names left out, e.g. held under an older definition
 
 
 def load_manifest(path: Path = MANIFEST) -> list[Source]:
     entries = tomllib.loads(path.read_text(encoding="utf-8")).get("recording", [])
-    sources = [Source(e["file"], frozenset(LabelKind(u) for u in e["use"]), e.get("note", "")) for e in entries]
+    sources = [
+        Source(e["file"], frozenset(LabelKind(u) for u in e["use"]), e.get("note", ""), frozenset(e.get("skip", ())))
+        for e in entries
+    ]
     if not sources:
         raise ValueError(f"{path} lists no recording")
     return sources
@@ -103,11 +107,11 @@ def session_prefix(rec: Recording) -> str:
     return f"{rec.meta['participant']}/{created}"
 
 
-def pose_samples(rec: Recording, prefix: str, out: Samples) -> None:
-    """Every frame with a hand, in every pose segment."""
+def pose_samples(rec: Recording, prefix: str, out: Samples, skip: frozenset[str] = frozenset()) -> None:
+    """Every frame with a hand, in every pose segment not in ``skip``."""
     found = rec.found()
     for i, seg in enumerate(rec.segments):
-        if seg.kind is not LabelKind.POSE:
+        if seg.kind is not LabelKind.POSE or seg.name in skip:
             continue
         for k in np.flatnonzero((rec.segment == i) & found):
             hand = Handedness(str(rec.handedness[k]))
@@ -154,8 +158,10 @@ def _pause_runs(segment: npt.NDArray[np.int16]) -> list[tuple[int, int]]:
     return [(int(a), int(b) - 1) for a, b in zip(edges[::2], edges[1::2], strict=True)]
 
 
-def motion_samples(rec: Recording, prefix: str, use: frozenset[LabelKind], out: Samples) -> MotionStats:
-    """Motion windows from the segments of the kinds in ``use``:
+def motion_samples(
+    rec: Recording, prefix: str, use: frozenset[LabelKind], out: Samples, skip: frozenset[str] = frozenset()
+) -> MotionStats:
+    """Motion windows from the segments of the kinds in ``use``, except those in ``skip``:
 
     - swipe segments: windows holding the whole swipe and none of the return, labelled with the swipe; then
       windows from ``RETURN_NONE_AFTER_MS`` after the return started, labelled 'none';
@@ -175,7 +181,7 @@ def motion_samples(rec: Recording, prefix: str, use: frozenset[LabelKind], out: 
         return sum(w is not None for w in windows)
 
     for i, seg in enumerate(rec.segments):
-        if seg.kind not in use:
+        if seg.kind not in use or seg.name in skip:
             continue
         group = f"{prefix}/{seg.name}"
         times = rec.t_ms[rec.segment == i]
@@ -207,12 +213,20 @@ def build(sources: list[Source], data: Path, out: Path) -> dict[str, object]:
         rec = Recording.load(path)
         prefix = session_prefix(rec)
         if LabelKind.POSE in source.use:
-            pose_samples(rec, prefix, poses)
-        stats = motion_samples(rec, prefix, source.use, motions)
+            pose_samples(rec, prefix, poses, source.skip)
+        stats = motion_samples(rec, prefix, source.use, motions, source.skip)
         dropped += stats.dropped
         returns += stats.returns
         pauses += stats.pauses
-        used.append({"file": source.file, "sha256": sha256_of(path), "session": prefix, "use": sorted(source.use)})
+        used.append(
+            {
+                "file": source.file,
+                "sha256": sha256_of(path),
+                "session": prefix,
+                "use": sorted(source.use),
+                "skip": sorted(source.skip),
+            }
+        )
     pose_x, pose_y, pose_group = poses.arrays((POSE_SIZE,))
     motion_x, motion_y, motion_group = motions.arrays((MOTION_STEPS, POSE_SIZE))
     meta: dict[str, object] = {

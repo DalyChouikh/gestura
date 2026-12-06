@@ -15,6 +15,7 @@ from build_dataset import (
     build,
     load_manifest,
     motion_samples,
+    pose_samples,
     swipe_extent,
 )
 
@@ -146,6 +147,16 @@ def test_a_swipe_that_hardly_moves_is_left_out(tmp_path: Path) -> None:
     assert "swipe_right" not in {MOTION_CLASSES[y] for y in out.y}
 
 
+def test_skipped_segments_give_no_samples(tmp_path: Path) -> None:
+    rec = _record(tmp_path / "r.npz")  # segments: fist/move, swipe_right/idle1, swipe_right/1
+    poses, motions = Samples(), Samples()
+    pose_samples(rec, PREFIX, poses, skip=frozenset({"fist/move"}))
+    motion_samples(rec, PREFIX, frozenset({POSE, MOTION}), motions, skip=frozenset({"fist/move", "swipe_right/1"}))
+    assert poses.x == []
+    assert not any(g.endswith(("fist/move", "swipe_right/1")) for g in motions.group)
+    assert motions.x  # the idle segment and the pauses are still used
+
+
 def test_build_writes_the_dataset(tmp_path: Path) -> None:
     _record(tmp_path / "a.npz", participant="T1")
     _record(tmp_path / "b.npz", participant="T2")
@@ -165,6 +176,8 @@ def test_manifest(tmp_path: Path) -> None:
     path = tmp_path / "m.toml"
     path.write_text('[[recording]]\nfile = "a.npz"\nuse = ["pose", "motion"]\nnote = "x"\n', encoding="utf-8")
     assert load_manifest(path) == [Source("a.npz", frozenset({POSE, MOTION}), "x")]
+    path.write_text('[[recording]]\nfile = "a.npz"\nuse = ["pose"]\nskip = ["relaxed/move"]\n', encoding="utf-8")
+    assert load_manifest(path)[0].skip == frozenset({"relaxed/move"})
     path.write_text("", encoding="utf-8")
     with pytest.raises(ValueError, match="no recording"):
         load_manifest(path)
