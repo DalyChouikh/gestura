@@ -277,3 +277,30 @@ So most of round 2's failures came from the old test sessions, as suspected. On 
 **After the change.** A new pose session and a test with only open palm and relaxed were recorded with the new instructions. The open palm spread wide measured the same as before (fingertip gaps 0.30–0.43 between neighbours, 0.51–0.62 ring to pinky): it was already as wide as this hand goes. The relaxed hand changed: its fingers are now curled (reach 0.5–1.4, before 1.3–2.0). So the straight-fingered relaxed segments of the older sessions are left out of training and testing, as a definition that no longer holds (`skip` now works for training recordings too). Measuring them also showed that, in the first session, the open palm of the depth and turn steps had curled fingers (reach 0.63–1.15) and its relaxed hand was spread like an open palm. Those are skipped as held wrongly.
 
 The curled relaxed hand is now close to a fist: a 5-nearest-neighbour check on the model's inputs, fitted on the new session, named 17–69% of the test's relaxed frames fist. That is a crude stand-in, not the model; round 3 measures it. Relaxed now comes from a single session (602 samples), the situation that made the first pose model fail on another session.
+
+## 2026-12-06 · Round 3: poses near the target on a clean session, swipes found but too many fired
+
+**Result.** Round 3 was trained on three pose sessions (straight-fingered relaxed left out), a half-bent relaxed session and two motions sessions. On recordings it never saw, with the default settings (threshold 0.9, no opposite rule):
+
+| | Round 2 | Round 3 |
+|---|---|---|
+| Pose frames named right, clean test session | 92.5% | 95.7% |
+| Pose frames named right, first session | 68.7% | 84.1% |
+| Relaxed, curled (test) / half-bent (test) | – | 70% / 72% |
+| Cued swipes found, clean / old session | 27/32 / 22/32 | 32/32 / 22/32 |
+| Unasked or wrong-direction swipes, clean session | 8 | 30 |
+| False swipes in normal use | 0 in 2.8 min | 0 in 2.8 min |
+
+On the clean session every pose but two is right in at least 95% of frames; pinch middle is 87% (read as pinch index, the thumb touching both tips) and pinch index 94%.
+
+**Relaxed.** The curled relaxed hand is a loose fist: its median finger reach is 0.75–0.80, and 95% of fist frames are under 0.80–0.86. The model names 30–42% of its frames fist. The half-bent hand (median 1.37–1.42) is between fist and open palm; the model gets it right while moved or brought closer (99–100%) but not while turned (32%, read as pinch middle and open palm).
+
+**Swipes fired without being asked.** Every cued swipe of the clean session reaches 0.94–1.00, but so do movements nobody meant as swipes. 20 of the 23 unasked swipes were in the pauses between steps, 11 of them in one 52 s pause where the hand moved sideways by 0.26–0.34 of the image within a second, as much as a cued swipe (0.30–0.48). Pauses hold such movements all the time (45 in the clean session's 7 minutes of pauses, 8–11 in each motions session): the hand going back to the start, or reaching for the keyboard. In real use the hand makes them too, so they stay counted.
+
+Two ways to tell them apart were measured and rejected: the pose model doesn't see an open palm during a swipe (it says pinch middle or point for both kinds), and the hand's movement just before is similar (median 0.055 against 0.104 of the image, with a large overlap).
+
+**Variants.** Compared on both swipe tests:
+- The model trained without the returns finds the old session's left swipes (29/32 instead of 22/32) but fires more wrong-direction swipes on the clean session (11 instead of 7).
+- Ignoring the opposite direction for 1.5–3 s removes every wrong-direction swipe on the clean session, but on the old session it removes real swipes too (7–14/32 found), because there the hand came back about 1 s before the next swipe.
+- A threshold of 0.97 fires fewer unasked swipes (14 instead of 23) and misses 2 cued ones.
+None of them brings the share of detected swipes that were asked for above 61%.
