@@ -304,3 +304,10 @@ Two ways to tell them apart were measured and rejected: the pose model doesn't s
 - Ignoring the opposite direction for 1.5–3 s removes every wrong-direction swipe on the clean session, but on the old session it removes real swipes too (7–14/32 found), because there the hand came back about 1 s before the next swipe.
 - A threshold of 0.97 fires fewer unasked swipes (14 instead of 23) and misses 2 cued ones.
 None of them brings the share of detected swipes that were asked for above 61%.
+
+**Relaxed is half-bent only.** The curled relaxed segments are left out of training and testing, as a loose fist. Relaxed comes again from one training session (599 samples); on the test, the model gets it right while moved or brought closer, not while turned (32%).
+
+**Nothing in the movement tells a meant swipe from a stray one.** Measured on the 54 found and 57 unasked swipes of both swipe tests (round 3):
+- Stillness before the swipe: requiring the hand to have been still (under 0.04 of the image over 200 ms) at most 0.8 s before keeps 96% of the found swipes but removes only 30% of the unasked ones. Stricter settings lose the found swipes faster than the unasked ones.
+- Speed: the largest displacement along the swipe within 150 ms is 0.035/0.114/0.214 of the image (10th/50th/90th percentile) for found swipes and 0.046/0.084/0.168 for unasked ones; within 300 ms, 0.037/0.145/0.293 against 0.070/0.130/0.259.
+- Pose during the swipe: the pose model names neither kind an open palm.

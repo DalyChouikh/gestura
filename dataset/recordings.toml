@@ -40,7 +40,10 @@ note = "second motions session, every swipe inside the image"
 [[recording]]
 file = "recordings/rec-P1-poses-20261206-124428.npz"
 use = ["pose"]
-note = "third pose session: open palm spread wide, relaxed loose and curled; middle pinches made with the index up"
+skip = [  # reach 0.49-1.41, a curled relaxed hand: a loose fist (95% of fist frames are under 0.80-0.86)
+    "relaxed/move", "relaxed/depth", "relaxed/turn",
+]
+note = "third pose session: open palm spread wide; middle pinches made with the index up"
 
 [[recording]]
 file = "recordings/rec-P1-poses-relaxed-20261206-130010.npz"
@@ -58,7 +61,10 @@ note = "a full session recorded only as a test, with the current recorder"
 [[test]]
 file = "recordings/rec-P1-poses-open_palm-relaxed-20261206-125200.npz"
 use = ["pose"]
-note = "open palm spread wide and a loose relaxed hand, recorded only as a test"
+skip = [  # reach 0.55-0.92, a curled relaxed hand: a loose fist (95% of fist frames are under 0.80-0.86)
+    "relaxed/move", "relaxed/depth", "relaxed/turn",
+]
+note = "open palm spread wide, recorded only as a test"
 
 [[test]]
 file = "recordings/rec-P1-poses-relaxed-20261206-130108.npz"
