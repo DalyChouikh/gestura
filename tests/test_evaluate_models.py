@@ -9,7 +9,7 @@ import pytest
 from evaluate_models import against_target, evaluate_motion, evaluate_natural, load_tests
 
 from gestura.application.gesture_recognition import Recognition
-from gestura.infrastructure.recordings import Recording
+from gestura.infrastructure.recordings import DISCARDED, Recording
 from test_build_dataset import PAUSE_S, _record
 
 
@@ -49,8 +49,18 @@ def test_natural_use_rate(tmp_path: Path) -> None:
 
 def test_skipped_segments_are_not_counted(tmp_path: Path) -> None:
     rec = _record(tmp_path / "r.npz")
-    result = evaluate_motion(rec, [], skip=frozenset({"swipe_right/1"}))
-    assert (result["cued"], result["missed"]) == (0, [])
+    found = [(_time_in(rec, 2), Recognition("swipe_right", 0.99))]
+    result = evaluate_motion(rec, found, skip=frozenset({"swipe_right/1"}))
+    assert (result["cued"], result["missed"], result["unasked"]) == (0, [], {})
+    assert (result["detected"], result["not_scored"]) == (0, 1)
+
+
+def test_swipes_in_a_dropped_attempt_are_not_scored(tmp_path: Path) -> None:
+    rec = _record(tmp_path / "r.npz")
+    rec.segment[:10] = DISCARDED  # the start of the pause was dropped with R
+    found = [(int(rec.t_ms[5]), Recognition("swipe_right", 0.99)), (int(rec.t_ms[40]), Recognition("swipe_up", 0.9))]
+    result = evaluate_motion(rec, found)
+    assert (result["detected"], result["not_scored"], result["unasked"]) == (1, 1, {"between steps": 1})
 
 
 def test_manifest_tests(tmp_path: Path) -> None:

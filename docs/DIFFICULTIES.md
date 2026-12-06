@@ -311,3 +311,24 @@ None of them brings the share of detected swipes that were asked for above 61%.
 - Stillness before the swipe: requiring the hand to have been still (under 0.04 of the image over 200 ms) at most 0.8 s before keeps 96% of the found swipes but removes only 30% of the unasked ones. Stricter settings lose the found swipes faster than the unasked ones.
 - Speed: the largest displacement along the swipe within 150 ms is 0.035/0.114/0.214 of the image (10th/50th/90th percentile) for found swipes and 0.046/0.084/0.168 for unasked ones; within 300 ms, 0.037/0.145/0.293 against 0.070/0.130/0.259.
 - Pose during the swipe: the pose model names neither kind an open palm.
+
+## 2026-12-06 · Round 4: relaxed solved, pinch middle and stray swipes left
+
+**Result.** Round 4 added two sessions of movements that are not swipes (getting into place, reaching for the keyboard, talking and waving, lowering the hand) and a second half-bent relaxed session. On recordings it never saw (threshold 0.9):
+
+| | Round 3 | Round 4 |
+|---|---|---|
+| Pose frames named right, clean test session | 95.7% | 96.1% |
+| Relaxed, half-bent test | 72% | 99% |
+| Pinch middle, all tests | 84% | 84% |
+| Cued swipes found, clean / old session | 32/32 / 22/32 | 32/32 / 26/32 |
+| Unasked or wrong-direction swipes, clean session | 30 | 14 |
+| Swipes in the no-swipe test (2 min) | 2 | 2 |
+
+The model trained without the returns fired 19–27 wrong-direction swipes on the clean session, so the returns stay in training.
+
+**Dropped attempts.** The 3 swipes found inside attempts dropped with R all went the way of the step being redone (left before swipe left 1, up before swipe up 1, down before swipe down 8): swipes made too early, then redone. The evaluation counted them as swipes nobody made. Swipes inside dropped attempts, or inside skipped segments (which a bug also counted), are now not scored.
+
+**Pinch middle.** In about half the frames of the clean session's middle pinches, the thumb tip is nearer the index tip than the middle tip, in the image and in MediaPipe's 3-D estimate: the two tips are side by side. The model is wrong mostly there (53–82% right, against 100% in the other frames). The landmarks can't tell which tip the thumb touches when both are together.
+
+**What is left of the stray swipes.** At threshold 0.9: 25 of the 30 false swipes of the old session are in its "idle" steps, where the hand came back during "hold still" (measured on 2026-12-05); on the clean session, 11 come from the pauses between steps.

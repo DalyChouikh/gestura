@@ -127,9 +127,27 @@ def _where(rec: Recording, t: int) -> str:
     return seg.label if seg.label in ("idle", "no_swipe") else f"{seg.kind.value} segment"
 
 
+def _in_segment(rec: Recording, i: int, t: int) -> bool:
+    times = rec.t_ms[rec.segment == i]
+    return len(times) > 0 and times[0] <= t <= times[-1] + _LATE_MS
+
+
 def evaluate_motion(
     rec: Recording, found: list[tuple[int, Recognition]], skip: frozenset[str] = frozenset()
 ) -> dict[str, Any]:
+    """Cued swipes found, missed or joined by another direction, and swipes found where none was asked.
+
+    Swipes inside attempts dropped with R, or inside skipped segments, are not scored: what was meant there is
+    unknown (measured: the swipes found in dropped attempts went the way of the step being redone).
+    """
+    skipped = [i for i, s in enumerate(rec.segments) if s.name in skip]
+    k = np.clip(np.searchsorted(rec.t_ms, [t for t, _ in found]), 0, len(rec.t_ms) - 1)
+    unscored = {
+        t
+        for (t, _), j in zip(found, k, strict=True)
+        if rec.segment[j] == DISCARDED or any(_in_segment(rec, i, t) for i in skipped)
+    }
+    found = [(t, r) for t, r in found if t not in unscored]
     cued = [(i, s) for i, s in enumerate(rec.segments) if s.label.startswith("swipe_") and s.name not in skip]
     hits, missed, wrong = 0, [], []
     used: set[int] = set()
@@ -150,6 +168,7 @@ def evaluate_motion(
         "missed": missed,
         "wrong_direction": wrong,
         "unasked": dict(extra),
+        "not_scored": len(unscored),
     }
 
 
@@ -235,6 +254,8 @@ def evaluate(
                 print(f"  wrong extra direction: {', '.join(m['wrong_direction']) or 'none'}")
                 unasked = ", ".join(f"{n} in {w}" for w, n in m["unasked"].items()) or "none"
                 print(f"  swipes nobody asked for: {sum(m['unasked'].values())} ({unasked})")
+                if m["not_scored"]:
+                    print(f"  not scored (in dropped attempts or skipped steps): {m['not_scored']}")
             if "natural" in test.use:
                 n = result["natural"] = evaluate_natural(rec, found)
                 natural_swipes += n["swipes"]
