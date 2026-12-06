@@ -80,22 +80,31 @@ def _write(
     input_shape: tuple[int, ...],
     *,
     check_y: np.ndarray | None = None,
+    more: tuple[list[tuple[dict[str, Any], list[np.ndarray]]], ...] = (),
     **spec_changes: Any,
 ) -> np.ndarray:
-    """Writes a model file the way the training notebook does; returns its self-check inputs."""
+    """Writes a model file the way the training notebook does: ``parts``, and the networks in ``more`` (same layers,
+    other weights), averaged. Returns its self-check inputs."""
     layers = [dict(s, weights=len(w)) for s, w in parts]
-    weights = [[a.astype(np.float32) for a in w] for _, w in parts]
+    members = [[[a.astype(np.float32) for a in w] for _, w in m] for m in [parts, *more]]
     check_x = RNG.normal(0, 1, (6, *input_shape)).astype(np.float32)
     if check_y is None:
-        check_y = _ref_forward(layers, weights, check_x.astype(np.float64)).astype(np.float32)
+        outs = [_ref_forward(layers, weights, check_x.astype(np.float64)) for weights in members]
+        check_y = np.mean(outs, axis=0).astype(np.float32)
     n_classes = check_y.shape[1]
     spec = {
         "format": FORMAT,
+        "members": len(members),
         "classes": [f"c{i}" for i in range(n_classes)],
         "input_shape": list(input_shape),
         "layers": layers,
     } | spec_changes
-    arrays: dict[str, Any] = {f"layer{i}_{j}": a for i, w in enumerate(weights) for j, a in enumerate(w)}
+    arrays: dict[str, Any] = {
+        f"m{m}_layer{i}_{j}": a
+        for m, weights in enumerate(members)
+        for i, w in enumerate(weights)
+        for j, a in enumerate(w)
+    }
     np.savez_compressed(path, spec=json.dumps(spec), check_x=check_x, check_y=check_y, **arrays)
     return check_x
 
@@ -174,6 +183,40 @@ def test_bad_files_are_refused(tmp_path: Path) -> None:
         GestureModel.load(tmp_path / "broken.npz")
     with pytest.raises(ModelError, match="unreadable"):
         GestureModel.load(tmp_path / "missing.npz")
+
+
+def test_several_networks_are_averaged(tmp_path: Path) -> None:
+    pose = [_dense(16, 63), _dense(9, 16, "softmax")]
+    others = tuple([_dense(16, 63), _dense(9, 16, "softmax")] for _ in range(2))
+    check_x = _write(tmp_path / "ensemble.npz", pose, (63,), more=others)
+    model = GestureModel.load(tmp_path / "ensemble.npz")  # its self-check holds the average
+    assert model.members == 3
+    layers = [dict(s, weights=len(w)) for s, w in pose]
+    alone = [_ref_forward(layers, [w for _, w in m], check_x.astype(np.float64)) for m in [pose, *others]]
+    np.testing.assert_allclose(model.predict(check_x), np.mean(alone, axis=0), atol=1e-5)
+    assert not np.allclose(alone[0], alone[1], atol=1e-3)  # the networks do differ
+
+
+def test_single_network_files_still_load(tmp_path: Path) -> None:
+    parts = [_dense(16, 63), _dense(9, 16, "softmax")]
+    layers = [dict(s, weights=len(w)) for s, w in parts]
+    check_x = RNG.normal(0, 1, (6, 63)).astype(np.float32)
+    check_y = _ref_forward(layers, [w for _, w in parts], check_x.astype(np.float64)).astype(np.float32)
+    spec = {"format": 1, "classes": [f"c{i}" for i in range(9)], "input_shape": [63], "layers": layers}
+    arrays: dict[str, Any] = {
+        f"layer{i}_{j}": a.astype(np.float32) for i, (_, w) in enumerate(parts) for j, a in enumerate(w)
+    }
+    np.savez_compressed(tmp_path / "old.npz", spec=json.dumps(spec), check_x=check_x, check_y=check_y, **arrays)
+    assert GestureModel.load(tmp_path / "old.npz").members == 1
+
+
+def test_a_missing_network_is_refused(tmp_path: Path) -> None:
+    _write(tmp_path / "m.npz", [_dense(3, 63, "softmax")], (63,), members=2)  # says 2, holds 1
+    with pytest.raises(ModelError, match="unreadable"):
+        GestureModel.load(tmp_path / "m.npz")
+    _write(tmp_path / "none.npz", [_dense(3, 63, "softmax")], (63,), members=0)
+    with pytest.raises(ModelError, match="no network"):
+        GestureModel.load(tmp_path / "none.npz")
 
 
 def test_wrong_input_shape(tmp_path: Path) -> None:

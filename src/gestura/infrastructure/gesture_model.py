@@ -5,6 +5,11 @@ layer list, their weights, and a self-check, i.e. sample inputs with the outputs
 runs the self-check and refuses the model if the outputs differ, so a wrong layer implementation or a damaged file
 can't reach the app.
 
+A file can hold several networks of the same shape, trained with different random seeds (format 2); the model's
+answer is the average of theirs. Two trainings on the same data gave very different swipe results (cued swipes found
+58/64 and 63/64, detected swipes that were asked for 73% and 62%), so one network's answer depends on luck; their
+average was better than either on the second share (docs/DIFFICULTIES.md).
+
 Why NumPy and not a model runtime: the models are small (tens of thousands of weights) and use a handful of layer
 types, so their forward pass is a few array operations. LiteRT would add ~43 MB of libraries and needs the
 Microsoft Visual C++ runtime, which not every PC has (see docs/DIFFICULTIES.md).
@@ -21,7 +26,8 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-FORMAT = 1
+FORMAT = 2  # 2: several networks whose outputs are averaged; 1: one network
+_READABLE_FORMATS = (1, 2)
 #: Largest difference allowed between our outputs and Keras's on the self-check samples (probabilities).
 CHECK_TOLERANCE = 1e-4
 
@@ -104,7 +110,12 @@ class GestureModel:
     classes: tuple[str, ...]
     input_shape: tuple[int, ...]
     meta: Mapping[str, Any]
-    _layers: tuple[_Layer, ...]
+    _members: tuple[tuple[_Layer, ...], ...]  # one layer list per network
+
+    @property
+    def members(self) -> int:
+        """How many networks are averaged."""
+        return len(self._members)
 
     @classmethod
     def load(cls, path: Path) -> GestureModel:
@@ -112,14 +123,22 @@ class GestureModel:
             with np.load(path) as z:
                 arrays = {k: z[k] for k in z.files}
             spec = json.loads(str(arrays.pop("spec")))
-            if spec.get("format") != FORMAT:
-                raise ModelError(f"model format {spec.get('format')!r}, this Gestura reads format {FORMAT}")
-            layers = tuple(
-                _build(layer, [arrays[f"layer{i}_{j}"].astype(np.float32) for j in range(layer["weights"])])
-                for i, layer in enumerate(spec["layers"])
+            fmt = spec.get("format")
+            if fmt not in _READABLE_FORMATS:
+                raise ModelError(f"model format {fmt!r}, this Gestura reads formats {_READABLE_FORMATS}")
+            count = 1 if fmt == 1 else int(spec["members"])
+            if count < 1:
+                raise ModelError(f"{path.name}: no network in the file")
+            prefixes = [""] if fmt == 1 else [f"m{m}_" for m in range(count)]
+            members = tuple(
+                tuple(
+                    _build(layer, [arrays[f"{prefix}layer{i}_{j}"].astype(np.float32) for j in range(layer["weights"])])
+                    for i, layer in enumerate(spec["layers"])
+                )
+                for prefix in prefixes
             )
             check_x, check_y = arrays["check_x"].astype(np.float32), arrays["check_y"].astype(np.float32)
-            model = cls(path.stem, tuple(spec["classes"]), tuple(spec["input_shape"]), spec, layers)
+            model = cls(path.stem, tuple(spec["classes"]), tuple(spec["input_shape"]), spec, members)
         except ModelError:
             raise
         except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
@@ -128,13 +147,17 @@ class GestureModel:
         return model
 
     def predict(self, x: FloatArray) -> FloatArray:
-        """(N, *input_shape) -> (N, classes) probabilities."""
+        """(N, *input_shape) -> (N, classes) probabilities, averaged over the networks."""
         if x.shape[1:] != self.input_shape:
             raise ValueError(f"{self.name} takes inputs of shape {self.input_shape}, not {x.shape[1:]}")
-        out = x.astype(np.float32, copy=False)
-        for layer in self._layers:
-            out = layer(out)
-        return np.asarray(out, np.float32)
+        x = x.astype(np.float32, copy=False)
+        total = np.zeros((len(x), len(self.classes)), np.float32)
+        for layers in self._members:
+            out = x
+            for layer in layers:
+                out = layer(out)
+            total += out
+        return np.asarray(total / len(self._members), np.float32)
 
     def predict_one(self, x: FloatArray) -> FloatArray:
         return np.asarray(self.predict(x[None])[0], np.float32)

@@ -334,3 +334,17 @@ The model trained without the returns fired 19–27 wrong-direction swipes on th
 **What is left of the stray swipes.** At threshold 0.9: 25 of the 30 false swipes of the old session are in its "idle" steps, where the hand came back during "hold still" (measured on 2026-12-05); on the clean session, 11 come from the pauses between steps.
 
 **Decisions.** The middle pinch now keeps the index raised (it was made that way in two of the five sessions), so a right click can't look like a left click. Middle pinches made with the index down (index reach 1.22–1.48, thumb at the index tip too, 0.17–0.28) are left out of training and testing as an older definition; those kept have the index at 1.75–2.02 and the thumb away from it (0.6–1.2). The old session's "hold still" steps are skipped in the test as held wrongly. With round 4 and the same models: pinch middle on the clean session 86% → 94%, detected swipes that were asked for 55.8% → 73.4%. The weakest pose is now pinch middle in the first, too-fast session (80%, turned steps 67%).
+
+## 2026-12-06 · A training run used the previous dataset, and one network's answers depend on luck
+
+**Wrong dataset.** The models of the fifth Kaggle run had been trained on the round 4 dataset, not on the new one: the report saved with them names `gestura-20261206-151100.npz`. The notebook took the last file found when sorting full paths, so the folder of an attached dataset or version decided which file won. It now picks the newest file by its name (the build time) and prints every file it found, and `tools/evaluate_models.py` prints, for each model, the dataset it was trained on.
+
+**Two trainings, same data, different results.** That run was still useful: it was a second training on exactly the same data as round 4, with other random seeds. On the same tests:
+
+| | Run A | Run B | Average of both |
+|---|---|---|---|
+| Cued swipes found | 58/64 | 63/64 | 58/64 |
+| Detected swipes that were asked for | 73.4% | 61.8% | 75.3% |
+| Swipes nobody asked for, clean session | 12 | 19 | 11 |
+
+So part of every difference between rounds was chance. The old session's left swipes, for example, were found by one network and not the other. The usual fix is an ensemble: the notebook now trains each model 5 times with different seeds and saves the 5 networks in one file (model format 2), and Gestura averages their answers. The format was checked on real models by merging runs A and B into one file: it passes its self-check and gives the averaged results above. The experiment without the returns was dropped: in both rounds the standard motion model did better.

@@ -224,8 +224,16 @@ def evaluate(
 ) -> dict[str, Any]:
     pose_model = GestureModel.load(models / "gestura_pose.npz")
     motion_model = GestureModel.load(models / "gestura_motion.npz")
+    for model in (pose_model, motion_model):  # a model trained on an older dataset than meant was caught here once
+        print(
+            f"{model.name}: trained {model.meta.get('created')} on {model.meta.get('dataset')},",
+            f"{model.members} network(s)",
+        )
     report: dict[str, Any] = {
-        "models": {m.name: {k: m.meta.get(k) for k in ("created", "dataset")} for m in (pose_model, motion_model)},
+        "models": {
+            m.name: {"created": m.meta.get("created"), "dataset": m.meta.get("dataset"), "networks": m.members}
+            for m in (pose_model, motion_model)
+        },
         "swipe_rule": {"threshold": threshold, "cooldown_ms": cooldown_ms, "opposite_ms": opposite_ms},
         "tests": {},
     }
