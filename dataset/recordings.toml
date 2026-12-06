@@ -66,6 +66,16 @@ file = "recordings/rec-P1-noswipe-20261206-150200.npz"
 use = ["motion"]
 note = "movements that are not swipes, second session"
 
+[[recording]]
+file = "recordings/rec-P1-poses-pinch_middle-20261206-162258.npz"
+use = ["pose"]
+note = "middle pinch with the index raised (reach 1.72-1.93), thumb away from it (0.51-0.97)"
+
+[[recording]]
+file = "recordings/rec-P1-poses-pinch_middle-20261206-162746.npz"
+use = ["pose"]
+note = "middle pinch with the index raised, second session"
+
 [[test]]
 file = "recordings/rec-P1-all-20261206-121009.npz"
 use = ["pose", "motion"]
@@ -93,6 +103,11 @@ note = "relaxed, half-bent as if resting on the mouse (reach 1.02-1.75), recorde
 file = "recordings/rec-P1-noswipe-20261206-150652.npz"
 use = ["motion"]
 note = "movements that are not swipes, recorded only as a test: every swipe found here is a false one"
+
+[[test]]
+file = "recordings/rec-P1-poses-pinch_middle-20261206-163442.npz"
+use = ["pose"]
+note = "middle pinch with the index raised, recorded only as a test"
 
 [[test]]
 file = "recordings/rec-P1-all-20261205-203736.npz"
