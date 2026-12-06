@@ -22,7 +22,7 @@ The data used to train Gestura's gesture models (milestone 3). It is recorded by
 | `pinch_middle` | Thumb touching the middle fingertip, other fingers curled or open (two variants) | Right click |
 | `thumbs_up` | Fist, thumb pointing to the ceiling | Volume up |
 | `thumbs_down` | Fist, thumb pointing to the floor | Volume down |
-| `relaxed` | Loose, natural hand, fingers not spread; none of the above | "Nothing": keeps normal hand use from triggering actions |
+| `relaxed` | Fingers gently bent, as if holding a ball or resting on the mouse; thumb touches nothing | "Nothing": keeps normal hand use from triggering actions |
 
 **Motions** are recognised from a sequence of frames, about 1 s.
 
