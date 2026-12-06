@@ -23,3 +23,14 @@ def test_only_some_poses() -> None:
     assert {s.segment for s in steps if s.segment >= 0} == set(range(len(segments)))
     with pytest.raises(ValueError, match="unknown poses"):
         build("all", mirrored=True, poses=frozenset({"wave"}))
+
+
+def test_the_no_swipe_part() -> None:
+    segments, steps = build("noswipe", mirrored=True)
+    assert {s.label for s in segments} == {"no_swipe"}
+    assert {s.segment for s in steps if s.segment >= 0} == set(range(len(segments)))
+    motions, _ = build("motions", mirrored=True)
+    assert [s.name for s in motions[-len(segments) :]] == [s.name for s in segments]  # motions end with them
+    everything, all_steps = build("all", mirrored=True)
+    assert {s.segment for s in all_steps if s.segment >= 0} == set(range(len(everything)))
+    assert len({s.name for s in everything}) == len(everything)

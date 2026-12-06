@@ -30,9 +30,9 @@ The data used to train Gestura's gesture models (milestone 3). It is recorded by
 |---|---|
 | `swipe_left`, `swipe_right`, `swipe_up`, `swipe_down` | 8 cued swipes per direction, with an open hand. Each cue waits until the hand is visible and still, then the swipe window lasts 2 s (the first session showed swipes ending up to 1.4 s after the cue, too close to the old 1.5 s window). Directions are the user's own: "left" is towards the user's left. |
 | `idle` | The 1 s of holding still before each cued swipe, recorded once the hand is still |
-| `no_swipe` | 2 × 10 s of moving without swiping: moving like the mouse, pinching, turning, resting |
+| `no_swipe` | 95 s of moving without swiping: moving like the mouse, moving freely, getting into a new place, reaching for the keyboard, talking with the hands and waving, lowering and raising the hand. The last four were measured to fire swipes in the pauses between steps (round 3) |
 
-The recording itself lasts about 7 minutes: 4.7 for poses (`--part poses`, 36 segments) and 2.2 for motions (`--part motions`), countdowns included, plus the pauses the user takes. Use the hand set as the mouse hand in Gestura.
+The recording itself lasts about 8.5 minutes: 4.7 for poses (`--part poses`, 36 segments) and 3.7 for motions (`--part motions`, the last 1.9 of them the `no_swipe` movements, also recorded alone with `--part noswipe`), countdowns included, plus the pauses the user takes. Use the hand set as the mouse hand in Gestura.
 
 ## Recording
 
@@ -40,6 +40,7 @@ The recording itself lasts about 7 minutes: 4.7 for poses (`--part poses`, 36 se
 python tools/record_gestures.py --participant P1
 python tools/record_gestures.py --participant P2 --part poses
 python tools/record_gestures.py --participant P1 --poses open_palm,relaxed   # only these poses
+python tools/record_gestures.py --participant P1 --part noswipe              # only the movements that are not swipes
 ```
 
 An open palm is spread wide on purpose. It wakes Gestura, and a loose hand with straight fingers close together overlapped it in shape: the model read relaxed as open palm in 34% of a test session's frames (docs/DIFFICULTIES.md).

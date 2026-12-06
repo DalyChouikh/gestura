@@ -1,11 +1,12 @@
 """Guided recording of labelled gestures, the training data for Gestura's gesture models (milestone 3).
 
-Each person records once per session: about 6 minutes of recording at their own pace, or in two parts. Only hand
+Each person records once per session: about 8.5 minutes of recording at their own pace, or in parts. Only hand
 landmarks are saved, never images. Use a short code instead of a name for the participant.
 
     python tools/record_gestures.py --participant P1                 # poses then motions
     python tools/record_gestures.py --participant P1 --part poses
     python tools/record_gestures.py --participant P1 --part motions
+    python tools/record_gestures.py --participant P1 --part noswipe   # only the movements that are not swipes
     python tools/record_gestures.py --participant P1 --poses open_palm,relaxed   # only these poses
 
 Space starts each new gesture, R redoes the current step, Esc stops early and keeps the finished segments.
@@ -80,9 +81,19 @@ SWIPES = (
     ("swipe_up", "SWIPE UP", (0.0, -1.0)),
     ("swipe_down", "SWIPE DOWN", (0.0, 1.0)),
 )
+#: Movements that are not swipes. The last four are the ones measured to fire swipes in the pauses between steps:
+#: the hand moved as far and as fast as a swipe while getting into place (docs/DIFFICULTIES.md, round 3).
 NO_SWIPE = (
     ("no_swipe/cursor", "Move your hand like moving the mouse, pinch now and then. NO swipes", 10.0),
     ("no_swipe/free", "Move freely: turn, point, scratch your head, rest. NO swipes", 10.0),
+    (
+        "no_swipe/reposition",
+        "Move your hand to a new place and stop, again and again, all over the image. NO swipes",
+        20.0,
+    ),
+    ("no_swipe/keyboard", "Reach down to the keyboard or the mouse and come back, again and again. NO swipes", 20.0),
+    ("no_swipe/talk", "Talk with your hands as in a conversation, wave hello and goodbye. NO swipes", 20.0),
+    ("no_swipe/lower", "Lower your hand out of the image and raise it again, touch your face. NO swipes", 15.0),
 )
 
 
@@ -114,25 +125,42 @@ def pose_protocol(labels: frozenset[str] | None = None) -> tuple[list[Segment], 
     return segments, steps
 
 
+class _Protocol:
+    """Segments and the steps that record them, numbered from ``first_index``."""
+
+    def __init__(self, first_index: int) -> None:
+        self.first_index = first_index
+        self.segments: list[Segment] = []
+        self.steps: list[Step] = []
+
+    def add(self, segment: Segment, step: Step) -> None:
+        self.segments.append(segment)
+        self.steps.append(dataclasses.replace(step, segment=self.first_index + len(self.segments) - 1))
+
+
+def no_swipe_protocol(first_index: int = 0) -> tuple[list[Segment], list[Step]]:
+    """Movements that are not swipes, each introduced and started with Space."""
+    p = _Protocol(first_index)
+    for name, text, seconds in NO_SWIPE:
+        p.steps += _intro(text)
+        p.add(Segment(name, "no_swipe", LabelKind.MOTION, seconds, text), Step(NO_SEGMENT, seconds, text))
+    return p.segments, p.steps
+
+
 def motion_protocol(mirrored: bool, first_index: int = 0) -> tuple[list[Segment], list[Step]]:
-    """Cued swipes, each starting once the hand is visible and still.
+    """Cued swipes, each starting once the hand is visible and still, then the movements that are not swipes.
 
     ``mirrored``: the preview is a mirror, so 'left' for the user is left on screen.
     """
-    segments: list[Segment] = []
-    steps: list[Step] = []
-
-    def add(segment: Segment, step: Step) -> None:
-        segments.append(segment)
-        steps.append(dataclasses.replace(step, segment=first_index + len(segments) - 1))
+    p = _Protocol(first_index)
 
     for label, words, (dx, dy) in SWIPES:
         arrow = (dx if mirrored else -dx, dy)
         how = f"{words} with an open hand, then bring it back to the start. Keep the hand inside the image"
-        steps += _intro(f"{how} ({SWIPE_REPS} times)")
+        p.steps += _intro(f"{how} ({SWIPE_REPS} times)")
         for rep in range(1, SWIPE_REPS + 1):
             idle = Segment(f"{label}/idle{rep}", "idle", LabelKind.MOTION, IDLE_S, "Hold still")
-            add(
+            p.add(
                 idle,
                 Step(
                     NO_SEGMENT,
@@ -143,11 +171,9 @@ def motion_protocol(mirrored: bool, first_index: int = 0) -> tuple[list[Segment]
                 ),
             )
             swipe = Segment(f"{label}/{rep}", label, LabelKind.MOTION, SWIPE_S, words)
-            add(swipe, Step(NO_SEGMENT, SWIPE_S, f"{words} {rep}/{SWIPE_REPS}", f"{words}!", arrow))
-    for name, text, seconds in NO_SWIPE:
-        steps += _intro(text)
-        add(Segment(name, "no_swipe", LabelKind.MOTION, seconds, text), Step(NO_SEGMENT, seconds, text))
-    return segments, steps
+            p.add(swipe, Step(NO_SEGMENT, SWIPE_S, f"{words} {rep}/{SWIPE_REPS}", f"{words}!", arrow))
+    segments, steps = no_swipe_protocol(first_index + len(p.segments))
+    return p.segments + segments, p.steps + steps
 
 
 def build(part: str, mirrored: bool, poses: frozenset[str] | None = None) -> tuple[list[Segment], list[Step]]:
@@ -156,6 +182,8 @@ def build(part: str, mirrored: bool, poses: frozenset[str] | None = None) -> tup
         if unknown := poses - set(POSE_LABELS):
             raise ValueError(f"unknown poses {sorted(unknown)}, choose from {', '.join(POSE_LABELS)}")
         return pose_protocol(poses)
+    if part == "noswipe":
+        return no_swipe_protocol()
     segments: list[Segment] = []
     steps: list[Step] = []
     if part in ("poses", "all"):
@@ -181,7 +209,7 @@ def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--participant", type=participant_code, required=True, help="short code, e.g. P1")
-    parser.add_argument("--part", choices=("all", "poses", "motions"), default="all")
+    parser.add_argument("--part", choices=("all", "poses", "motions", "noswipe"), default="all")
     parser.add_argument(
         "--poses", type=_labels, help="record only these poses, comma-separated, e.g. open_palm,relaxed"
     )
