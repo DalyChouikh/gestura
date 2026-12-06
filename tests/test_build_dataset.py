@@ -33,7 +33,7 @@ SEGMENTS = (
 )
 # The swipe segment: still for 0.4 s, 0.3 image widths to the right in 0.3 s, still, back from 1.0 s.
 SWIPE_START, SWIPE_END, RETURN_START, RETURN_END = 0.4, 0.7, 1.0, 1.4
-PAUSE_S = 1.4  # before the first segment, the hand moving to the right
+PAUSE_S = MOTION_SECONDS + 0.6  # before the first segment, the hand moving to the right
 CREATED = "2026-12-05T20:58:23"
 PREFIX = "T1/20261205-205823"
 
@@ -102,8 +102,8 @@ def test_swipe_windows_hold_the_swipe_and_not_the_return(tmp_path: Path) -> None
         assert wrist_x[-1] - wrist_x[0] > 0.5  # the whole swipe, in palm lengths
         swipe = wrist_x.max() - wrist_x[0]
         assert wrist_x[-1] >= wrist_x.max() - 0.1 * swipe  # at most 10% of the way back
-    # pose segments are not used for motion here; returns and pauses are
-    assert set(_by_group(out, "none")) == {f"{PREFIX}/swipe_right/idle1", f"{PREFIX}/swipe_right/1", f"{PREFIX}/pause1"}
+    # pose segments are not used for motion here; returns and pauses are. The 1 s idle is shorter than a window.
+    assert set(_by_group(out, "none")) == {f"{PREFIX}/swipe_right/1", f"{PREFIX}/pause1"}
 
 
 def test_the_hand_coming_back_is_not_a_swipe(tmp_path: Path) -> None:
@@ -154,7 +154,7 @@ def test_skipped_segments_give_no_samples(tmp_path: Path) -> None:
     motion_samples(rec, PREFIX, frozenset({POSE, MOTION}), motions, skip=frozenset({"fist/move", "swipe_right/1"}))
     assert poses.x == []
     assert not any(g.endswith(("fist/move", "swipe_right/1")) for g in motions.group)
-    assert motions.x  # the idle segment and the pauses are still used
+    assert motions.x  # the pauses are still used
     patterned = Samples()
     motion_samples(rec, PREFIX, frozenset({MOTION}), patterned, skip=frozenset({"swipe_*/idle*"}))
     assert not any(g.endswith("idle1") for g in patterned.group)

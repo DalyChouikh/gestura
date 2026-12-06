@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from gestura.domain.features import MOTION_SECONDS, POSE_SIZE, motion_window, pose_vector
+from gestura.domain.features import MOTION_SECONDS, MOTION_STEPS, POSE_SIZE, motion_window, pose_vector
 from gestura.domain.hand import NUM_LANDMARKS, FloatArray, Hand
 from gestura.domain.ports import GestureClassifier
 
@@ -80,8 +80,7 @@ class SwipeDetector:
         cooldown_ms: float = 800.0,
         opposite_ms: float = 0.0,
     ) -> None:
-        steps = model.input_shape[0] if model.input_shape else 0
-        _check(model, (steps, POSE_SIZE), "motion")
+        _check(model, (MOTION_STEPS, POSE_SIZE), "motion")
         if NONE not in model.classes:
             raise ValueError(f"the motion model has no {NONE!r} class")
         if not 0 < threshold <= 1 or cooldown_ms < 0 or opposite_ms < 0:

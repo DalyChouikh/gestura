@@ -122,6 +122,10 @@ def test_reset_and_bad_input() -> None:
         SwipeDetector(_SwipeModel(), mirrored=True, threshold=0)
     with pytest.raises(ValueError, match="shape"):
         SwipeDetector(_PoseModel(), mirrored=True)
+    old = _SwipeModel()
+    old.input_shape = (MOTION_STEPS // 2, POSE_SIZE)  # a model built for another window length
+    with pytest.raises(ValueError, match="shape"):
+        SwipeDetector(old, mirrored=True)
 
 
 def test_pose_recognizer() -> None:

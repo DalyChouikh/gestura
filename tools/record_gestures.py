@@ -75,8 +75,8 @@ COUNTDOWN_S = 3.0
 
 SWIPE_S = 2.0  # measured: swipes peaked up to 1.4 s after the cue, so 1.5 s cut some off
 #: How fast each of the 8 swipes is made: (words, extra seconds). Missed swipes took up to 0.6 s against 0.4 s in the
-#: training sessions (docs/DIFFICULTIES.md, round 5), so some are slower and some faster. "A bit" slower only: a swipe
-#: must fit in the model's 0.8 s window, and a very slow one looks like moving the hand to a new place.
+#: training sessions (docs/DIFFICULTIES.md, round 5), so some are slower and some faster. "A bit" slower only: a very
+#: slow one looks like moving the hand to a new place.
 SWIPE_PACES = (
     ("", 0.0),
     ("", 0.0),

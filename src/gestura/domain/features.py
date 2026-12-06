@@ -22,13 +22,15 @@ import numpy.typing as npt
 from gestura.domain.geometry import palm_length
 from gestura.domain.hand import NUM_LANDMARKS, FloatArray, Handedness, Landmark
 
-FEATURES_VERSION = 1
+FEATURES_VERSION = 2
 POSE_SIZE = NUM_LANDMARKS * 3
 
-#: Measured on the first motions recording: a swipe's core movement (10% -> 90% of its distance) took 0.21 s at
-#: the median and 0.51 s at most, and the hand came back 0.1-0.6 s later. 0.8 s holds a whole swipe.
-MOTION_SECONDS = 0.8
-MOTION_STEPS = 24  # 30 per second, the camera's rate
+#: A swipe's core movement (10% -> 90% of its distance) takes 0.1-0.6 s, and the hand comes back about 0.15 s after
+#: it ends. A gentle swipe moves as fast as the hand coming back after another swipe (P2's left swipes peak at 1.0
+#: image widths/s, P1's returns at 0.99-1.19), so only what came before tells them apart. 1.6 s holds a swipe and
+#: its return together (0.8-1.3 s for 90% of them); 0.8 s (features version 1) held one or the other.
+MOTION_SECONDS = 1.6
+MOTION_STEPS = 48  # 30 per second, the camera's rate
 MOTION_MAX_MISSING = 0.25  # windows where the hand is missing more often than this are not used
 
 
