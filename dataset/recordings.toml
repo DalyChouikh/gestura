@@ -50,6 +50,21 @@ file = "recordings/rec-P1-poses-relaxed-20261206-130010.npz"
 use = ["pose"]
 note = "relaxed, half-bent as if holding a ball (reach 1.14-1.78)"
 
+[[recording]]
+file = "recordings/rec-P1-poses-relaxed-20261206-150930.npz"
+use = ["pose"]
+note = "relaxed, half-bent, more open than the first (median reach 1.56, open palm 1.85), fingers together"
+
+[[recording]]
+file = "recordings/rec-P1-noswipe-20261206-145629.npz"
+use = ["motion"]
+note = "movements that are not swipes: getting into place, reaching for the keyboard, talking, lowering the hand"
+
+[[recording]]
+file = "recordings/rec-P1-noswipe-20261206-150200.npz"
+use = ["motion"]
+note = "movements that are not swipes, second session"
+
 [[test]]
 file = "recordings/rec-P1-all-20261206-121009.npz"
 use = ["pose", "motion"]
@@ -70,6 +85,11 @@ note = "open palm spread wide, recorded only as a test"
 file = "recordings/rec-P1-poses-relaxed-20261206-130108.npz"
 use = ["pose"]
 note = "relaxed, half-bent as if resting on the mouse (reach 1.02-1.75), recorded only as a test"
+
+[[test]]
+file = "recordings/rec-P1-noswipe-20261206-150652.npz"
+use = ["motion"]
+note = "movements that are not swipes, recorded only as a test: every swipe found here is a false one"
 
 [[test]]
 file = "recordings/rec-P1-all-20261205-203736.npz"
