@@ -413,8 +413,31 @@ Thresholds of 0.7 and 0.8 don't change the picture (old session 24/31 and 21/31,
 
 **Why the old session got worse.** Before each of its 13 missed swipes, the hand had moved 0.14-0.42 of the image the other way inside the 1.6 s window: that session had no stillness gate, so the hand came back from the last swipe and swiped again at once. In the clean session and P2's, the hand was still before every swipe (under 0.06), and so it was in every training swipe, because the recorder waits for a still hand. The model never saw a swipe right after the hand came back, which is what swiping twice in a row (next slide, next slide) looks like.
 
-**P2's remaining misses.** His first four down swipes peak at 0.09-0.40, the last three at 1.00. Down has the fewest training windows (69 from 21 swipes, against 132-157 for the others).
+**P2's remaining misses.** The first four down swipes peak at 0.09-0.40, the last three at 1.00. Down has the fewest training windows (69 from 21 swipes, against 132-157 for the others).
 
 **Change.** The recorder adds, after the 8 cued swipes of each direction, a row: 6 swipes in 10 s, the hand coming back between them, with no hold-still check. The dataset builder and the evaluator find each swipe of a row as a rise of at least 0.08 of the image along its direction, ended by a fall as large. A swipe starts where its speed last rose above a fifth of its peak: the first version took the 10% point from the lowest position, and the hand drifts towards the swipe direction during pauses, which put some starts up to 2.3 s early. Checked by treating each direction's 8 cued swipes (with the pauses between them) as one row, in four sessions: the row finder found the same swipes as the one-swipe finder (every count equal), with start and end times 0-54 ms apart at the median and up to 0.9 s apart for the slowest swipes.
 
 **First rows.** P1's motions session with rows (2026-12-06 23:23): 9-12 swipes per row instead of 6, each 0.05-0.47 s, the hand coming back right after. In the left row the hand left the image for up to 0.9 s, and one "swipe" found there moved 0.01 of the image: the hand reappearing after a gap. A swipe in a row now counts, for training and for scoring, only when its window has enough hand in it, the rule the app itself uses (4 of the 9 left ones don't). Before training on it, round 7 found 30 of its 32 single swipes but 15 of the 36 swipes in rows: 0 of 12 to the right, 1 of 5 left, 5 of 10 up, 9 of 9 down.
+
+## 2026-12-07 · Round 8: rows cut false swipes, not misses
+
+**Result.** Trained with P1's rows session, on recordings never trained on (threshold 0.9):
+
+| | Round 7 | Round 8 |
+|---|---|---|
+| Each pose named right (weakest pose) | 92.8% (pinch index) | 92.8% (pinch index) |
+| Cued swipes found | 74.7% (71/95) | 68.4% (65/95) |
+| Detected swipes that were asked for | 76.3% (71/93) | 89.0% (65/73) |
+| P2's swipes found | 21/32 | 21/32 |
+| P1's clean session: found / unasked | 32/32 / 9 | 29/32 / 5 |
+| P1's old swipe session found | 18/31 | 15/31 |
+| False swipes in normal use | 3 in 2.8 min | 0 in 2.8 min |
+
+A lower threshold trades one for the other: 0.75 gives 82.1% found and 82.1% asked for, 0.6 gives 89.5% and 74.6%.
+
+**What the missed swipes have in common.** Compared with the 162 training swipes (sizes in palm lengths, as the model sees them):
+
+- P1's old session: its swipes were slower. Their rise from 10% to 90% of the distance took 300-550 ms; only 5% of training swipes took over 421 ms. Its left and right swipes were also larger: wrist travel 1.2-1.8 palm lengths, the most of any training swipe. Replayed 1.3x faster through round 8, 4 of its 6 missed left and right swipes reach 0.92-0.99. Speed changes little for its up and down swipes (0.62-0.83 at every speed).
+- P2's down swipes are wrist flicks: the middle fingertip moves 1.2-1.5 palm lengths, the wrist 0.1-0.2. Round 8 gives 0.00 to two of them at every replay speed. Those two are not unusual in size or speed for P1's training swipes; the models have only seen P1's hands.
+
+**Change.** The notebook trains a second motion model whose augmented copies are replayed 0.6-1.6x as fast (half of the windows of every class, end kept), saved as `gestura_motion_speed.npz` and compared with the usual one on the test recordings.
