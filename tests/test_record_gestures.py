@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from record_gestures import POSE_LABELS, VARIATIONS, build
+from record_gestures import POSE_LABELS, SWIPE_PACES, SWIPE_REPS, SWIPE_S, VARIATIONS, build
 
 from gestura.infrastructure.recordings import LabelKind
 
@@ -34,3 +34,12 @@ def test_the_no_swipe_part() -> None:
     everything, all_steps = build("all", mirrored=True)
     assert {s.segment for s in all_steps if s.segment >= 0} == set(range(len(everything)))
     assert len({s.name for s in everything}) == len(everything)
+
+
+def test_swipes_are_asked_at_several_paces() -> None:
+    segments, _ = build("motions", mirrored=True)
+    swipes = [s for s in segments if s.label == "swipe_left"]
+    assert len(swipes) == SWIPE_REPS == len(SWIPE_PACES)
+    assert sum("slower" in s.instruction for s in swipes) == 2
+    assert sum("fast" in s.instruction for s in swipes) == 2
+    assert all(s.seconds > SWIPE_S for s in swipes if "slower" in s.instruction)  # a slower swipe isn't cut off

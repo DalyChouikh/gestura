@@ -365,3 +365,5 @@ Every test made with the current recorder passes the pose check: the weakest pos
 **Swipes.** 6 of the 7 missed swipes are in the old swipe session, 5 of them left swipes. Its left swipes took 274–601 ms (10% to 90% of the travel) against 178–398 ms in the later sessions; the model gave three of them 0.30–0.80. One (left 4) was made before its cue (farthest point 1.0 s before the step began) and is skipped as held wrongly; another (left 2) moved only 0.10 of the image, against 0.29–0.48 for the others. Of the 14 stray swipes, 8 are in the clean session's pauses.
 
 **Threshold.** With 5 networks averaged, 0.6 finds 60/63 swipes with 57% of detections asked for, 0.9 finds 57/63 with 80%, 0.95 finds 56/63 with 82%: no setting passes both.
+
+**Next.** The recorder now asks for two of the eight swipes a bit slower and two fast. P1 records another full session for training, and P2 records a full session kept only as a test: the first measure of how the models do for someone they never saw.

@@ -28,7 +28,7 @@ The data used to train Gestura's gesture models (milestone 3). It is recorded by
 
 | Label | How it is recorded |
 |---|---|
-| `swipe_left`, `swipe_right`, `swipe_up`, `swipe_down` | 8 cued swipes per direction, with an open hand. Each cue waits until the hand is visible and still, then the swipe window lasts 2 s (the first session showed swipes ending up to 1.4 s after the cue, too close to the old 1.5 s window). Directions are the user's own: "left" is towards the user's left. |
+| `swipe_left`, `swipe_right`, `swipe_up`, `swipe_down` | 8 cued swipes per direction, with an open hand. Each cue waits until the hand is visible and still, then the swipe window lasts 2 s (the first session showed swipes ending up to 1.4 s after the cue, too close to the old 1.5 s window). Two of the 8 are made a bit slower (2.5 s window) and two fast, because swipes slower than the training ones were missed (round 5). Directions are the user's own: "left" is towards the user's left. |
 | `idle` | The 1 s of holding still before each cued swipe, recorded once the hand is still |
 | `no_swipe` | 95 s of moving without swiping: moving like the mouse, moving freely, getting into a new place, reaching for the keyboard, talking with the hands and waving, lowering and raising the hand. The last four were measured to fire swipes in the pauses between steps (round 3) |
 

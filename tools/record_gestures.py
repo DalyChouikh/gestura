@@ -73,8 +73,21 @@ VARIATIONS = (
 )
 COUNTDOWN_S = 3.0
 
-SWIPE_REPS = 8
 SWIPE_S = 2.0  # measured: swipes peaked up to 1.4 s after the cue, so 1.5 s cut some off
+#: How fast each of the 8 swipes is made: (words, extra seconds). Missed swipes took up to 0.6 s against 0.4 s in the
+#: training sessions (docs/DIFFICULTIES.md, round 5), so some are slower and some faster. "A bit" slower only: a swipe
+#: must fit in the model's 0.8 s window, and a very slow one looks like moving the hand to a new place.
+SWIPE_PACES = (
+    ("", 0.0),
+    ("", 0.0),
+    ("a bit slower", 0.5),
+    ("a bit slower", 0.5),
+    ("fast", 0.0),
+    ("fast", 0.0),
+    ("", 0.0),
+    ("", 0.0),
+)
+SWIPE_REPS = len(SWIPE_PACES)
 IDLE_S = 1.0
 #: (label, words, direction as seen by the user: x to their right, y down)
 SWIPES = (
@@ -159,8 +172,8 @@ def motion_protocol(mirrored: bool, first_index: int = 0) -> tuple[list[Segment]
     for label, words, (dx, dy) in SWIPES:
         arrow = (dx if mirrored else -dx, dy)
         how = f"{words} with an open hand, then bring it back to the start. Keep the hand inside the image"
-        p.steps += _intro(f"{how} ({SWIPE_REPS} times)")
-        for rep in range(1, SWIPE_REPS + 1):
+        p.steps += _intro(f"{how} ({SWIPE_REPS} times, some a bit slower, some fast)")
+        for rep, (pace, extra) in enumerate(SWIPE_PACES, start=1):
             idle = Segment(f"{label}/idle{rep}", "idle", LabelKind.MOTION, IDLE_S, "Hold still")
             p.add(
                 idle,
@@ -172,8 +185,10 @@ def motion_protocol(mirrored: bool, first_index: int = 0) -> tuple[list[Segment]
                     gate=Gate.STILL,
                 ),
             )
-            swipe = Segment(f"{label}/{rep}", label, LabelKind.MOTION, SWIPE_S, words)
-            p.add(swipe, Step(NO_SEGMENT, SWIPE_S, f"{words} {rep}/{SWIPE_REPS}", f"{words}!", arrow))
+            said = f"{words}, {pace}" if pace else words
+            seconds = SWIPE_S + extra
+            swipe = Segment(f"{label}/{rep}", label, LabelKind.MOTION, seconds, said)
+            p.add(swipe, Step(NO_SEGMENT, seconds, f"{said} {rep}/{SWIPE_REPS}", f"{said}!", arrow))
     segments, steps = no_swipe_protocol(first_index + len(p.segments))
     return p.segments + segments, p.steps + steps
 
