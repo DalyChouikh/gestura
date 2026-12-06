@@ -437,7 +437,7 @@ A lower threshold trades one for the other: 0.75 gives 82.1% found and 82.1% ask
 
 **What the missed swipes have in common.** Compared with the 162 training swipes (sizes in palm lengths, as the model sees them):
 
-- P1's old session: its swipes were slower. Their rise from 10% to 90% of the distance took 300-550 ms; only 5% of training swipes took over 421 ms. Its left and right swipes were also larger: wrist travel 1.2-1.8 palm lengths, the most of any training swipe. Replayed 1.3x faster through round 8, 4 of its 6 missed left and right swipes reach 0.92-0.99. Speed changes little for its up and down swipes (0.62-0.83 at every speed).
+- P1's old session: its left and right swipes were slower. Their rise from 10% to 90% of the distance took 278-552 ms (most over 400); only 5% of training swipes took over 421 ms. They were also larger: wrist travel 1.2-1.8 palm lengths, the most of any training swipe. Replayed 1.3x faster through round 8, 5 of its 7 missed left and right swipes reach 0.92-1.00. Speed changes little for its up and down swipes (0.62-0.83 at every speed).
 - P2's down swipes are wrist flicks: the middle fingertip moves 1.2-1.5 palm lengths, the wrist 0.1-0.2. Round 8 gives 0.00 to two of them at every replay speed. Those two are not unusual in size or speed for P1's training swipes; the models have only seen P1's hands.
 
 **Change.** The notebook trains a second motion model whose augmented copies are replayed 0.6-1.6x as fast (half of the windows of every class, end kept), saved as `gestura_motion_speed.npz` and compared with the usual one on the test recordings.
