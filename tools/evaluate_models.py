@@ -26,7 +26,8 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from build_dataset import MANIFEST, is_skipped
+from build_dataset import MANIFEST, is_skipped, swipe_extents
+from record_gestures import ROW_SUFFIX
 
 from gestura.application.gesture_recognition import PoseRecognizer, Recognition, SwipeDetector
 from gestura.core.paths import data_dir
@@ -149,20 +150,26 @@ def evaluate_motion(
     }
     found = [(t, r) for t, r in found if t not in unscored]
     cued = [(i, s) for i, s in enumerate(rec.segments) if s.label.startswith("swipe_") and i not in skipped]
-    hits, missed, wrong = 0, [], []
+    hits, asked, missed, wrong = 0, 0, [], []
     used: set[int] = set()
+    extra: Counter[str] = Counter()
     for i, seg in cued:
         times = rec.t_ms[rec.segment == i]
         inside = [(t, r) for t, r in found if times[0] <= t <= times[-1] + _LATE_MS]
         used.update(t for t, _ in inside)
-        if any(r.label == seg.label for _, r in inside):
-            hits += 1
-        else:
-            missed.append(seg.name)
+        right = sum(r.label == seg.label for _, r in inside)
+        # a row holds as many swipes as the hand made, measured as the dataset builder does; other steps hold one
+        expected = len(swipe_extents(rec, i)) if seg.name.endswith(ROW_SUFFIX) else 1
+        asked += expected
+        hits += min(right, expected)
+        if right < expected:
+            missed.append(seg.name if expected == 1 else f"{seg.name} ({expected - right} of {expected})")
+        if right > expected:
+            extra["a row, more swipes than made"] += right - expected
         wrong += [f"{seg.name}: {r.label}" for _, r in inside if r.label != seg.label]
-    extra = Counter(_where(rec, t) for t, _ in found if t not in used)
+    extra.update(_where(rec, t) for t, _ in found if t not in used)
     return {
-        "cued": len(cued),
+        "cued": asked,
         "found": hits,
         "detected": len(found),
         "missed": missed,

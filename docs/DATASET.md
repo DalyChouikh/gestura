@@ -29,10 +29,11 @@ The data used to train Gestura's gesture models (milestone 3). It is recorded by
 | Label | How it is recorded |
 |---|---|
 | `swipe_left`, `swipe_right`, `swipe_up`, `swipe_down` | 8 cued swipes per direction, with an open hand. Each cue waits until the hand is visible and still, then the swipe window lasts 2 s (the first session showed swipes ending up to 1.4 s after the cue, too close to the old 1.5 s window). Two of the 8 are made a bit slower (2.5 s window) and two fast, because swipes slower than the training ones were missed (round 5). Directions are the user's own: "left" is towards the user's left. |
+| `<direction>/row` | After the 8 cued swipes of each direction, 6 swipes in a row in 10 s, the hand coming back between them and no hold-still check: swiping twice in a row, as for the next slide. Every cued swipe starts from a still hand, and the 1.6 s model missed 13 of 31 swipes made right after the hand came back (round 7). The builder and the evaluator find each swipe in the row (a rise along the direction of at least 0.08 of the image, ended by a fall as large), so a row counts as many swipes as the hand made |
 | `idle` | The 1 s of holding still before each cued swipe, recorded once the hand is still |
 | `no_swipe` | 95 s of moving without swiping: moving like the mouse, moving freely, getting into a new place, reaching for the keyboard, talking with the hands and waving, lowering and raising the hand. The last four were measured to fire swipes in the pauses between steps (round 3) |
 
-The recording itself lasts about 8.5 minutes: 4.7 for poses (`--part poses`, 36 segments) and 3.7 for motions (`--part motions`, the last 1.9 of them the `no_swipe` movements, also recorded alone with `--part noswipe`), countdowns included, plus the pauses the user takes. Use the hand set as the mouse hand in Gestura.
+The recording itself lasts about 9.3 minutes: 4.7 for poses (`--part poses`, 36 segments) and 4.6 for motions (`--part motions`, the last 1.9 of them the `no_swipe` movements, also recorded alone with `--part noswipe`), countdowns included, plus the pauses the user takes. Use the hand set as the mouse hand in Gestura.
 
 ## Recording
 
@@ -105,7 +106,7 @@ python tools/build_dataset.py --data D:/other/Gestura --out D:/datasets   # reco
   - **Swipe windows** hold the whole swipe and none of the hand coming back, which starts inside the 2 s swipe segment. Each window ends after the hand covered 90% of the swipe's distance, and before it came back under 90%. It also starts before the swipe began (10% of the distance).
   - **`none` windows** are taken every 0.1 s from movements that must not count as swipes. None of them crosses into another segment.
     - Inside `idle`, `no_swipe` and pose segments: hands still, or moving without swiping.
-    - **The hand coming back** after each swipe: windows ending from 0.2 s after the return began to the end of the segment. The first models, which never saw a return as `none`, detected many returns as swipes the other way.
+    - **The hand coming back** after each swipe: windows ending from 0.2 s after the return began to the end of the segment (in a row, to where the next swipe starts). The first models, which never saw a return as `none`, detected many returns as swipes the other way.
     - **The pauses between steps** (`segment` = -1), when `motion` is used: the user moving into place, resting, reading. Only windows entirely inside one pause are used.
     - The output lists how many came from returns and from pauses.
   - Swipes that moved less than 0.08 of the image, or where the hand was out of view too long, are listed in the output rather than used.

@@ -22,7 +22,7 @@ from pathlib import Path
 
 import numpy as np
 import numpy.typing as npt
-from record_gestures import POSE_LABELS, SWIPES
+from record_gestures import POSE_LABELS, ROW_SUFFIX, SWIPES
 
 from gestura import __version__
 from gestura.core.paths import data_dir
@@ -105,6 +105,7 @@ class MotionStats:
     dropped: list[str] = field(default_factory=list)  # swipe segments that gave no window, with the reason
     returns: int = 0  # 'none' windows holding the hand coming back after a swipe
     pauses: int = 0  # 'none' windows from the pauses between steps
+    row_swipes: int = 0  # swipes found in the rows of swipes
 
 
 def session_prefix(rec: Recording) -> str:
@@ -145,6 +146,53 @@ def swipe_extent(rec: Recording, segment: int) -> tuple[float, float, float] | N
     back = travel[peak:] < RETURN_FRACTION * travel[peak]
     last = peak + int(np.argmax(back)) - 1 if back.any() else len(t) - 1
     return onset, done, float(t[last])
+
+
+def swipe_extents(rec: Recording, segment: int) -> list[tuple[float, float, float]]:
+    """Every swipe in a row segment (several swipes, the hand coming back between them), as (onset, done, back) like
+    ``swipe_extent``. A swipe is a rise of at least ``MIN_SWIPE_TRAVEL`` along the asked direction, ended by a fall
+    of as much (hysteresis, so tracking jitter doesn't split or join swipes)."""
+    idx = np.flatnonzero((rec.segment == segment) & rec.found())
+    if len(idx) < 2:
+        return []
+    centre = rec.image[idx][:, _KNUCKLES, :2].mean(axis=1)
+    if not rec.mirrored:
+        centre[:, 0] *= -1
+    travel = centre @ SWIPE_DIRECTIONS[rec.segments[segment].label]
+    t = rec.t_ms[idx].astype(float)
+    rises: list[tuple[int, int]] = []
+    low = high = 0
+    rising = False
+    for k in range(1, len(travel)):
+        if not rising:
+            if travel[k] < travel[low]:
+                low = k
+            elif travel[k] - travel[low] >= MIN_SWIPE_TRAVEL:
+                rising, high = True, k
+        elif travel[k] > travel[high]:
+            high = k
+        elif travel[high] - travel[k] >= MIN_SWIPE_TRAVEL:
+            rises.append((low, high))
+            rising, low = False, k
+    if rising:
+        rises.append((low, high))
+    extents = []
+    for a, b in rises:
+        # the swipe starts where its speed last rose above a fifth of its peak: a slow drift before it is not part
+        # of it (measured: the hand drifts towards the swipe direction during the pauses, up to 2.3 s before)
+        speed = np.gradient(travel[a : b + 1], t[a : b + 1]) if b > a else np.zeros(1)
+        k = int(np.argmax(speed))
+        while k > 0 and speed[k - 1] > 0.2 * speed.max():
+            k -= 1
+        start = a + k
+        size = travel[b] - travel[start]
+        rise = travel[start : b + 1] - travel[start]
+        onset = t[start + int(np.argmax(rise > 0.1 * size))]
+        done = t[start + int(np.argmax(rise > 0.9 * size))]
+        back = travel[b:] - travel[start] < RETURN_FRACTION * size
+        last = b + int(np.argmax(back)) - 1 if back.any() else len(t) - 1
+        extents.append((onset, done, float(t[last])))
+    return extents
 
 
 def _window_ends(t_ms: npt.NDArray[np.int64], first: float, last: float, stride_ms: float | None = None) -> list[float]:
@@ -194,6 +242,24 @@ def motion_samples(
         if seg.label not in SWIPE_DIRECTIONS:
             add(_window_ends(times, times[0] + window_ms, times[-1], NONE_STRIDE_MS) if len(times) else [], none, group)
             continue
+        if seg.name.endswith(ROW_SUFFIX):
+            extents = swipe_extents(rec, i)
+            if not extents:
+                stats.dropped.append(f"{group}: no swipe found in the row")
+            for n, (onset, done, back) in enumerate(extents):
+                stats.row_swipes += bool(
+                    add(
+                        _window_ends(rec.t_ms, done, min(onset + window_ms, back)),
+                        MOTION_CLASSES.index(seg.label),
+                        group,
+                    )
+                )
+                # the hand coming back, up to where the next swipe starts
+                until = extents[n + 1][0] if n + 1 < len(extents) else times[-1]
+                stats.returns += add(
+                    _window_ends(times, back + RETURN_NONE_AFTER_MS, until, NONE_STRIDE_MS), none, group
+                )
+            continue
         extent = swipe_extent(rec, i)
         if extent is None:
             stats.dropped.append(f"{group}: moved less than {MIN_SWIPE_TRAVEL} of the image")
@@ -213,7 +279,7 @@ def motion_samples(
 def build(sources: list[Source], data: Path, out: Path) -> dict[str, object]:
     poses, motions = Samples(), Samples()
     used, dropped = [], []
-    returns = pauses = 0
+    returns = pauses = row_swipes = 0
     for source in sources:
         path = data / source.file
         rec = Recording.load(path)
@@ -224,6 +290,7 @@ def build(sources: list[Source], data: Path, out: Path) -> dict[str, object]:
         dropped += stats.dropped
         returns += stats.returns
         pauses += stats.pauses
+        row_swipes += stats.row_swipes
         used.append(
             {
                 "file": source.file,
@@ -248,6 +315,7 @@ def build(sources: list[Source], data: Path, out: Path) -> dict[str, object]:
         "dropped": dropped,
         "none_from_returns": returns,
         "none_from_pauses": pauses,
+        "swipes_in_rows": row_swipes,
     }
     out.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(
@@ -276,6 +344,7 @@ def print_summary(path: Path) -> None:
                 print(f"  {name:>14}  {counts[n]:>6} samples  from {segments:>3} segments")
     print(f"\n'none' also holds {meta['none_from_returns']} windows of the hand coming back after a swipe")
     print(f"and {meta['none_from_pauses']} windows from the pauses between steps.")
+    print(f"{meta.get('swipes_in_rows', 0)} swipes came from rows of swipes.")
     if meta["dropped"]:
         print("\nSwipes left out:")
         for line in meta["dropped"]:

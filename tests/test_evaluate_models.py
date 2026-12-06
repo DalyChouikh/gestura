@@ -10,7 +10,7 @@ from evaluate_models import against_target, evaluate_motion, evaluate_natural, l
 
 from gestura.application.gesture_recognition import Recognition
 from gestura.infrastructure.recordings import DISCARDED, Recording
-from test_build_dataset import PAUSE_S, _record
+from test_build_dataset import PAUSE_S, ROW_SWIPES, _record, _record_row
 
 
 def _time_in(rec: Recording, segment: int, offset_ms: int = 500) -> int:
@@ -38,6 +38,19 @@ def test_a_missed_swipe(tmp_path: Path) -> None:
     result = evaluate_motion(rec, [(_time_in(rec, 2), Recognition("swipe_up", 0.99))])
     assert result["found"] == 0
     assert result["missed"] == ["swipe_right/1"]
+
+
+def test_each_swipe_of_a_row_counts(tmp_path: Path) -> None:
+    rec = _record_row(tmp_path / "row.npz")  # one segment: 3 swipes to the right in a row
+    right = Recognition("swipe_right", 0.99)
+    two = [(_time_in(rec, 0, 600), right), (_time_in(rec, 0, 2200), right)]
+    result = evaluate_motion(rec, two)
+    assert (result["cued"], result["found"]) == (ROW_SWIPES, 2)
+    assert result["missed"] == ["swipe_right/row (1 of 3)"]
+    four = [(_time_in(rec, 0, 600 + 1600 * n), right) for n in range(4)]
+    result = evaluate_motion(rec, four)
+    assert (result["found"], result["missed"]) == (ROW_SWIPES, [])
+    assert result["unasked"] == {"a row, more swipes than made": 1}
 
 
 def test_natural_use_rate(tmp_path: Path) -> None:

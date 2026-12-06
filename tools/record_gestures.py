@@ -1,6 +1,6 @@
 """Guided recording of labelled gestures, the training data for Gestura's gesture models (milestone 3).
 
-Each person records once per session: about 8.5 minutes of recording at their own pace, or in parts. Only hand
+Each person records once per session: about 9.3 minutes of recording at their own pace, or in parts. Only hand
 landmarks are saved, never images. Use a short code instead of a name for the participant.
 
     python tools/record_gestures.py --participant P1                 # poses then motions
@@ -89,6 +89,12 @@ SWIPE_PACES = (
 )
 SWIPE_REPS = len(SWIPE_PACES)
 IDLE_S = 1.0
+#: Swipes in a row, the hand coming back between them and no "hold still" in between: swiping twice in a row (next
+#: slide, next slide). Every cued swipe above starts from a still hand, and the 1.6 s model missed 13 of the 31 swipes
+#: of a session where the hand had just come back from the last one (docs/DIFFICULTIES.md, round 7).
+ROW_SWIPES = 6
+ROW_S = 10.0
+ROW_SUFFIX = "/row"  # the name of a row segment: '<label>/row'; it holds several swipes
 #: (label, words, direction as seen by the user: x to their right, y down)
 SWIPES = (
     ("swipe_left", "SWIPE LEFT", (-1.0, 0.0)),
@@ -189,6 +195,12 @@ def motion_protocol(mirrored: bool, first_index: int = 0) -> tuple[list[Segment]
             seconds = SWIPE_S + extra
             swipe = Segment(f"{label}/{rep}", label, LabelKind.MOTION, seconds, said)
             p.add(swipe, Step(NO_SEGMENT, seconds, f"{said} {rep}/{SWIPE_REPS}", f"{said}!", arrow))
+        row = f"{words} {ROW_SWIPES} times in a row, bringing the hand back between them, at your own pace"
+        p.steps += _intro(row)
+        p.add(
+            Segment(f"{label}{ROW_SUFFIX}", label, LabelKind.MOTION, ROW_S, row),
+            Step(NO_SEGMENT, ROW_S, row, f"{words} x{ROW_SWIPES}!", arrow),
+        )
     segments, steps = no_swipe_protocol(first_index + len(p.segments))
     return p.segments + segments, p.steps + steps
 

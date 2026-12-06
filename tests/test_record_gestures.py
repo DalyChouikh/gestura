@@ -3,7 +3,17 @@
 from __future__ import annotations
 
 import pytest
-from record_gestures import POSE_LABELS, SWIPE_PACES, SWIPE_REPS, SWIPE_S, VARIATIONS, build
+from record_gestures import (
+    POSE_LABELS,
+    ROW_SUFFIX,
+    ROW_SWIPES,
+    SWIPE_PACES,
+    SWIPE_REPS,
+    SWIPE_S,
+    SWIPES,
+    VARIATIONS,
+    build,
+)
 
 from gestura.infrastructure.recordings import LabelKind
 
@@ -38,8 +48,15 @@ def test_the_no_swipe_part() -> None:
 
 def test_swipes_are_asked_at_several_paces() -> None:
     segments, _ = build("motions", mirrored=True)
-    swipes = [s for s in segments if s.label == "swipe_left"]
+    swipes = [s for s in segments if s.label == "swipe_left" and not s.name.endswith(ROW_SUFFIX)]
     assert len(swipes) == SWIPE_REPS == len(SWIPE_PACES)
     assert sum("slower" in s.instruction for s in swipes) == 2
     assert sum("fast" in s.instruction for s in swipes) == 2
     assert all(s.seconds > SWIPE_S for s in swipes if "slower" in s.instruction)  # a slower swipe isn't cut off
+
+
+def test_each_direction_has_a_row_of_swipes() -> None:
+    segments, _ = build("motions", mirrored=True)
+    rows = [s for s in segments if s.name.endswith(ROW_SUFFIX)]
+    assert [s.label for s in rows] == [label for label, _, _ in SWIPES]
+    assert all(f"{ROW_SWIPES} times in a row" in s.instruction for s in rows)

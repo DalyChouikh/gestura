@@ -17,6 +17,7 @@ from build_dataset import (
     motion_samples,
     pose_samples,
     swipe_extent,
+    swipe_extents,
 )
 
 from gestura.domain.features import MOTION_SECONDS, MOTION_STEPS, POSE_SIZE
@@ -69,6 +70,73 @@ def _record(path: Path, *, distance: float = 0.3, participant: str = "T1") -> Re
     meta = {"participant": participant, "created": CREATED, "frame_size": (640, 480), "settings": settings}
     writer.save(path, meta)
     return Recording.load(path)
+
+
+ROW = (Segment("swipe_right/row", "swipe_right", MOTION, 6.0, "swipe right 3 times in a row"),)
+ROW_SWIPES = 3
+CYCLE_S = 1.6  # each swipe in the row: still, the swipe (0.3 s), held, back (0.4 s), still
+
+
+def _row_x(s: float) -> float:
+    """The knuckle position in the row: 3 swipes to the right, the hand coming back between them, with a slow drift
+    towards the right before each one (measured in real pauses, it must not count as the swipe's start)."""
+    n, c = divmod(s, CYCLE_S)
+    if n >= ROW_SWIPES:
+        return 0.3
+    drift = 0.02 * min(c, 0.3) / 0.3
+    if c < 0.3:
+        return 0.3 + drift
+    if c < 0.6:
+        return 0.32 + 0.3 * (c - 0.3) / 0.3
+    if c < 0.9:
+        return 0.62
+    if c < 1.3:
+        return 0.62 - 0.32 * (c - 0.9) / 0.4
+    return 0.3
+
+
+def _record_row(path: Path) -> Recording:
+    writer = RecordingWriter(ROW, Handedness.RIGHT)
+    t = 0
+    for _ in range(round(PAUSE_S * 1000 / FRAME_MS)):
+        writer.add(TrackingResult(t, (make_hand(extended=OPEN, image_xy=(0.3, 0.5)),), 5.0), NO_SEGMENT)
+        t += FRAME_MS
+    for k in range(round(ROW[0].seconds * 1000 / FRAME_MS)):
+        hand = make_hand(extended=OPEN, image_xy=(_row_x(k * FRAME_MS / 1000), 0.5))
+        writer.add(TrackingResult(t, (hand,), 5.0), 0)
+        t += FRAME_MS
+    settings = {"camera": {"mirror": True}, "control": {"dominant_hand": "Right"}}
+    writer.save(path, {"participant": "T1", "created": CREATED, "frame_size": (640, 480), "settings": settings})
+    return Recording.load(path)
+
+
+def test_every_swipe_in_a_row_is_found(tmp_path: Path) -> None:
+    rec = _record_row(tmp_path / "row.npz")
+    extents = swipe_extents(rec, 0)
+    assert len(extents) == ROW_SWIPES
+    start = rec.t_ms[rec.segment == 0][0]
+    for n, (onset, done, back) in enumerate(extents):
+        cycle = start + n * CYCLE_S * 1000
+        assert cycle + 300 <= onset <= cycle + 400  # the fast part, not the drift before it
+        assert cycle + 500 <= done <= cycle + 600
+        assert cycle + 900 <= back <= cycle + 1000
+
+
+def test_a_row_gives_its_swipes_and_the_hand_coming_back_between_them(tmp_path: Path) -> None:
+    rec = _record_row(tmp_path / "row.npz")
+    out = Samples()
+    stats = motion_samples(rec, PREFIX, frozenset({MOTION}), out)
+    assert stats.row_swipes == ROW_SWIPES
+    assert stats.dropped == []
+    extents = swipe_extents(rec, 0)
+    swipes = [x for x, y in zip(out.x, out.y, strict=True) if MOTION_CLASSES[y] == "swipe_right"]
+    assert len(swipes) >= 2 * ROW_SWIPES
+    returns = [x for x, y, g in zip(out.x, out.y, out.group, strict=True) if g.endswith("/row") and y == 0]
+    assert stats.returns == len(returns) > 0
+    for window in returns:  # each ends with the hand back or coming back, never inside the next swipe
+        wrist_x = window[:, 0]
+        assert wrist_x[-1] < wrist_x.max() - 0.1 * (wrist_x.max() - wrist_x.min())
+    assert extents[-1][2] < rec.t_ms[-1]
 
 
 def test_swipe_extent_finds_the_swipe_and_the_return(tmp_path: Path) -> None:
