@@ -124,7 +124,10 @@ note = "first session: pinches made with the other fingers open (now a variant),
 [[test]]
 file = "recordings/rec-P1-all-20261205-205823.npz"
 use = ["motion"]
-skip = ["swipe_*/idle*"]  # "hold still" held the hand coming back (docs/DIFFICULTIES.md, 2026-12-05)
+skip = [
+    "swipe_*/idle*",  # "hold still" held the hand coming back (docs/DIFFICULTIES.md, 2026-12-05)
+    "swipe_left/4",  # the swipe was made before its cue: farthest point 1.0 s before the step began
+]
 note = "swipes from another session"
 
 [[test]]

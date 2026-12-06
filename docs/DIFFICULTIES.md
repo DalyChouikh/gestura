@@ -348,3 +348,20 @@ The model trained without the returns fired 19–27 wrong-direction swipes on th
 | Swipes nobody asked for, clean session | 12 | 19 | 11 |
 
 So part of every difference between rounds was chance. The old session's left swipes, for example, were found by one network and not the other. The usual fix is an ensemble: the notebook now trains each model 5 times with different seeds and saves the 5 networks in one file (model format 2), and Gestura averages their answers. The format was checked on real models by merging runs A and B into one file: it passes its self-check and gives the averaged results above. The experiment without the returns was dropped: in both rounds the standard motion model did better.
+
+## 2026-12-06 · Round 5: five networks per model; what is left is in the oldest sessions
+
+**Result.** Round 5 adds the index-up middle pinches and averages 5 networks per model. On recordings it never saw (threshold 0.9):
+
+| | Round 4 | Round 5 |
+|---|---|---|
+| Each pose named right (weakest pose) | 84.5% (pinch middle) | 91.2% (pinch index) |
+| Cued swipes found | 90.6% | 90.5% (57/63) |
+| Detected swipes that were asked for | 73.4% | 80.3% |
+| Clean session: pose frames / swipes found / stray swipes | 98.2% / 32/32 / 14 | 98.2% / 32/32 / 10 |
+
+Every test made with the current recorder passes the pose check: the weakest pose over them is thumbs down at 95.0% (open palm, relaxed and the index-up middle pinch tests: 99–100%). The first, fixed-timing session alone gives 71% (open palm), with its errors spread through the steps rather than at their starts; the camera, frame rate and hand distance were the same as in later sessions.
+
+**Swipes.** 6 of the 7 missed swipes are in the old swipe session, 5 of them left swipes. Its left swipes took 274–601 ms (10% to 90% of the travel) against 178–398 ms in the later sessions; the model gave three of them 0.30–0.80. One (left 4) was made before its cue (farthest point 1.0 s before the step began) and is skipped as held wrongly; another (left 2) moved only 0.10 of the image, against 0.29–0.48 for the others. Of the 14 stray swipes, 8 are in the clean session's pauses.
+
+**Threshold.** With 5 networks averaged, 0.6 finds 60/63 swipes with 57% of detections asked for, 0.9 finds 57/63 with 80%, 0.95 finds 56/63 with 82%: no setting passes both.
