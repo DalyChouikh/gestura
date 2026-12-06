@@ -394,3 +394,23 @@ The totals now include P2's 32 swipes. P1's clean session: 32/32 found, 6 unaske
 **Why P2's swipes are still missed.** All 8 left swipes and the first 4 down swipes. They are as slow as P1's returns, which are trained as `none`: P2's left swipes peak at 1.00 image widths/s (0.47-2.30), P1's left returns at 0.99-1.19, P1's left swipes at 1.66-1.84; P2's down swipes at 0.60, P1's down returns at 0.48-0.60. Inside 0.8 s, a gentle swipe and a return are the same movement. Training without the returns was tried in rounds 2 and 3 and fired 19-27 wrong-direction swipes. What separates them is what came before: every return starts about 150 ms after a swipe ends, and a swipe and its return fit in 0.8-1.3 s (90% of them), so a longer window would hold both.
 
 **Change (features version 2).** The motion window is now 1.6 s (48 frames) instead of 0.8 s (24). With 0.8 s, 24% of the training windows of the hand coming back also held the swipe before it; with 1.6 s, 93% do. The live detector refuses a motion model built for another window length. Side effects, measured on the rebuilt dataset: the five swipes the 0.8 s window dropped as too slow are kept, and the 1 s "hold still" steps, shorter than a window, no longer give `none` examples (10,882 `none` windows from 321 steps instead of 13,017 from 421).
+
+## 2026-12-06 · Round 7: the 1.6 s window finds P2's swipes but not swipes in a row
+
+**Result.** On recordings never trained on (threshold 0.9):
+
+| | Round 6 (0.8 s) | Round 7 (1.6 s) |
+|---|---|---|
+| Each pose named right (weakest pose) | 92.7% (pinch index) | 92.8% (pinch index) |
+| Cued swipes found | 80.0% (76/95) | 74.7% (71/95) |
+| Detected swipes that were asked for | 82.6% | 76.3% |
+| P2's swipes found | 18/32 (left 0/8) | 21/32 (left 6/8) |
+| P1's clean session: found / unasked | 32/32 / 6 | 32/32 / 9 |
+| P1's old swipe session found | 26/31 | 18/31 |
+| False swipes in normal use | 0 in 2.8 min | 3 in 2.8 min |
+
+Thresholds of 0.7 and 0.8 don't change the picture (old session 24/31 and 21/31, 4 false swipes in normal use).
+
+**Why the old session got worse.** Before each of its 13 missed swipes, the hand had moved 0.14-0.42 of the image the other way inside the 1.6 s window: that session had no stillness gate, so the hand came back from the last swipe and swiped again at once. In the clean session and P2's, the hand was still before every swipe (under 0.06), and so it was in every training swipe, because the recorder waits for a still hand. The model never saw a swipe right after the hand came back, which is what swiping twice in a row (next slide, next slide) looks like.
+
+**P2's remaining misses.** His first four down swipes peak at 0.09-0.40, the last three at 1.00. Down has the fewest training windows (69 from 21 swipes, against 132-157 for the others).
