@@ -137,6 +137,8 @@ Cross-validation inside one session overestimates: the first pose model scored 1
 - `motion`: cued swipes found in the right direction, missed, or with a wrong extra direction, and swipes found where none was asked (in `idle`, `no_swipe`, between steps);
 - `natural`: swipes per minute during normal hand use (the tuning captures), where every one is a false alarm.
 
+`skip` lists segments known to be held wrongly, which would otherwise count against the model.
+
 The app keeps its hand-written rules until a model does clearly better on these recordings.
 
 ## Earlier tuning captures

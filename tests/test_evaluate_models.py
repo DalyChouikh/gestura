@@ -46,10 +46,18 @@ def test_natural_use_rate(tmp_path: Path) -> None:
     assert result["minutes"] == pytest.approx((PAUSE_S + 5.0) / 60, abs=0.01)
 
 
+def test_skipped_segments_are_not_counted(tmp_path: Path) -> None:
+    rec = _record(tmp_path / "r.npz")
+    result = evaluate_motion(rec, [], skip=frozenset({"swipe_right/1"}))
+    assert (result["cued"], result["missed"]) == (0, [])
+
+
 def test_manifest_tests(tmp_path: Path) -> None:
     path = tmp_path / "m.toml"
     path.write_text('[[recording]]\nfile = "a.npz"\nuse = ["pose"]\n[[test]]\nfile = "b.npz"\nuse = ["natural"]\n')
     assert [(t.file, t.use) for t in load_tests(path)] == [("b.npz", frozenset({"natural"}))]
+    path.write_text('[[test]]\nfile = "c.npz"\nuse = ["pose"]\nskip = ["fist/move"]\n')
+    assert load_tests(path)[0].skip == frozenset({"fist/move"})
     path.write_text('[[test]]\nfile = "b.npz"\nuse = ["swipes"]\n')
     with pytest.raises(ValueError, match="unknown use"):
         load_tests(path)

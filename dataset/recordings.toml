@@ -5,10 +5,10 @@
 #   hand shapes) and/or "motion" (swipes, idle, no_swipe, and the pauses between steps).
 # [[test]]: never trained on; tools/evaluate_models.py replays them through the models as the app would. `use`:
 #   "pose" (each pose named right?), "motion" (cued swipes found, and swipes nobody made), "natural" (swipes nobody
-#   made during normal use).
+#   made during normal use). `skip` leaves out segments known to be held wrongly.
 #
-# Left out on purpose, see docs/DIFFICULTIES.md: recordings/rec-P1-all-20261205-203736.npz, the first, too-fast
-# session (several poses held wrongly, e.g. thumbs down with the thumb up).
+# The first, too-fast session (recordings/rec-P1-all-20261205-203736.npz) is never trained on, see
+# docs/DIFFICULTIES.md. Its poses are a test, without the two segments held wrongly.
 
 [[recording]]
 file = "recordings/rec-P1-all-20261205-205823.npz"
@@ -18,6 +18,17 @@ note = "motions not trained on: the idle segments held the return from each swip
 [[recording]]
 file = "recordings/rec-P1-motions-20261205-213828.npz"
 use = ["motion"]
+
+[[recording]]
+file = "recordings/rec-P1-poses-20261206-005224.npz"
+use = ["pose"]
+note = "second pose session: fist and pinch variants, longer turns"
+
+[[test]]
+file = "recordings/rec-P1-all-20261205-203736.npz"
+use = ["pose"]
+skip = ["thumbs_down/move", "two_fingers/move"]
+note = "first session: pinches made with the other fingers open (now a variant), a bent open palm"
 
 [[test]]
 file = "recordings/rec-P1-all-20261205-205823.npz"

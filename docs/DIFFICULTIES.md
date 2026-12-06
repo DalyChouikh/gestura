@@ -211,7 +211,12 @@ The hand-written rules did better on point (97%) and fist (89%). Part of the gap
 - Cross-validation holds out whole sessions (or people) once there are several.
 - `tools/evaluate_models.py` replays recordings that are never trained on, through the same code the app runs, and the app keeps its rules until a model beats them there.
 
-Status: a new pose session is to be recorded, then the models retrained and tested again.
+The second pose session (2026-12-06) confirmed it. Replayed through the same model before it was trained on, that session scored 69.5%:
+- poses made the same way as in training, moved around or brought closer: 94-100%, except the point brought closer (74%);
+- the new variants: OK-sign pinches 0% (read as an open palm), the fist with the thumb along the side 45-88% (read as thumbs up);
+- turned hands: 33-86%, except the V sign (100%).
+
+Status: models to be retrained on both pose sessions, then tested on the first session (without its two wrong segments).
 
 ## 2026-12-06 · Swipes detected where nobody swiped
 

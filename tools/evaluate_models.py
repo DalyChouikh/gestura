@@ -42,11 +42,14 @@ class TestRecording:
     file: str
     use: frozenset[str]
     note: str = ""
+    skip: frozenset[str] = frozenset()  # segments known to be held wrongly
 
 
 def load_tests(path: Path = MANIFEST) -> list[TestRecording]:
     entries = tomllib.loads(path.read_text(encoding="utf-8")).get("test", [])
-    tests = [TestRecording(e["file"], frozenset(e["use"]), e.get("note", "")) for e in entries]
+    tests = [
+        TestRecording(e["file"], frozenset(e["use"]), e.get("note", ""), frozenset(e.get("skip", ()))) for e in entries
+    ]
     for t in tests:
         if not t.use <= set(KINDS):
             raise ValueError(f"{t.file}: unknown use {sorted(t.use - set(KINDS))}, expected some of {KINDS}")
@@ -54,14 +57,14 @@ def load_tests(path: Path = MANIFEST) -> list[TestRecording]:
 
 
 # --------------------------------------------------------------------------------------------------- poses
-def evaluate_poses(rec: Recording, recognizer: PoseRecognizer) -> dict[str, Any]:
+def evaluate_poses(rec: Recording, recognizer: PoseRecognizer, skip: frozenset[str] = frozenset()) -> dict[str, Any]:
     hands = rec.hands()
     rules = RulePoseClassifier()
     per_segment: dict[str, dict[str, Any]] = {}
     per_class: dict[str, list[bool]] = defaultdict(list)
     model_vs_rules: dict[str, dict[str, list[bool]]] = defaultdict(lambda: {"model": [], "rules": []})
     for i, seg in enumerate(rec.segments):
-        if seg.kind is not LabelKind.POSE:
+        if seg.kind is not LabelKind.POSE or seg.name in skip:
             continue
         idx = [k for k in np.flatnonzero(rec.segment == i) if hands[k] is not None]
         found = [h for k in idx if (h := hands[k]) is not None]
@@ -120,8 +123,10 @@ def _where(rec: Recording, t: int) -> str:
     return seg.label if seg.label in ("idle", "no_swipe") else f"{seg.kind.value} segment"
 
 
-def evaluate_motion(rec: Recording, found: list[tuple[int, Recognition]]) -> dict[str, Any]:
-    cued = [(i, s) for i, s in enumerate(rec.segments) if s.label.startswith("swipe_")]
+def evaluate_motion(
+    rec: Recording, found: list[tuple[int, Recognition]], skip: frozenset[str] = frozenset()
+) -> dict[str, Any]:
+    cued = [(i, s) for i, s in enumerate(rec.segments) if s.label.startswith("swipe_") and s.name not in skip]
     hits, missed, wrong = 0, [], []
     used: set[int] = set()
     for i, seg in cued:
@@ -156,16 +161,18 @@ def evaluate(
     natural_swipes, natural_minutes = 0, 0.0
     for test in tests:
         rec = Recording.load(data / test.file)
-        result: dict[str, Any] = {"note": test.note}
+        result: dict[str, Any] = {"note": test.note, "skipped": sorted(test.skip)}
         print(f"\n=== {test.file} ({', '.join(sorted(test.use))}) {test.note}")
+        if test.skip:
+            print(f"  skipped: {', '.join(sorted(test.skip))}")
         if "pose" in test.use:
-            result["pose"] = evaluate_poses(rec, PoseRecognizer(pose_model, mirrored=rec.mirrored))
+            result["pose"] = evaluate_poses(rec, PoseRecognizer(pose_model, mirrored=rec.mirrored), test.skip)
             print_poses(result["pose"])
         if test.use & {"motion", "natural"}:
             detector = SwipeDetector(motion_model, mirrored=rec.mirrored, threshold=threshold, cooldown_ms=cooldown_ms)
             found = detect(rec, detector)
             if "motion" in test.use:
-                m = result["motion"] = evaluate_motion(rec, found)
+                m = result["motion"] = evaluate_motion(rec, found, test.skip)
                 print(f"  cued swipes found: {m['found']}/{m['cued']}; missed: {', '.join(m['missed']) or 'none'}")
                 print(f"  wrong extra direction: {', '.join(m['wrong_direction']) or 'none'}")
                 unasked = ", ".join(f"{n} in {w}" for w, n in m["unasked"].items()) or "none"
