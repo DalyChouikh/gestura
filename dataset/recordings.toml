@@ -24,6 +24,16 @@ file = "recordings/rec-P1-poses-20261206-005224.npz"
 use = ["pose"]
 note = "second pose session: fist and pinch variants, longer turns"
 
+[[recording]]
+file = "recordings/rec-P1-motions-20261206-122225.npz"
+use = ["motion"]
+note = "second motions session, every swipe inside the image"
+
+[[test]]
+file = "recordings/rec-P1-all-20261206-121009.npz"
+use = ["pose", "motion"]
+note = "a full session recorded only as a test, with the current recorder"
+
 [[test]]
 file = "recordings/rec-P1-all-20261205-203736.npz"
 use = ["pose"]

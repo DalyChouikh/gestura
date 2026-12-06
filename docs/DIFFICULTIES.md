@@ -255,3 +255,19 @@ These are measured with the first session's thumb segments left out. In every th
 **The tests themselves.** On the only swipe test session, the rule made things worse (with 3 s, 15/32 found instead of 22/32): that session was recorded with the old instruction, so the hand came back during the next "hold still" step, about 1 s before the next swipe, and the return and the swipe block each other. That session can't tell how the app behaves in real use, and the pose test is the first, too-fast session. A clean session, recorded with the current recorder and never trained on, is needed to measure the 95% target.
 
 **Next.** Record one full session as a test (never trained on) and one more motions session for training. The notebook trains the motion model twice, with and without the returns, to compare them, with and without the rule, on the new test session.
+
+## 2026-12-06 · A clean test session, and a "relaxed" hand that is an open palm (open)
+
+**Result.** A full session (`rec-P1-all-20261206-121009`) was recorded with the current recorder, only as a test. The round 2 models on it:
+
+| | Old test sessions | Clean test session |
+|---|---|---|
+| Pose frames named right | 68.7% | 92.5% |
+| Cued swipes found | 22/32 (no left swipe) | 27/32 (all 8 left) |
+| Swipes nobody made | 27 | 8 |
+
+So most of round 2's failures came from the old test sessions, as suspected. On the clean session, open palm, fist, point and thumbs up are right in every frame, two fingers, pinch index and thumbs down in 95–96%, pinch middle in 88% (read as pinch index while turned).
+
+**Swipes.** 3 of the 5 missed swipes reached 0.85–0.89, just under the 0.9 threshold; 2 up swipes stayed at 0.01 and 0.06. The 8 unasked swipes came during the pauses between steps and a redone step, 10–45 s after any cued swipe: hand movements between steps, not returns.
+
+**Relaxed.** The weakest pose is `relaxed`, 66%, read as `open_palm`. Measured in all three sessions, the relaxed hand has straight fingers (reach 1.3–2.0 palm lengths, open palm 1.6–2.2), only slightly closer together (fingertip gaps 0.14–0.50, open palm 0.30–0.69). The two classes overlap, so frames of one can't all be told from the other, by any model. What `relaxed` must mean for the app is a design decision, still open.
