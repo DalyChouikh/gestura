@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
-from evaluate_models import evaluate_motion, evaluate_natural, load_tests
+from evaluate_models import against_target, evaluate_motion, evaluate_natural, load_tests
 
 from gestura.application.gesture_recognition import Recognition
 from gestura.infrastructure.recordings import Recording
@@ -61,3 +62,22 @@ def test_manifest_tests(tmp_path: Path) -> None:
     path.write_text('[[test]]\nfile = "b.npz"\nuse = ["swipes"]\n')
     with pytest.raises(ValueError, match="unknown use"):
         load_tests(path)
+
+
+def test_the_target_needs_every_pose_and_both_swipe_shares() -> None:
+    tests: dict[str, dict[str, Any]] = {
+        "a.npz": {"pose": {"per_class_frames": {"fist": [99, 100], "point": [90, 100]}}},
+        "b.npz": {
+            "pose": {"per_class_frames": {"point": [100, 100]}},
+            "motion": {"found": 19, "cued": 20, "detected": 19},
+        },
+        "c.npz": {"natural": {"swipes": 1}},
+    }
+    result = against_target(tests, 0.95)
+    assert result["checks"]["each pose named right"] == {"value": 0.95, "detail": "weakest: point", "pass": True}
+    assert result["checks"]["cued swipes found"]["value"] == pytest.approx(0.95)
+    assert result["checks"]["detected swipes that were asked for"]["detail"] == "19/20"
+    assert result["pass"]
+    tests["c.npz"]["natural"]["swipes"] = 2  # one more false swipe: 19/21 < 95%
+    assert not against_target(tests, 0.95)["pass"]
+    assert not against_target({}, 0.95)["pass"]  # nothing measured is not a pass

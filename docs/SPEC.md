@@ -107,7 +107,7 @@ webcam ─► MediaPipe Hand Landmarker ─► 21 points × (x,y,z) per hand
 4. **Scroll, reels, media, volume.**
 5. **App launcher and window actions.**
 6. **Settings UI:** mappings, per-app profiles, record your own gesture.
-7. **Evaluation:** accuracy and confusion matrix per gesture, latency, false triggers per minute. Then the `.exe`, README and slides.
+7. **Evaluation:** target 95% on recordings never trained on (each pose, swipes found, swipes detected that were real; see DATASET.md), accuracy and confusion matrix per gesture, latency, false triggers per minute. Then the `.exe`, README and slides.
 
 ## 7. Known risks (to measure, not assumed)
 

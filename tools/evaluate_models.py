@@ -9,6 +9,9 @@ Test recordings are never trained on, so these numbers say how the models do on 
 - motion: cued swipes found with the right direction, missed, or with a wrong extra direction, and swipes found
   where none was asked (in idle, between steps, ...);
 - natural: swipes found per minute during normal hand use, where every one is a false alarm.
+
+Then, over all test recordings together, the project's bar (--target, 95%): every pose named right in that share
+of its frames, that share of cued swipes found, and that share of detected swipes being ones that were asked for.
 """
 
 from __future__ import annotations
@@ -35,6 +38,7 @@ from gestura.infrastructure.recordings import DISCARDED, NO_SEGMENT, LabelKind, 
 KINDS = ("pose", "motion", "natural")
 _RULE_NAMES = {Pose.OPEN_PALM: "open_palm", Pose.FIST: "fist", Pose.POINT: "point"}
 _LATE_MS = 300  # a swipe found this soon after its segment ended still belongs to it
+TARGET = 0.95  # the project's bar for every check (team decision, 2026-12-06)
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,8 +70,7 @@ def evaluate_poses(rec: Recording, recognizer: PoseRecognizer, skip: frozenset[s
     for i, seg in enumerate(rec.segments):
         if seg.kind is not LabelKind.POSE or seg.name in skip:
             continue
-        idx = [k for k in np.flatnonzero(rec.segment == i) if hands[k] is not None]
-        found = [h for k in idx if (h := hands[k]) is not None]
+        found = [h for k in np.flatnonzero(rec.segment == i) if (h := hands[k]) is not None]
         names = [r.label for r in recognizer.recognize_all(found)]
         right = [n == seg.label for n in names]
         mistakes = Counter(n for n in names if n != seg.label).most_common(2)
@@ -86,6 +89,7 @@ def evaluate_poses(rec: Recording, recognizer: PoseRecognizer, skip: frozenset[s
     return {
         "right": float(np.mean(every)) if every else 0.0,
         "per_class": {c: float(np.mean(v)) for c, v in per_class.items()},
+        "per_class_frames": {c: [sum(v), len(v)] for c, v in per_class.items()},  # [right, all]
         "per_segment": per_segment,
         "model_vs_rules": {c: {k: float(np.mean(v)) for k, v in d.items()} for c, d in model_vs_rules.items()},
     }
@@ -139,7 +143,14 @@ def evaluate_motion(
             missed.append(seg.name)
         wrong += [f"{seg.name}: {r.label}" for _, r in inside if r.label != seg.label]
     extra = Counter(_where(rec, t) for t, _ in found if t not in used)
-    return {"cued": len(cued), "found": hits, "missed": missed, "wrong_direction": wrong, "unasked": dict(extra)}
+    return {
+        "cued": len(cued),
+        "found": hits,
+        "detected": len(found),
+        "missed": missed,
+        "wrong_direction": wrong,
+        "unasked": dict(extra),
+    }
 
 
 def evaluate_natural(rec: Recording, found: list[tuple[int, Recognition]]) -> dict[str, Any]:
@@ -147,9 +158,49 @@ def evaluate_natural(rec: Recording, found: list[tuple[int, Recognition]]) -> di
     return {"minutes": minutes, "swipes": len(found), "per_minute": len(found) / minutes if minutes else 0.0}
 
 
+# -------------------------------------------------------------------------------------------------- target
+def against_target(tests: dict[str, dict[str, Any]], target: float) -> dict[str, Any]:
+    """The project's bar, over every test recording together: each pose, cued swipes found, detected swipes real."""
+    right: Counter[str] = Counter()
+    frames: Counter[str] = Counter()
+    for r in tests.values():
+        for label, (ok, n) in r.get("pose", {}).get("per_class_frames", {}).items():
+            right[label] += ok
+            frames[label] += n
+    motion = [r["motion"] for r in tests.values() if "motion" in r]
+    hits, cued = sum(m["found"] for m in motion), sum(m["cued"] for m in motion)
+    detected = sum(m["detected"] for m in motion) + sum(
+        r["natural"]["swipes"] for r in tests.values() if "natural" in r
+    )
+    checks: dict[str, dict[str, Any]] = {}
+    if frames:
+        weakest = min(frames, key=lambda c: right[c] / frames[c])
+        checks["each pose named right"] = {"value": right[weakest] / frames[weakest], "detail": f"weakest: {weakest}"}
+    if cued:
+        checks["cued swipes found"] = {"value": hits / cued, "detail": f"{hits}/{cued}"}
+    if detected:
+        checks["detected swipes that were asked for"] = {"value": hits / detected, "detail": f"{hits}/{detected}"}
+    for check in checks.values():
+        check["pass"] = check["value"] >= target
+    return {"target": target, "checks": checks, "pass": bool(checks) and all(c["pass"] for c in checks.values())}
+
+
+def print_target(result: dict[str, Any]) -> None:
+    print(f"\nTarget: {result['target']:.0%} on recordings never trained on")
+    for name, c in result["checks"].items():
+        print(f"  {name:38s} {c['value']:6.1%}  {'pass' if c['pass'] else 'FAIL'}  ({c['detail']})")
+    print(f"  {'reached' if result['pass'] else 'not reached yet'}")
+
+
 # ---------------------------------------------------------------------------------------------------- main
 def evaluate(
-    tests: list[TestRecording], data: Path, models: Path, threshold: float, cooldown_ms: float
+    tests: list[TestRecording],
+    data: Path,
+    models: Path,
+    *,
+    threshold: float,
+    cooldown_ms: float,
+    target: float = TARGET,
 ) -> dict[str, Any]:
     pose_model = GestureModel.load(models / "gestura_pose.npz")
     motion_model = GestureModel.load(models / "gestura_motion.npz")
@@ -189,6 +240,8 @@ def evaluate(
             f"\nFalse swipes during normal use: {natural_swipes} in {natural_minutes:.1f} min "
             f"({report['natural_per_minute']:.1f} per minute)"
         )
+    report["target"] = against_target(report["tests"], target)
+    print_target(report["target"])
     return report
 
 
@@ -200,10 +253,14 @@ def main() -> int:
     parser.add_argument("--data", type=Path, default=data_dir(), help="folder the manifest paths are relative to")
     parser.add_argument("--threshold", type=float, default=0.9, help="swipe probability needed")
     parser.add_argument("--cooldown", type=float, default=800.0, help="ms after a swipe before the next one")
+    parser.add_argument("--target", type=float, default=TARGET, help="share each check must reach")
     parser.add_argument("--json", type=Path, help="also write the full report here")
     args = parser.parse_args()
     try:
-        report = evaluate(load_tests(args.manifest), args.data, args.models, args.threshold, args.cooldown)
+        tests = load_tests(args.manifest)
+        report = evaluate(
+            tests, args.data, args.models, threshold=args.threshold, cooldown_ms=args.cooldown, target=args.target
+        )
     except (OSError, ValueError, KeyError, ModelError) as exc:
         print(f"Could not evaluate: {exc}")
         return 1

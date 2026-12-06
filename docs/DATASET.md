@@ -139,6 +139,13 @@ Cross-validation inside one session overestimates: the first pose model scored 1
 
 `skip` lists segments known to be held wrongly, which would otherwise count against the model.
 
+**Target: 95%** (`--target`), over all test recordings together. The tool reports each check as pass or FAIL:
+- each pose is named right in at least 95% of its frames (the weakest pose decides);
+- at least 95% of the cued swipes are found in the right direction;
+- at least 95% of the swipes detected, including those during normal use, were asked for.
+
+Models are retrained and improved until all three pass. The first models scored 0% (OK-sign pinches), 93.8% and 44.8%.
+
 The app keeps its hand-written rules until a model does clearly better on these recordings.
 
 ## Earlier tuning captures
