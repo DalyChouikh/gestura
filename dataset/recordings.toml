@@ -42,6 +42,11 @@ file = "recordings/rec-P1-poses-20261206-124428.npz"
 use = ["pose"]
 note = "third pose session: open palm spread wide, relaxed loose and curled; middle pinches made with the index up"
 
+[[recording]]
+file = "recordings/rec-P1-poses-relaxed-20261206-130010.npz"
+use = ["pose"]
+note = "relaxed, half-bent as if holding a ball (reach 1.14-1.78)"
+
 [[test]]
 file = "recordings/rec-P1-all-20261206-121009.npz"
 use = ["pose", "motion"]
@@ -54,6 +59,11 @@ note = "a full session recorded only as a test, with the current recorder"
 file = "recordings/rec-P1-poses-open_palm-relaxed-20261206-125200.npz"
 use = ["pose"]
 note = "open palm spread wide and a loose relaxed hand, recorded only as a test"
+
+[[test]]
+file = "recordings/rec-P1-poses-relaxed-20261206-130108.npz"
+use = ["pose"]
+note = "relaxed, half-bent as if resting on the mouse (reach 1.02-1.75), recorded only as a test"
 
 [[test]]
 file = "recordings/rec-P1-all-20261205-203736.npz"
