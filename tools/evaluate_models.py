@@ -200,13 +200,14 @@ def evaluate(
     *,
     threshold: float,
     cooldown_ms: float,
+    opposite_ms: float = 0.0,
     target: float = TARGET,
 ) -> dict[str, Any]:
     pose_model = GestureModel.load(models / "gestura_pose.npz")
     motion_model = GestureModel.load(models / "gestura_motion.npz")
     report: dict[str, Any] = {
         "models": {m.name: {k: m.meta.get(k) for k in ("created", "dataset")} for m in (pose_model, motion_model)},
-        "swipe_rule": {"threshold": threshold, "cooldown_ms": cooldown_ms},
+        "swipe_rule": {"threshold": threshold, "cooldown_ms": cooldown_ms, "opposite_ms": opposite_ms},
         "tests": {},
     }
     natural_swipes, natural_minutes = 0, 0.0
@@ -220,7 +221,13 @@ def evaluate(
             result["pose"] = evaluate_poses(rec, PoseRecognizer(pose_model, mirrored=rec.mirrored), test.skip)
             print_poses(result["pose"])
         if test.use & {"motion", "natural"}:
-            detector = SwipeDetector(motion_model, mirrored=rec.mirrored, threshold=threshold, cooldown_ms=cooldown_ms)
+            detector = SwipeDetector(
+                motion_model,
+                mirrored=rec.mirrored,
+                threshold=threshold,
+                cooldown_ms=cooldown_ms,
+                opposite_ms=opposite_ms,
+            )
             found = detect(rec, detector)
             if "motion" in test.use:
                 m = result["motion"] = evaluate_motion(rec, found, test.skip)
@@ -253,13 +260,20 @@ def main() -> int:
     parser.add_argument("--data", type=Path, default=data_dir(), help="folder the manifest paths are relative to")
     parser.add_argument("--threshold", type=float, default=0.9, help="swipe probability needed")
     parser.add_argument("--cooldown", type=float, default=800.0, help="ms after a swipe before the next one")
+    parser.add_argument("--opposite", type=float, default=0.0, help="ms after a swipe its opposite is ignored")
     parser.add_argument("--target", type=float, default=TARGET, help="share each check must reach")
     parser.add_argument("--json", type=Path, help="also write the full report here")
     args = parser.parse_args()
     try:
         tests = load_tests(args.manifest)
         report = evaluate(
-            tests, args.data, args.models, threshold=args.threshold, cooldown_ms=args.cooldown, target=args.target
+            tests,
+            args.data,
+            args.models,
+            threshold=args.threshold,
+            cooldown_ms=args.cooldown,
+            opposite_ms=args.opposite,
+            target=args.target,
         )
     except (OSError, ValueError, KeyError, ModelError) as exc:
         print(f"Could not evaluate: {exc}")

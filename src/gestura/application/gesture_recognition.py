@@ -6,7 +6,9 @@ in ``tools/evaluate_models.py``, so the evaluation numbers describe what the app
 Swipe decisions, measured by replaying recordings the model never trained on (docs/DIFFICULTIES.md):
 - a swipe counts when the model gives it at least ``threshold`` probability;
 - after a swipe, the next one needs the model to have said "none" in between (re-arming) and ``cooldown_ms`` to
-  have passed. Without re-arming, the end of the same movement, still inside the next window, counted again.
+  have passed. Without re-arming, the end of the same movement, still inside the next window, counted again;
+- for ``opposite_ms`` after a swipe, the opposite direction doesn't count: bringing the hand back is the same
+  movement as a swipe the other way, and was most of the swipes nobody made.
 """
 
 from __future__ import annotations
@@ -21,6 +23,12 @@ from gestura.domain.hand import NUM_LANDMARKS, FloatArray, Hand
 from gestura.domain.ports import GestureClassifier
 
 NONE = "none"  # the motion model's "no swipe" class
+OPPOSITE = {
+    "swipe_left": "swipe_right",
+    "swipe_right": "swipe_left",
+    "swipe_up": "swipe_down",
+    "swipe_down": "swipe_up",
+}
 _MISSING = np.full((NUM_LANDMARKS, 3), np.nan, np.float32)
 _HISTORY_MARGIN_MS = 300  # frames kept beyond the window, for interpolating at its start
 
@@ -64,26 +72,35 @@ class SwipeDetector:
     """Feed it every frame; it returns a swipe when one has just been made."""
 
     def __init__(
-        self, model: GestureClassifier, *, mirrored: bool, threshold: float = 0.9, cooldown_ms: float = 800.0
+        self,
+        model: GestureClassifier,
+        *,
+        mirrored: bool,
+        threshold: float = 0.9,
+        cooldown_ms: float = 800.0,
+        opposite_ms: float = 0.0,
     ) -> None:
         steps = model.input_shape[0] if model.input_shape else 0
         _check(model, (steps, POSE_SIZE), "motion")
         if NONE not in model.classes:
             raise ValueError(f"the motion model has no {NONE!r} class")
-        if not 0 < threshold <= 1 or cooldown_ms < 0:
-            raise ValueError("threshold must be in (0, 1] and cooldown_ms >= 0")
+        if not 0 < threshold <= 1 or cooldown_ms < 0 or opposite_ms < 0:
+            raise ValueError("threshold must be in (0, 1], cooldown_ms and opposite_ms >= 0")
         self._model = model
         self._mirrored = mirrored
         self._threshold = threshold
         self._cooldown_ms = cooldown_ms
+        self._opposite_ms = opposite_ms
         self._frames: deque[tuple[int, FloatArray]] = deque()
         self._aspect = 1.0
         self._last_swipe_ms = -np.inf
+        self._last_label = ""
         self._armed = True
 
     def reset(self) -> None:
         self._frames.clear()
         self._last_swipe_ms = -np.inf
+        self._last_label = ""
         self._armed = True
 
     def update(self, t_ms: int, hand: Hand | None) -> Recognition | None:
@@ -106,8 +123,12 @@ class SwipeDetector:
         if label == NONE:
             self._armed = True
             return None
-        if not self._armed or probs[best] < self._threshold or t_ms - self._last_swipe_ms < self._cooldown_ms:
+        since = t_ms - self._last_swipe_ms
+        if not self._armed or probs[best] < self._threshold or since < self._cooldown_ms:
             return None
-        self._armed = False
+        self._armed = False  # this movement is used up, whether it counts or not
+        if label == OPPOSITE.get(self._last_label) and since < self._opposite_ms:
+            return None  # the hand coming back after the last swipe
         self._last_swipe_ms = t_ms
+        self._last_label = label
         return Recognition(label, float(probs[best]))

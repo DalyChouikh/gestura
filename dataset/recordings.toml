@@ -27,7 +27,11 @@ note = "second pose session: fist and pinch variants, longer turns"
 [[test]]
 file = "recordings/rec-P1-all-20261205-203736.npz"
 use = ["pose"]
-skip = ["thumbs_down/move", "two_fingers/move"]
+skip = [
+    "two_fingers/move",  # an L shape, not a V
+    "thumbs_up/move", "thumbs_up/depth", "thumbs_up/turn",  # fingers open (reach 1.24-1.67, folded is 0.67-1.30)
+    "thumbs_down/move", "thumbs_down/depth", "thumbs_down/turn",  # thumb tip above its base in every one
+]
 note = "first session: pinches made with the other fingers open (now a variant), a bent open palm"
 
 [[test]]

@@ -139,6 +139,8 @@ Cross-validation inside one session overestimates: the first pose model scored 1
 
 `skip` lists segments known to be held wrongly, which would otherwise count against the model.
 
+`--threshold`, `--cooldown` and `--opposite` (ms after a swipe during which the opposite direction is ignored) try other swipe rules on the same recordings.
+
 **Target: 95%** (`--target`), over all test recordings together. The tool reports each check as pass or FAIL:
 - each pose is named right in at least 95% of its frames (the weakest pose decides);
 - at least 95% of the cued swipes are found in the right direction;

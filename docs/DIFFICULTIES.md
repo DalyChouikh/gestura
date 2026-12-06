@@ -234,3 +234,24 @@ A second problem appeared while writing the live detector: one swipe stays insid
 - After a swipe, the detector waits for the model to say `none` before it accepts another one (re-arming), on top of the 800 ms cooldown. Tests check that one movement gives one swipe.
 
 A return is a movement in the opposite direction, slower and starting from the end of a swipe. Whether the model can tell it from a real swipe is measured by the next evaluation, not assumed.
+
+## 2026-12-06 · Round 2: better poses, lost left swipes, and test sessions that can't measure the target
+
+**Result.** Round 2 was trained on both pose sessions, with the returns and pauses as `none` and 3-D rotations. Tested on recordings it never saw, against round 1:
+
+| | Round 1 | Round 2 |
+|---|---|---|
+| Pose frames named right (first session) | 42.8% | 68.7% |
+| Cued swipes found | 30/32 | 22/32 |
+| Swipes nobody made, in the cued test | 37 | 27 |
+| False swipes in normal use | 5 in 2.8 min | 0 |
+
+These are measured with the first session's thumb segments left out. In every thumbs-down segment of that session the thumb tip is above its base (−0.35 to −0.45 palm lengths, against +0.38 to +0.52 in the other sessions), and in the thumbs-up segments the fingers are open (reach 1.24–1.67, against 0.67–1.30). They don't show the pose they are labelled with.
+
+**Left swipes lost.** Round 1 gave every left swipe of the test session a probability of 1.00, round 2 gives 0.00–0.01. The returns were suspected first, but the training windows closest to those swipes are `no_swipe` movements, and none of their 10 nearest is a training left swipe. Training holds only 37 left-swipe windows, from 6 swipes of one session (2 more were dropped: the hand left the image), and they don't look like that session's left swipes. There are too few swipes, from too few sessions.
+
+**Swipes nobody made.** 22 of the 25 unasked swipes were the hand coming back, in the opposite direction, 1.6–3.2 s after a detected swipe. A rule was added to the detector: for `opposite_ms` after a swipe, the opposite direction doesn't count. Its first version had a bug that a test caught: an ignored return was still inside the 0.8 s window when the time ran out, and counted then. An ignored return now disarms the detector like a counted swipe.
+
+**The tests themselves.** On the only swipe test session, the rule made things worse (with 3 s, 15/32 found instead of 22/32): that session was recorded with the old instruction, so the hand came back during the next "hold still" step, about 1 s before the next swipe, and the return and the swipe block each other. That session can't tell how the app behaves in real use, and the pose test is the first, too-fast session. A clean session, recorded with the current recorder and never trained on, is needed to measure the 95% target.
+
+**Next.** Record one full session as a test (never trained on) and one more motions session for training. The notebook trains the motion model twice, with and without the returns, to compare them, with and without the rule, on the new test session.

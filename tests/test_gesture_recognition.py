@@ -14,9 +14,10 @@ FRAME_MS = 33
 
 
 class _SwipeModel:
-    """'swipe_right' with ``confidence`` when the wrist moved right by over half a palm length in the window."""
+    """'swipe_right' (or 'swipe_left') with ``confidence`` when the wrist moved right (left) by over half a palm
+    length in the window."""
 
-    classes = (NONE, "swipe_right")
+    classes = (NONE, "swipe_right", "swipe_left")
     input_shape = (MOTION_STEPS, POSE_SIZE)
 
     def __init__(self, confidence: float = 0.97) -> None:
@@ -25,9 +26,10 @@ class _SwipeModel:
 
     def predict(self, x: np.ndarray) -> np.ndarray:
         self.calls += 1
-        moved = x[:, -1, 0] - x[:, 0, 0] > 0.5
-        p = np.where(moved, self.confidence, 0.01)
-        return np.stack([1 - p, p], axis=1).astype(np.float32)
+        dx = x[:, -1, 0] - x[:, 0, 0]
+        right = np.where(dx > 0.5, self.confidence, 0.01)
+        left = np.where(dx < -0.5, self.confidence, 0.01)
+        return np.stack([1 - right - left, right, left], axis=1).astype(np.float32)
 
 
 class _PoseModel:
@@ -67,12 +69,29 @@ def test_one_movement_gives_one_swipe() -> None:
     assert 40 * FRAME_MS <= t <= (40 + 9 + 5) * FRAME_MS  # right after the movement, not seconds later
 
 
-def test_after_the_cooldown_a_new_swipe_counts() -> None:
-    detector = SwipeDetector(_SwipeModel(), mirrored=True, cooldown_ms=800)
-    xs = _swipe(after_frames=40) + [0.3] * 1 + _swipe(still_frames=40)[40:]  # jump back, then a second swipe
-    found = _feed(detector, xs)
-    assert len(found) == 2
+def test_a_second_swipe_counts_after_the_cooldown() -> None:
+    xs = _swipe(after_frames=20) + _swipe(still_frames=30)  # jump back to the start, then swipe again
+    found = _feed(SwipeDetector(_SwipeModel(), mirrored=True, cooldown_ms=800, opposite_ms=10_000), xs)
+    assert [r.label for _, r in found] == ["swipe_right", "swipe_right"]
     assert found[1][0] - found[0][0] >= 800
+    assert len(_feed(SwipeDetector(_SwipeModel(), mirrored=True, cooldown_ms=5000, opposite_ms=10_000), xs)) == 1
+
+
+def _swipe_and_back(pause_frames: int) -> list[float | None]:
+    back = [0.6 - 0.3 * (k + 1) / 9 for k in range(9)]
+    return _swipe(after_frames=pause_frames) + back + [0.3] * 40
+
+
+def test_the_way_back_is_ignored_for_opposite_ms() -> None:
+    def labels(opposite_ms: float, pause_frames: int) -> list[str]:
+        detector = SwipeDetector(_SwipeModel(), mirrored=True, opposite_ms=opposite_ms)
+        return [r.label for _, r in _feed(detector, _swipe_and_back(pause_frames))]
+
+    assert labels(0, 40) == ["swipe_right", "swipe_left"]  # without the rule, the way back counts
+    assert labels(2500, 40) == ["swipe_right"]  # back 1.6 s later: ignored
+    assert labels(2500, 90) == ["swipe_right", "swipe_left"]  # back 3.2 s later: a new swipe
+    with pytest.raises(ValueError, match="opposite_ms"):
+        SwipeDetector(_SwipeModel(), mirrored=True, opposite_ms=-1)
 
 
 def test_below_the_threshold_nothing_counts() -> None:
