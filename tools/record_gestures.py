@@ -48,8 +48,8 @@ POSES = (
     Pose("two_fingers", "V SIGN: index and middle up and apart, others folded"),
     Pose("pinch_index", "PINCH: thumb on the INDEX tip, other fingers curled", variant="curled"),
     Pose("pinch_index", "PINCH: thumb on the INDEX tip, other fingers open (OK sign)", variant="open"),
-    Pose("pinch_middle", "PINCH: thumb on the MIDDLE tip, other fingers curled", variant="curled"),
-    Pose("pinch_middle", "PINCH: thumb on the MIDDLE tip, other fingers open", variant="open"),
+    Pose("pinch_middle", "PINCH: thumb on the MIDDLE tip, INDEX raised, ring and pinky curled", variant="index_up"),
+    Pose("pinch_middle", "PINCH: thumb on the MIDDLE tip, INDEX raised, ring and pinky open", variant="index_up_open"),
     Pose("thumbs_up", "THUMBS UP: fist, thumb pointing to the ceiling"),
     Pose("thumbs_down", "THUMBS DOWN: fist, thumb pointing to the floor"),
     Pose(
@@ -61,6 +61,8 @@ POSES = (
 #: An open palm is spread wide on purpose: it wakes Gestura, and a loose hand with straight fingers close together
 #: overlapped it in shape (relaxed read as open palm in 34% of frames, docs/DIFFICULTIES.md). A relaxed hand is
 #: half-bent: between a fist (finger reach 0.4-0.8 palm lengths) and an open palm (1.6-2.2).
+#: The middle pinch keeps the index raised: with the index and middle tips together, the landmarks can't tell which
+#: one the thumb touches (pinch middle read as pinch index, docs/DIFFICULTIES.md, round 4).
 POSE_LABELS = tuple(dict.fromkeys(p.label for p in POSES))  # the pose model's classes, in order
 #: Each pose is recorded several times with a different movement, so the model sees it from many angles:
 #: (name, words, extra seconds). Turned hands were the weakest (72% when held out), so they get longer.

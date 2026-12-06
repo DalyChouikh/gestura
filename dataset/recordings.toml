@@ -27,8 +27,9 @@ use = ["motion"]
 [[recording]]
 file = "recordings/rec-P1-poses-20261206-005224.npz"
 use = ["pose"]
-skip = [  # reach 1.32-1.98, a straight-fingered "relaxed" from before open palm meant spread wide
-    "relaxed/move", "relaxed/depth", "relaxed/turn",
+skip = [
+    "relaxed/*",  # reach 1.32-1.98, a straight-fingered "relaxed" from before open palm meant spread wide
+    "pinch_middle/curled/*",  # index down (reach 1.39-1.48), thumb at the index tip too (0.17-0.22)
 ]
 note = "second pose session: fist and pinch variants, longer turns"
 
@@ -68,8 +69,10 @@ note = "movements that are not swipes, second session"
 [[test]]
 file = "recordings/rec-P1-all-20261206-121009.npz"
 use = ["pose", "motion"]
-skip = [  # reach 1.33-2.02, a straight-fingered "relaxed" from before open palm meant spread wide
-    "relaxed/move", "relaxed/depth", "relaxed/turn",
+skip = [
+    "relaxed/*",  # reach 1.33-2.02, a straight-fingered "relaxed" from before open palm meant spread wide
+    # index down (reach 1.22-1.42), thumb at the index tip too (0.21-0.28): before the middle pinch kept the index up
+    "pinch_middle/curled/*", "pinch_middle/open/move", "pinch_middle/open/depth",
 ]
 note = "a full session recorded only as a test, with the current recorder"
 
@@ -106,7 +109,8 @@ note = "first session: pinches made with the other fingers open (now a variant),
 [[test]]
 file = "recordings/rec-P1-all-20261205-205823.npz"
 use = ["motion"]
-note = "swipes from another session, with the hand coming back during 'idle'"
+skip = ["swipe_*/idle*"]  # "hold still" held the hand coming back (docs/DIFFICULTIES.md, 2026-12-05)
+note = "swipes from another session"
 
 [[test]]
 file = "captures/capture-20261205-193152.npz"

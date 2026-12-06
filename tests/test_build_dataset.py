@@ -155,6 +155,10 @@ def test_skipped_segments_give_no_samples(tmp_path: Path) -> None:
     assert poses.x == []
     assert not any(g.endswith(("fist/move", "swipe_right/1")) for g in motions.group)
     assert motions.x  # the idle segment and the pauses are still used
+    patterned = Samples()
+    motion_samples(rec, PREFIX, frozenset({MOTION}), patterned, skip=frozenset({"swipe_*/idle*"}))
+    assert not any(g.endswith("idle1") for g in patterned.group)
+    assert any(g.endswith("swipe_right/1") for g in patterned.group)
 
 
 def test_build_writes_the_dataset(tmp_path: Path) -> None:

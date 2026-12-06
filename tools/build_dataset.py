@@ -17,6 +17,7 @@ import time
 import tomllib
 from collections import Counter
 from dataclasses import dataclass, field
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 import numpy as np
@@ -61,7 +62,12 @@ class Source:
     file: str
     use: frozenset[LabelKind]
     note: str = ""
-    skip: frozenset[str] = frozenset()  # segment names left out, e.g. held under an older definition
+    skip: frozenset[str] = frozenset()  # segment name patterns left out, e.g. held under an older definition
+
+
+def is_skipped(name: str, skip: frozenset[str]) -> bool:
+    """Whether segment ``name`` matches one of the manifest's ``skip`` patterns (shell-style, e.g. 'swipe_*/idle*')."""
+    return any(fnmatchcase(name, pattern) for pattern in skip)
 
 
 def load_manifest(path: Path = MANIFEST) -> list[Source]:
@@ -111,7 +117,7 @@ def pose_samples(rec: Recording, prefix: str, out: Samples, skip: frozenset[str]
     """Every frame with a hand, in every pose segment not in ``skip``."""
     found = rec.found()
     for i, seg in enumerate(rec.segments):
-        if seg.kind is not LabelKind.POSE or seg.name in skip:
+        if seg.kind is not LabelKind.POSE or is_skipped(seg.name, skip):
             continue
         for k in np.flatnonzero((rec.segment == i) & found):
             hand = Handedness(str(rec.handedness[k]))
@@ -181,7 +187,7 @@ def motion_samples(
         return sum(w is not None for w in windows)
 
     for i, seg in enumerate(rec.segments):
-        if seg.kind not in use or seg.name in skip:
+        if seg.kind not in use or is_skipped(seg.name, skip):
             continue
         group = f"{prefix}/{seg.name}"
         times = rec.t_ms[rec.segment == i]

@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from build_dataset import MANIFEST
+from build_dataset import MANIFEST, is_skipped
 
 from gestura.application.gesture_recognition import PoseRecognizer, Recognition, SwipeDetector
 from gestura.core.paths import data_dir
@@ -46,7 +46,7 @@ class TestRecording:
     file: str
     use: frozenset[str]
     note: str = ""
-    skip: frozenset[str] = frozenset()  # segments known to be held wrongly
+    skip: frozenset[str] = frozenset()  # segment name patterns known to be held wrongly
 
 
 def load_tests(path: Path = MANIFEST) -> list[TestRecording]:
@@ -68,7 +68,7 @@ def evaluate_poses(rec: Recording, recognizer: PoseRecognizer, skip: frozenset[s
     per_class: dict[str, list[bool]] = defaultdict(list)
     model_vs_rules: dict[str, dict[str, list[bool]]] = defaultdict(lambda: {"model": [], "rules": []})
     for i, seg in enumerate(rec.segments):
-        if seg.kind is not LabelKind.POSE or seg.name in skip:
+        if seg.kind is not LabelKind.POSE or is_skipped(seg.name, skip):
             continue
         found = [h for k in np.flatnonzero(rec.segment == i) if (h := hands[k]) is not None]
         names = [r.label for r in recognizer.recognize_all(found)]
@@ -140,7 +140,7 @@ def evaluate_motion(
     Swipes inside attempts dropped with R, or inside skipped segments, are not scored: what was meant there is
     unknown (measured: the swipes found in dropped attempts went the way of the step being redone).
     """
-    skipped = [i for i, s in enumerate(rec.segments) if s.name in skip]
+    skipped = [i for i, s in enumerate(rec.segments) if is_skipped(s.name, skip)]
     k = np.clip(np.searchsorted(rec.t_ms, [t for t, _ in found]), 0, len(rec.t_ms) - 1)
     unscored = {
         t
@@ -148,7 +148,7 @@ def evaluate_motion(
         if rec.segment[j] == DISCARDED or any(_in_segment(rec, i, t) for i in skipped)
     }
     found = [(t, r) for t, r in found if t not in unscored]
-    cued = [(i, s) for i, s in enumerate(rec.segments) if s.label.startswith("swipe_") and s.name not in skip]
+    cued = [(i, s) for i, s in enumerate(rec.segments) if s.label.startswith("swipe_") and i not in skipped]
     hits, missed, wrong = 0, [], []
     used: set[int] = set()
     for i, seg in cued:

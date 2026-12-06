@@ -19,7 +19,7 @@ The data used to train Gestura's gesture models (milestone 3). It is recorded by
 | `point` | Only the index finger up, other fingers folded | Pointing (launcher) |
 | `two_fingers` | V sign: index and middle up and apart, others folded | Scroll mode |
 | `pinch_index` | Thumb touching the index fingertip, other fingers curled or open as in an OK sign (two variants, both count) | Left click, drag |
-| `pinch_middle` | Thumb touching the middle fingertip, other fingers curled or open (two variants) | Right click |
+| `pinch_middle` | Thumb touching the middle fingertip, index raised; ring and pinky curled or open (two variants). With the index down, the landmarks can't tell which tip the thumb touches | Right click |
 | `thumbs_up` | Fist, thumb pointing to the ceiling | Volume up |
 | `thumbs_down` | Fist, thumb pointing to the floor | Volume down |
 | `relaxed` | Fingers gently bent, as if holding a ball or resting on the mouse; thumb touches nothing | "Nothing": keeps normal hand use from triggering actions |
@@ -141,7 +141,7 @@ Cross-validation inside one session overestimates: the first pose model scored 1
 - `motion`: cued swipes found in the right direction, missed, or with a wrong extra direction, and swipes found where none was asked (in `idle`, `no_swipe`, between steps);
 - `natural`: swipes per minute during normal hand use (the tuning captures), where every one is a false alarm.
 
-`skip` lists segments known to be held wrongly, which would otherwise count against the model. It works the same in `[[recording]]` entries, where it keeps such segments, or ones recorded under an older definition of a pose, out of training.
+`skip` lists segments known to be held wrongly, which would otherwise count against the model, as names or shell-style patterns (`relaxed/*`, `swipe_*/idle*`). It works the same in `[[recording]]` entries, where it keeps such segments, or ones recorded under an older definition of a pose, out of training.
 
 `--threshold`, `--cooldown` and `--opposite` (ms after a swipe during which the opposite direction is ignored) try other swipe rules on the same recordings.
 
