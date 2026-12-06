@@ -367,3 +367,13 @@ Every test made with the current recorder passes the pose check: the weakest pos
 **Threshold.** With 5 networks averaged, 0.6 finds 60/63 swipes with 57% of detections asked for, 0.9 finds 57/63 with 80%, 0.95 finds 56/63 with 82%: no setting passes both.
 
 **Next.** The recorder now asks for two of the eight swipes a bit slower and two fast. P1 records another full session for training, and P2 records a full session kept only as a test: the first measure of how the models do for someone they never saw.
+
+## 2026-12-06 · The swipe model learned one person's wrist flick
+
+**Problem.** Round 5's motion model found every swipe in P1's clean test session but only 14 of 32 in P1's next full session and 3 of 32 in P2's first session (a person it never saw). Poses held up: 99.4% (P1) and 95.4% (P2) of frames named right.
+
+**Measured.** The missed swipes were neither slower nor shorter: P2's left swipes moved 0.38-0.55 of the image in 186-466 ms, like P1's. Rotating their windows by ±15-30° or playing them 0.6-1.6 times as fast left their probability at 0.00-0.20. The difference is the hand turning. Frame by frame, the model's probability rose exactly when P1's palm turned over (facing +0.92 to -0.79, pointing +40° to -34°). In the two training sessions the palm turned over in 16/16 left swipes and 11/16 right ones; in P1's new session in 3/8 and 0/8; in P2's session in none of the 32. P2 slides the hand with the palm to the camera.
+
+**Fixes.** P1's new session (fewer turns) is added to training; P2's stays a test. The notebook also trains a second motion model where half of the augmented windows, of every class, are "rigid": one frame's hand shape slid along the knuckles' path, so turning no longer tells a swipe from anything else. The two are compared on the tests.
+
+**Also found.** In the middle-pinch steps with the ring and pinky open, the thumb drifted to the index tip (the OK sign, which is a pinch index) in 34-54% of frames for P1 and 35-49% for P2, and in 30-36% in four older training steps. Those steps are skipped: training them as pinch middle teaches the OK sign as pinch middle, and P2's pinch index with the fingers open was read as pinch middle in 16 frames. P2's relaxed hand (reach up to 1.86) was read as an open palm in 30-43% of frames.
