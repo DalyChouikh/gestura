@@ -482,3 +482,14 @@ So the gate leaks. The pose model has no "none of these" class, and it names the
 
 **The trial session** (`--part motions --swipe-hand point`) measures what can't be measured on open-hand data: whether a hand held pointing before a swipe is read as point, whether the current swipe model finds pointing swipes, and the same gate numbers on swipes that really were pointing. If pointing is adopted, the pose model will also need examples of hands that are none of the poses (a hand held ready to swipe, hands in motion), so it can stop naming them point.
 
+**Trial result: P1's pointing session (2026-12-07 15:30).** All 74 steps; rows of 10-11 swipes. Round 9's motion model, trained only on open-hand swipes and not on this session, at threshold 0.9:
+
+| | P1's pointing session | P1's open-hand test session (round 9) |
+|---|---|---|
+| Cued swipes found | 95.9% (70/73, rows 40/41) | 100% (32/32, no rows) |
+| Detected swipes that were asked for | 97.2% (70/72) | 74.4% (32/43) |
+
+The pointing hand held still before each swipe was named `point` in 100% of the frames, so the gate was armed before every one of the 73 swipes, rows included; it changed nothing here (2 unasked swipes, 1 with the gate). During the swipes it was named `point` in 71% of the frames. Limits: one session, of the person who recorded most of the training data; no pointing data from P2 yet; and the gate's leak on open hands, measured above, is not tested by this session. At thresholds 0.75 and 0.6 the session gives 94.5% / 94.5% and 94.5% / 90.8%.
+
+**P2's poses session (2026-12-07 15:37).** All 36 steps, hand found in 88-100% of frames. Left out of training: the curled index pinches made with move and depth (the thumb left the index tip in 36% and 75% of frames, and round 9 read a fist), the open middle pinch while turning (thumb off the middle tip in 99% of frames), and the thumbs up (the thumb hardly out: 0.67-0.75 palm lengths from the index knuckle, against 0.84-1.27 in P2's first session, 0.83-1.07 for P1 and 0.41-0.61 for fists; round 9 read a fist in 88-100% of frames). MediaPipe's 3D hand coordinates were tried to measure pinches while the hand turns, and rejected: P1's well-made pinches measure 3-7 cm in them.
+

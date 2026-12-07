@@ -95,6 +95,18 @@ file = "recordings/rec-P2-motions-20261207-080528.npz"
 use = ["motion"]
 note = "P2's motions with rows (9-10 per row), down swipes as wrist flicks; round 8 found 57 of 70 before training"
 
+[[recording]]
+file = "recordings/rec-P2-poses-20261207-153706.npz"
+use = ["pose"]
+skip = [
+    "pinch_index/curled/move", "pinch_index/curled/depth",  # thumb off the index tip in 36% and 75% of frames
+    "pinch_middle/index_up_open/turn",  # thumb off the middle tip (0.34-0.80) in 99% of frames
+    # thumb hardly out (0.67-0.75 palm lengths from the index knuckle; P2's first session 0.84-1.27, P1 0.83-1.07,
+    # fists 0.41-0.61): round 9 named it fist in 88-100% of frames
+    "thumbs_up/*",
+]
+note = "P2's first poses for training; relaxed half-bent with the thumb tucked in (reach 1.44-1.72)"
+
 [[test]]
 file = "recordings/rec-P1-all-20261206-121009.npz"
 use = ["pose", "motion"]
