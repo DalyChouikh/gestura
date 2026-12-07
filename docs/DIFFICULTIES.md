@@ -581,3 +581,36 @@ Round 10 with the wider gate, threshold 0.9, the whole test set:
 **Round 11 dataset** (`gestura-20261207-202249.npz`, P2's third pointing session added): `point` 4,694 samples; swipe windows 550 left, 533 right, 591 up, 395 down (179 from rows); `none` 21,253.
 
 **Decision (team): swipes after a row, going its way, are not scored.** In the pause right after a row, a swipe found in the row's direction is neither found nor unasked, like a swipe in a dropped attempt; one found the other way still counts as unasked (it is the hand coming back). Round 10 on the test set: 4 detections move out of the score (2 in each pointing test), and detected swipes that were asked for go from 90.9% (130/143) to 93.5% (130/139). Cued swipes found (92.9%) and the weakest pose (relaxed, 90.5%) don't change.
+
+## 2026-12-07 · Round 11: more swipes found, more false ones
+
+Round 11 trained on `gestura-20261207-202249.npz` (P2's third pointing session added, pauses after rows left out). Kaggle notebook unchanged; it also trained the speed variant (11s), on the same data. Wide gate, threshold 0.9, the whole test set:
+
+| Check | Round 10 | Round 11 | Round 11s |
+|---|---|---|---|
+| Each pose named right (weakest) | 90.5% (relaxed) | 92.9% (relaxed) | 92.9% (relaxed) |
+| Cued swipes found | 92.9% (130/140) | **95.0% (133/140)** | 94.3% (132/140) |
+| Detected swipes that were asked for | 93.5% (130/139) | 91.7% (133/145) | 93.0% (132/142) |
+| False swipes in normal use | 2 in 2.8 min | 2 in 2.8 min | 2 in 2.8 min |
+
+Poses below 95% in round 11: relaxed 92.9%, index pinch 93.9%, held to swipe 94.7% (round 10: 96.9%). Middle pinch went from 94.7% to 95.6%, open palm from 95.3% to 96.5%.
+
+**The 12 detections in round 11 that were not asked for:**
+- 2 in normal use, the same as round 10.
+- 2 going the wrong way in a cued swipe (P1 `swipe_up/1`, P2 `swipe_up/row`).
+- 4 that round 10 didn't make, all false: in P1's no-swipe test while moving like a mouse (`no_swipe/cursor`, left, p 0.93), in P1's pointing test while talking (`no_swipe/talk`, up, p 0.99), in P2's test the hand drifting back slowly after `swipe_right/1` (0.13 image widths in 0.8 s; a swipe covers about 0.3 in 0.2 s), and a second left in P2's `no_swipe/point`.
+- In P2's test, 3 up flicks the hand really made outside a cue. Around `swipe_up/1` P2 flicked up three times: 1.9 s before the cue (rise 0.18 image heights), during it (0.15), and right after it ended (0.14). Both rounds missed the one inside the cue. Round 10 found the first, round 11 the first and the third. A third up came 1.3 s after a down row ended: the hand coming back from one more down flick made after the row.
+
+Round 11 also drops 2 of round 10's: a false down in P2's `swipe_up/idle8`, and a wrong-direction down in `swipe_right/5`.
+
+**Higher thresholds don't separate them.** The new false swipes have probability 0.91-0.99:
+
+| Threshold | Round 10 found / asked for | Round 11 found / asked for |
+|---|---|---|
+| 0.90 | 92.9% / 93.5% | 95.0% / 91.7% |
+| 0.95 | 91.4% / 94.8% | 95.7% / 93.1% |
+| 0.97 | 88.6% / 96.1% | 94.3% / 93.0% |
+
+**The change between rounds is near what retraining alone moves.** Rounds 11 and 11s trained on the same data differ by 1 swipe found and 2 not asked for, and the 4 new false swipes are not the same in both (11s makes none in the cursor step). Round 11 trained on more `none` windows than round 10 (21,253 against 19,627), so leaving out the pauses after rows didn't cut that class. It isn't measured whether the new false swipes come from the data or from chance.
+
+**What the false swipes have in common:** the hand points, so the gate is armed, and moves at a size the model takes for a swipe: moving the cursor, talking, drifting back. Pointing both moves the cursor and arms swipes, so the gate can't separate the two. The no-swipe training data from pointing is small: P1's two no-swipe sessions (2026-12-06), and 15 s of `no_swipe/point` in each pointing session. P2 has never recorded a no-swipe session.
