@@ -192,6 +192,11 @@ skip = [
 note = "first session: pinches made with the other fingers open (now a variant), a bent open palm"
 
 [[test]]
+file = "recordings/rec-P1-noswipe-20261207-200228.npz"
+use = ["motion"]
+note = "movements that are not swipes, with quick drags while pinching the index (no middle pinches): a test only"
+
+[[test]]
 file = "captures/capture-20261205-193152.npz"
 use = ["natural"]
 note = "mouse tuning capture: pointing, clicking, dragging, natural use"

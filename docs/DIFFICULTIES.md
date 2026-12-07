@@ -567,3 +567,5 @@ Round 10 with the wider gate, threshold 0.9, the whole test set:
 | Cued swipes found | 92.9% (130/140), FAIL |
 | Detected swipes that were asked for | 90.9% (130/143), FAIL |
 | False swipes in normal use | 2 in 2.8 min |
+
+**The pinch-drag risk, measured (P1's no-swipe session, 2026-12-07 20:02, a test only).** All 8 steps. In `no_swipe/pinch_drag` the thumb was within 0.3 palm lengths of the index tip in 45% of the frames (pinching and letting go, as asked), never of the middle tip: the middle-pinch half was not made. The drags were fast: hand speed p95 1.69 and up to 5.25 image widths per second, against 0.9-2.2 p95 in P1's cued swipes. Round 10 found no swipe anywhere in the session, with the wide gate, the point-only gate or no gate; its swipe probability stayed at 0.00 during the drags (highest in the session: 0.41, moving a pointing hand). So the wider gate costs nothing on these quick index-pinch drags. Not yet measured: middle-pinch drags, and P2.
