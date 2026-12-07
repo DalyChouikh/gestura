@@ -90,6 +90,11 @@ file = "recordings/rec-P1-motions-20261206-232323.npz"
 use = ["motion"]
 note = "motions with swipes in a row: 9-12 per row, the hand coming back between them; round 7 found 15 of 36"
 
+[[recording]]
+file = "recordings/rec-P2-motions-20261207-080528.npz"
+use = ["motion"]
+note = "P2's motions with rows (9-10 per row), down swipes as wrist flicks; round 8 found 57 of 70 before training"
+
 [[test]]
 file = "recordings/rec-P1-all-20261206-121009.npz"
 use = ["pose", "motion"]
@@ -106,7 +111,7 @@ use = ["pose", "motion"]
 skip = [  # thumb on the index tip in 49% and 35% of frames (the OK sign)
     "pinch_middle/index_up_open/move", "pinch_middle/index_up_open/turn",
 ]
-note = "P2's first session, recorded only as a test: a person the models never saw"
+note = "P2's first session, recorded only as a test (from round 9, P2's motions session is trained on)"
 
 [[test]]
 file = "recordings/rec-P1-poses-open_palm-relaxed-20261206-125200.npz"

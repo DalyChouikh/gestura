@@ -47,14 +47,17 @@ MOTION_CLASSES = (NONE, *(label for label, _, _ in SWIPES))
 SWIPE_DIRECTIONS = {label: np.array(direction) for label, _, direction in SWIPES}  # as the user sees it
 
 NONE_STRIDE_MS = 100  # between two 'none' windows
-#: A swipe must move the knuckle centre at least this far (fraction of the image); measured swipes moved 0.12-0.46.
+#: A swipe must move the hand's centre (``_SWIPE_POINTS``) at least this far (fraction of the image).
 MIN_SWIPE_TRAVEL = 0.08
 #: The return movement has started once the hand is back under this fraction of the swipe's distance.
 RETURN_FRACTION = 0.9
 #: Windows ending this long after the return started are 'none' examples: the hand coming back is not a swipe.
 #: Measured on unseen data, the first model (trained without them) read 27 returns and moves between steps as swipes.
 RETURN_NONE_AFTER_MS = 200
-_KNUCKLES = [5, 9, 13, 17]
+#: The four knuckles and four fingertips. The knuckles alone missed wrist flicks, where the fingertips move and the
+#: knuckles hardly do: 4 of P2's 9 down swipes in a row (knuckles 0.04-0.08, fingertips 0.18-0.20) and 6 single
+#: swipes over all sessions, P1's too. Every other swipe count stayed the same.
+_SWIPE_POINTS = [5, 9, 13, 17, 8, 12, 16, 20]
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,7 +136,7 @@ def swipe_extent(rec: Recording, segment: int) -> tuple[float, float, float] | N
     idx = np.flatnonzero((rec.segment == segment) & rec.found())
     if len(idx) < 2:
         return None
-    centre = rec.image[idx][:, _KNUCKLES, :2].mean(axis=1)
+    centre = rec.image[idx][:, _SWIPE_POINTS, :2].mean(axis=1)
     if not rec.mirrored:
         centre[:, 0] *= -1  # as the user sees it
     travel = (centre - centre[0]) @ SWIPE_DIRECTIONS[rec.segments[segment].label]
@@ -155,7 +158,7 @@ def swipe_extents(rec: Recording, segment: int) -> list[tuple[float, float, floa
     idx = np.flatnonzero((rec.segment == segment) & rec.found())
     if len(idx) < 2:
         return []
-    centre = rec.image[idx][:, _KNUCKLES, :2].mean(axis=1)
+    centre = rec.image[idx][:, _SWIPE_POINTS, :2].mean(axis=1)
     if not rec.mirrored:
         centre[:, 0] *= -1
     travel = centre @ SWIPE_DIRECTIONS[rec.segments[segment].label]

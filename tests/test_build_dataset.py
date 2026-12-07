@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -204,6 +205,26 @@ def test_none_windows_stay_inside_their_segment(tmp_path: Path) -> None:
     assert set(out.y) == {MOTION_CLASSES.index("none")}
     expected = int((SEGMENTS[0].seconds - MOTION_SECONDS) / 0.1) + 1
     assert abs(len(out.x) - expected) <= 1
+
+
+def test_a_wrist_flick_is_a_swipe(tmp_path: Path) -> None:
+    """The knuckles move 0.04 of the image, under the minimum, but the fingertips swing 0.25: still a swipe."""
+    writer = RecordingWriter(SEGMENTS[2:], Handedness.RIGHT)
+    for k in range(round(SEGMENTS[2].seconds * 1000 / FRAME_MS)):
+        s = k * FRAME_MS / 1000
+        swing = (_swipe_x(s, 0.3) - 0.3) / 0.3  # 0 -> 1 -> 0, the timing of the usual swipe
+        hand = make_hand(extended=OPEN, image_xy=(0.3 + 0.04 * swing, 0.5))
+        points = hand.landmarks.copy()
+        points[[8, 12, 16, 20], 0] += 0.21 * swing
+        writer.add(TrackingResult(k * FRAME_MS, (replace(hand, landmarks=points),), 5.0), 0)
+    settings = {"camera": {"mirror": True}, "control": {"dominant_hand": "Right"}}
+    writer.save(
+        tmp_path / "flick.npz",
+        {"participant": "T1", "created": CREATED, "frame_size": (640, 480), "settings": settings},
+    )
+    rec = Recording.load(tmp_path / "flick.npz")
+    assert swipe_extent(rec, 0) is not None
+    assert len(swipe_extents(rec, 0)) == 1
 
 
 def test_a_swipe_that_hardly_moves_is_left_out(tmp_path: Path) -> None:
