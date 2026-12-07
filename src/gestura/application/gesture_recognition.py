@@ -9,13 +9,15 @@ Swipe decisions, measured by replaying recordings the model never trained on (do
   have passed. Without re-arming, the end of the same movement, still inside the next window, counted again;
 - for ``opposite_ms`` after a swipe, the opposite direction doesn't count: bringing the hand back is the same
   movement as a swipe the other way, and was most of the swipes nobody made;
-- with a ``PoseGate``, a swipe counts only if the hand held the swipe pose (pointing) just before it. Swipes nobody
-  made were real swipe-sized movements, so only a sign of intent separates them (docs/DIFFICULTIES.md, 2026-12-07).
+- with a ``PoseGate``, a swipe counts only if the hand held one of the swipe poses (index up) just before it. Swipes
+  nobody made were real swipe-sized movements, so only a sign of intent separates them (docs/DIFFICULTIES.md,
+  2026-12-07).
 """
 
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Collection
 from dataclasses import dataclass
 
 import numpy as np
@@ -31,6 +33,11 @@ OPPOSITE = {
     "swipe_up": "swipe_down",
     "swipe_down": "swipe_up",
 }
+#: Poses that arm the swipe gate: the index up, the other fingers not open. Swipes are made pointing, and a held point
+#: drifts into the middle pinch's shape (the middle finger half open, the thumb near its tip) or, before up swipes, the
+#: index pinch's: one participant's did within an hour, and the gate missed 40 of 67 swipes (docs/DIFFICULTIES.md,
+#: round 10).
+SWIPE_POSES = ("point", "pinch_middle", "pinch_index")
 _MISSING = np.full((NUM_LANDMARKS, 3), np.nan, np.float32)
 _HISTORY_MARGIN_MS = 300  # frames kept beyond the window, for interpolating at its start
 
@@ -71,9 +78,9 @@ class PoseRecognizer:
 
 
 class PoseGate:
-    """Did the hand hold ``pose`` just before now? Feed it every frame; ``held(t_ms)`` is True when, within
+    """Did the hand hold one of ``poses`` just before now? Feed it every frame; ``held(t_ms)`` is True when, within
     ``lookback_ms`` before ``t_ms``, some span of ``hold_ms`` (at least 80% of it covered by frames with a hand) had
-    the pose model name ``pose``, at ``confidence`` or more, in at least ``share`` of those frames.
+    the pose model name one of ``poses``, at ``confidence`` or more, in at least ``share`` of those frames.
 
     The pose is checked before the swipe, not during it: the pose model reads moving hands badly (0.6% of the frames
     of open-hand swipes were named open palm), and a held, still pointing hand was named point in 100% of them.
@@ -82,22 +89,24 @@ class PoseGate:
     def __init__(
         self,
         recognizer: PoseRecognizer,
-        pose: str = "point",
+        poses: Collection[str] = SWIPE_POSES,
         *,
         lookback_ms: float = 1500.0,
         hold_ms: float = 300.0,
         share: float = 0.8,
         confidence: float = 0.0,
     ) -> None:
+        if isinstance(poses, str) or not poses:
+            raise ValueError("poses must be a collection of pose names, not empty")
         if lookback_ms <= 0 or hold_ms <= 0 or not 0 < share <= 1 or not 0 <= confidence <= 1:
             raise ValueError("lookback_ms and hold_ms > 0, share in (0, 1], confidence in [0, 1]")
         self._recognizer = recognizer
-        self.pose = pose
+        self.poses = frozenset(poses)
         self._lookback_ms = lookback_ms
         self._hold_ms = hold_ms
         self._share = share
         self._confidence = confidence
-        self._frames: deque[tuple[int, bool]] = deque()  # (time, named the pose), frames with a hand only
+        self._frames: deque[tuple[int, bool]] = deque()  # (time, named one of the poses), frames with a hand only
 
     def reset(self) -> None:
         self._frames.clear()
@@ -105,7 +114,7 @@ class PoseGate:
     def update(self, t_ms: int, hand: Hand | None) -> None:
         if hand is not None:
             r = self._recognizer.recognize(hand)
-            self._frames.append((t_ms, r.label == self.pose and r.confidence >= self._confidence))
+            self._frames.append((t_ms, r.label in self.poses and r.confidence >= self._confidence))
         while self._frames and t_ms - self._frames[0][0] > self._lookback_ms:
             self._frames.popleft()
 
@@ -191,7 +200,7 @@ class SwipeDetector:
         if label == OPPOSITE.get(self._last_label) and since < self._opposite_ms:
             return None  # the hand coming back after the last swipe
         if self._gate is not None and not self._gate.held(t_ms):
-            return None  # a swipe-like movement made without holding the swipe pose first
+            return None  # a swipe-like movement made without holding a swipe pose first
         self._last_swipe_ms = t_ms
         self._last_label = label
         return Recognition(label, float(probs[best]))

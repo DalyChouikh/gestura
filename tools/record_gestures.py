@@ -113,6 +113,13 @@ NO_SWIPE = (
     ("no_swipe/free", "Move freely: turn, point, scratch your head, rest. NO swipes", 10.0),
     # pointing arms the swipe gate, so the motion model alone must tell these from swipes
     ("no_swipe/point", "Point at things on the screen and move the pointing hand around slowly. NO swipes", 15.0),
+    # pinches arm the swipe gate too (a held point drifts into them), so a quick drag must not be read as a swipe
+    (
+        "no_swipe/pinch_drag",
+        "Pinch thumb and index and drag quickly, as if moving a window: all directions, let go, again. "
+        "Then pinch with the middle finger. NO swipes",
+        20.0,
+    ),
     (
         "no_swipe/reposition",
         "Move your hand to a new place and stop, again and again, all over the image. NO swipes",

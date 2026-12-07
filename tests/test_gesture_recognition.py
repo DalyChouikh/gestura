@@ -152,8 +152,8 @@ def _feed_shapes(detector: SwipeDetector, frames: list[tuple[float, frozenset[st
     return found
 
 
-def _gated(**options: float) -> SwipeDetector:
-    gate = PoseGate(PoseRecognizer(_PoseModel(), mirrored=True), "fist", **options)
+def _gated(poses: tuple[str, ...] = ("fist",), **options: float) -> SwipeDetector:
+    gate = PoseGate(PoseRecognizer(_PoseModel(), mirrored=True), poses, **options)
     return SwipeDetector(_SwipeModel(), mirrored=True, gate=gate)
 
 
@@ -178,3 +178,11 @@ def test_the_gate_can_require_a_confident_pose() -> None:
     assert _feed_shapes(_gated(confidence=0.95), _held_then_swipe(15)) == []
     with pytest.raises(ValueError, match="share"):
         _gated(share=0)
+
+
+def test_the_gate_takes_any_of_several_poses() -> None:
+    assert len(_feed_shapes(_gated(("point", "fist")), _held_then_swipe(15))) == 1
+    assert _feed_shapes(_gated(("point", "pinch_middle")), _held_then_swipe(15)) == []
+    assert len(_feed_shapes(_gated(("fist", "open_palm")), _held_then_swipe(0))) == 1  # the open hand held is one
+    with pytest.raises(ValueError, match="collection"):
+        PoseGate(PoseRecognizer(_PoseModel(), mirrored=True), "fist")

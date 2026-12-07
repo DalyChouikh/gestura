@@ -556,3 +556,14 @@ In the test session the middle finger was half open (down swipes: median 1.44, a
 On these tests, the wider gate is worth as much as no gate on P2's session and keeps the one swipe the gate stops in P1's. None of the tests has fast hand movements during a pinch (a quick drag), which is what a wider gate could let through.
 
 **Even without the gate the swipe model is short of 95%** on P2's test: of its 9 misses, the best probability of the asked direction was 0.13 and 0.28 (left 1 and 4), 0.83-0.85 (three, just under the threshold), 0.00 (up 5, hand found in 38% of the frames), and the rest were in the row or went the wrong way. Its 6 unasked swipes: 4 between steps (2 the opposite of the swipe just made), 1 in the idle step, 1 in the no-swipe step.
+
+**Decision (team): the gate takes any index-up pose** (`SWIPE_POSES`: point, middle pinch, index pinch), in the app and the evaluator. The hand held before pointing swipes is now scored as its own class, `held to swipe`, right when the pose model names one of those poses. Training still labels it `point`: in the two sessions trained on it was measured to be one (middle finger folded, median reach 0.77 and 0.84). The recorder adds a no-swipe step, `no_swipe/pinch_drag` (20 s of quick drags while pinching with the index, then the middle finger), because pinches now arm the gate; no test has measured that risk yet.
+
+Round 10 with the wider gate, threshold 0.9, the whole test set:
+
+| Check | Result |
+|---|---|
+| Each pose named right | 90.5%, FAIL (relaxed 90.5%, index pinch 94.1%, middle pinch 94.7%, open palm 95.3%; held to swipe 96.9%: P1 100%, P2 93%) |
+| Cued swipes found | 92.9% (130/140), FAIL |
+| Detected swipes that were asked for | 90.9% (130/143), FAIL |
+| False swipes in normal use | 2 in 2.8 min |

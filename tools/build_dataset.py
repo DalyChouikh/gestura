@@ -121,15 +121,22 @@ def session_prefix(rec: Recording) -> str:
 SWIPE_POSE = "point"
 
 
+def held_before_swipe(rec: Recording, segment: int) -> bool:
+    """Is ``segment`` the "hold still" before a swipe, in a recording of pointing swipes? The swipe gate reads the
+    hand there."""
+    return rec.segments[segment].label == "idle" and rec.meta.get("swipe_hand") == "point"
+
+
 def pose_label(rec: Recording, segment: int) -> str | None:
     """The pose the frames of ``segment`` show, or None: a pose segment's label, and in a recording of pointing
-    swipes, ``SWIPE_POSE`` for the "hold still" before each swipe. The swipe gate reads that pose there, and the pose
-    model, trained on poses held with the index straight up, named it point in 17% of a session where it pointed
-    sideways and loosely (docs/DIFFICULTIES.md, 2026-12-07)."""
+    swipes, ``SWIPE_POSE`` for the "hold still" before each swipe. The pose model, trained on poses held with the
+    index straight up, named it point in 17% of a session where it pointed sideways and loosely (docs/DIFFICULTIES.md,
+    2026-12-07). The sessions trained on were measured to hold a point there (the middle finger folded, median reach
+    0.77 and 0.84 palm lengths); a hold that drifted into a pinch (round 10's test, 1.30) would teach the wrong pose."""
     seg = rec.segments[segment]
     if seg.kind is LabelKind.POSE:
         return seg.label
-    if seg.label == "idle" and rec.meta.get("swipe_hand") == "point":
+    if held_before_swipe(rec, segment):
         return SWIPE_POSE
     return None
 

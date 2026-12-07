@@ -6,11 +6,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from evaluate_models import against_target, evaluate_motion, evaluate_natural, load_tests
+from evaluate_models import HELD, against_target, evaluate_motion, evaluate_natural, evaluate_poses, load_tests
 
-from gestura.application.gesture_recognition import Recognition
+from gestura.application.gesture_recognition import PoseRecognizer, Recognition
 from gestura.infrastructure.recordings import DISCARDED, Recording
 from test_build_dataset import PAUSE_S, ROW_SWIPES, _record, _record_row
+from test_gesture_recognition import _PoseModel
 
 
 def _time_in(rec: Recording, segment: int, offset_ms: int = 500) -> int:
@@ -51,6 +52,17 @@ def test_each_swipe_of_a_row_counts(tmp_path: Path) -> None:
     result = evaluate_motion(rec, four)
     assert (result["found"], result["missed"]) == (ROW_SWIPES, [])
     assert result["unasked"] == {"a row, more swipes than made": 1}
+
+
+def test_the_hand_held_before_pointing_swipes_is_right_when_named_a_gate_pose(tmp_path: Path) -> None:
+    recognizer = PoseRecognizer(_PoseModel(), mirrored=True)  # names the fist "fist", the open hand "open_palm"
+    rec = _record(tmp_path / "point.npz", swipe_hand="point")  # 0 fist/move, 1 the open hand held before a swipe
+    result = evaluate_poses(rec, recognizer, held_poses=frozenset({"point", "open_palm"}))
+    assert result["per_class"] == {"fist": 1.0, HELD: 1.0}
+    result = evaluate_poses(rec, recognizer)  # the default: the index-up poses
+    assert result["per_class"] == {"fist": 1.0, HELD: 0.0}
+    assert result["per_segment"]["swipe_right/idle1"]["mistakes"] == [("open_palm", int((rec.segment == 1).sum()))]
+    assert evaluate_poses(_record(tmp_path / "open.npz", swipe_hand="open"), recognizer)["per_class"] == {"fist": 1.0}
 
 
 def test_natural_use_rate(tmp_path: Path) -> None:

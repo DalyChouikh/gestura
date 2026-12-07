@@ -112,7 +112,7 @@ python tools/capture.py --script sleep   # 1 minute: fist vs pinches and normal 
 python tools/analyze_capture.py  # tracking quality, jitter, pinch distances, replayed clicks, filter trade-offs
 ```
 
-Recording training data for the gesture models (about 9.6 minutes per person at their own pace: Space starts each gesture, R redoes, Esc stops; landmarks only, see [docs/DATASET.md](docs/DATASET.md)):
+Recording training data for the gesture models (about 10 minutes per person at their own pace: Space starts each gesture, R redoes, Esc stops; landmarks only, see [docs/DATASET.md](docs/DATASET.md)):
 
 ```powershell
 python tools/record_gestures.py --participant P1

@@ -7,8 +7,10 @@ Test recordings are never trained on, so these numbers say how the models do on 
 - pose: share of frames whose pose is named right, per segment and per class, next to today's hand-written rules
   for the poses they know;
 - motion: cued swipes found with the right direction, missed, or with a wrong extra direction, and swipes found
-  where none was asked (in idle, between steps, ...). As in the app, a swipe counts only if the hand held the swipe
-  pose (pointing) just before it (--gate none turns that off, to compare);
+  where none was asked (in idle, between steps, ...). As in the app, a swipe counts only if the hand held a swipe
+  pose (index up: point, middle or index pinch) just before it (--gate none turns that off, to compare). The hand
+  held still before each pointing swipe is scored as a pose of its own, "held to swipe": right when the pose model
+  names one of the gate's poses there;
 - natural: swipes found per minute during normal hand use, where every one is a false alarm.
 
 Then, over all test recordings together, the project's bar (--target, 95%): every pose named right in that share
@@ -27,10 +29,10 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from build_dataset import MANIFEST, in_view, is_skipped, pose_label, swipe_extents
+from build_dataset import MANIFEST, held_before_swipe, in_view, is_skipped, pose_label, swipe_extents
 from record_gestures import ROW_SUFFIX
 
-from gestura.application.gesture_recognition import PoseGate, PoseRecognizer, Recognition, SwipeDetector
+from gestura.application.gesture_recognition import SWIPE_POSES, PoseGate, PoseRecognizer, Recognition, SwipeDetector
 from gestura.core.paths import data_dir
 from gestura.domain.geometry import hand_features
 from gestura.domain.gestures import Pose, RulePoseClassifier
@@ -63,7 +65,16 @@ def load_tests(path: Path = MANIFEST) -> list[TestRecording]:
 
 
 # --------------------------------------------------------------------------------------------------- poses
-def evaluate_poses(rec: Recording, recognizer: PoseRecognizer, skip: frozenset[str] = frozenset()) -> dict[str, Any]:
+HELD = "held to swipe"  # the hand held still before a pointing swipe, as a class of the pose report
+
+
+def evaluate_poses(
+    rec: Recording,
+    recognizer: PoseRecognizer,
+    skip: frozenset[str] = frozenset(),
+    held_poses: frozenset[str] = frozenset(SWIPE_POSES),
+) -> dict[str, Any]:
+    """``held_poses``: the poses that are right for the hand held before a pointing swipe (the gate's)."""
     hands = rec.hands()
     rules = RulePoseClassifier()
     per_segment: dict[str, dict[str, Any]] = {}
@@ -73,10 +84,13 @@ def evaluate_poses(rec: Recording, recognizer: PoseRecognizer, skip: frozenset[s
         label = pose_label(rec, i)
         if label is None or is_skipped(seg.name, skip):
             continue
+        accepted = {label}
+        if held_before_swipe(rec, i):
+            label, accepted = HELD, set(held_poses)
         found = [h for k in np.flatnonzero(rec.segment == i) if (h := hands[k]) is not None]
         names = [r.label for r in recognizer.recognize_all(found)]
-        right = [n == label for n in names]
-        mistakes = Counter(n for n in names if n != label).most_common(2)
+        right = [n in accepted for n in names]
+        mistakes = Counter(n for n in names if n not in accepted).most_common(2)
         per_segment[seg.name] = {
             "frames": len(right),
             "right": float(np.mean(right)) if right else 0.0,
@@ -230,11 +244,13 @@ def evaluate(
     threshold: float,
     cooldown_ms: float,
     opposite_ms: float = 0.0,
-    gate: str | None = "point",
+    gate: tuple[str, ...] | None = SWIPE_POSES,
     gate_confidence: float = 0.0,
     target: float = TARGET,
 ) -> dict[str, Any]:
-    """``gate``: the pose held before a swipe for it to count (None: any), named at ``gate_confidence`` or more."""
+    """``gate``: the poses, one of which held before a swipe makes it count (None: any), named at ``gate_confidence``
+    or more. The hand held before pointing swipes is scored right when named one of them (``SWIPE_POSES`` without a
+    gate)."""
     pose_model = GestureModel.load(models / "gestura_pose.npz")
     motion_model = GestureModel.load(models / "gestura_motion.npz")
     for model in (pose_model, motion_model):  # a model trained on an older dataset than meant was caught here once
@@ -251,7 +267,7 @@ def evaluate(
             "threshold": threshold,
             "cooldown_ms": cooldown_ms,
             "opposite_ms": opposite_ms,
-            "gate": gate,
+            "gate": list(gate) if gate is not None else None,
             "gate_confidence": gate_confidence,
         },
         "tests": {},
@@ -264,7 +280,9 @@ def evaluate(
         if test.skip:
             print(f"  skipped: {', '.join(sorted(test.skip))}")
         if "pose" in test.use:
-            result["pose"] = evaluate_poses(rec, PoseRecognizer(pose_model, mirrored=rec.mirrored), test.skip)
+            result["pose"] = evaluate_poses(
+                rec, PoseRecognizer(pose_model, mirrored=rec.mirrored), test.skip, frozenset(gate or SWIPE_POSES)
+            )
             print_poses(result["pose"])
         if test.use & {"motion", "natural"}:
             detector = SwipeDetector(
@@ -312,7 +330,11 @@ def main() -> int:
     parser.add_argument("--threshold", type=float, default=0.9, help="swipe probability needed")
     parser.add_argument("--cooldown", type=float, default=800.0, help="ms after a swipe before the next one")
     parser.add_argument("--opposite", type=float, default=0.0, help="ms after a swipe its opposite is ignored")
-    parser.add_argument("--gate", default="point", help="pose held before a swipe for it to count; 'none': any")
+    parser.add_argument(
+        "--gate",
+        default=",".join(SWIPE_POSES),
+        help="poses (comma-separated), one of which held before a swipe makes it count; 'none': any",
+    )
     parser.add_argument("--gate-confidence", type=float, default=0.0, help="pose probability the gate needs")
     parser.add_argument("--target", type=float, default=TARGET, help="share each check must reach")
     parser.add_argument("--json", type=Path, help="also write the full report here")
@@ -326,7 +348,7 @@ def main() -> int:
             threshold=args.threshold,
             cooldown_ms=args.cooldown,
             opposite_ms=args.opposite,
-            gate=None if args.gate == "none" else args.gate,
+            gate=None if args.gate == "none" else tuple(p.strip() for p in args.gate.split(",") if p.strip()),
             gate_confidence=args.gate_confidence,
             target=args.target,
         )
