@@ -50,7 +50,7 @@ def _swipe_x(s: float, distance: float) -> float:
     return 0.3 + distance * max(0.0, 1 - (s - RETURN_START) / (RETURN_END - RETURN_START))
 
 
-def _record(path: Path, *, distance: float = 0.3, participant: str = "T1") -> Recording:
+def _record(path: Path, *, distance: float = 0.3, participant: str = "T1", swipe_hand: str | None = None) -> Recording:
     writer = RecordingWriter(SEGMENTS, Handedness.RIGHT)
     t = 0
     for k in range(round(PAUSE_S * 1000 / FRAME_MS)):
@@ -69,6 +69,8 @@ def _record(path: Path, *, distance: float = 0.3, participant: str = "T1") -> Re
             t += FRAME_MS
     settings = {"camera": {"mirror": True}, "control": {"dominant_hand": "Right"}}
     meta = {"participant": participant, "created": CREATED, "frame_size": (640, 480), "settings": settings}
+    if swipe_hand is not None:
+        meta["swipe_hand"] = swipe_hand
     writer.save(path, meta)
     return Recording.load(path)
 
@@ -274,3 +276,14 @@ def test_manifest(tmp_path: Path) -> None:
     path.write_text("", encoding="utf-8")
     with pytest.raises(ValueError, match="no recording"):
         load_manifest(path)
+
+
+def test_in_pointing_sessions_the_hand_held_before_a_swipe_is_a_point(tmp_path: Path) -> None:
+    for swipe_hand, points in ((None, 0), ("open", 0), ("point", 1)):
+        rec = _record(tmp_path / f"{swipe_hand}.npz", swipe_hand=swipe_hand)
+        out = Samples()
+        pose_samples(rec, PREFIX, out)
+        labels = [POSE_CLASSES[y] for y in out.y]
+        idle_frames = int((rec.segment == 1).sum())
+        assert labels.count("point") == points * idle_frames
+        assert labels.count("fist") == int((rec.segment == 0).sum())

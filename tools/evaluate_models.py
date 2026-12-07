@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from build_dataset import MANIFEST, in_view, is_skipped, swipe_extents
+from build_dataset import MANIFEST, in_view, is_skipped, pose_label, swipe_extents
 from record_gestures import ROW_SUFFIX
 
 from gestura.application.gesture_recognition import PoseGate, PoseRecognizer, Recognition, SwipeDetector
@@ -35,7 +35,7 @@ from gestura.core.paths import data_dir
 from gestura.domain.geometry import hand_features
 from gestura.domain.gestures import Pose, RulePoseClassifier
 from gestura.infrastructure.gesture_model import GestureModel, ModelError
-from gestura.infrastructure.recordings import DISCARDED, NO_SEGMENT, LabelKind, Recording
+from gestura.infrastructure.recordings import DISCARDED, NO_SEGMENT, Recording
 
 KINDS = ("pose", "motion", "natural")
 _RULE_NAMES = {Pose.OPEN_PALM: "open_palm", Pose.FIST: "fist", Pose.POINT: "point"}
@@ -70,22 +70,23 @@ def evaluate_poses(rec: Recording, recognizer: PoseRecognizer, skip: frozenset[s
     per_class: dict[str, list[bool]] = defaultdict(list)
     model_vs_rules: dict[str, dict[str, list[bool]]] = defaultdict(lambda: {"model": [], "rules": []})
     for i, seg in enumerate(rec.segments):
-        if seg.kind is not LabelKind.POSE or is_skipped(seg.name, skip):
+        label = pose_label(rec, i)
+        if label is None or is_skipped(seg.name, skip):
             continue
         found = [h for k in np.flatnonzero(rec.segment == i) if (h := hands[k]) is not None]
         names = [r.label for r in recognizer.recognize_all(found)]
-        right = [n == seg.label for n in names]
-        mistakes = Counter(n for n in names if n != seg.label).most_common(2)
+        right = [n == label for n in names]
+        mistakes = Counter(n for n in names if n != label).most_common(2)
         per_segment[seg.name] = {
             "frames": len(right),
             "right": float(np.mean(right)) if right else 0.0,
             "mistakes": mistakes,
         }
-        per_class[seg.label] += right
-        if seg.label in _RULE_NAMES.values():
-            model_vs_rules[seg.label]["model"] += right
-            model_vs_rules[seg.label]["rules"] += [
-                _RULE_NAMES.get(rules.classify(h, hand_features(h))) == seg.label for h in found
+        per_class[label] += right
+        if label in _RULE_NAMES.values():
+            model_vs_rules[label]["model"] += right
+            model_vs_rules[label]["rules"] += [
+                _RULE_NAMES.get(rules.classify(h, hand_features(h))) == label for h in found
             ]
     every = [r for v in per_class.values() for r in v]
     return {

@@ -117,16 +117,34 @@ def session_prefix(rec: Recording) -> str:
     return f"{rec.meta['participant']}/{created}"
 
 
+#: The pose held before each swipe, in recordings whose swipes were made pointing (their metadata says so).
+SWIPE_POSE = "point"
+
+
+def pose_label(rec: Recording, segment: int) -> str | None:
+    """The pose the frames of ``segment`` show, or None: a pose segment's label, and in a recording of pointing
+    swipes, ``SWIPE_POSE`` for the "hold still" before each swipe. The swipe gate reads that pose there, and the pose
+    model, trained on poses held with the index straight up, named it point in 17% of a session where it pointed
+    sideways and loosely (docs/DIFFICULTIES.md, 2026-12-07)."""
+    seg = rec.segments[segment]
+    if seg.kind is LabelKind.POSE:
+        return seg.label
+    if seg.label == "idle" and rec.meta.get("swipe_hand") == "point":
+        return SWIPE_POSE
+    return None
+
+
 def pose_samples(rec: Recording, prefix: str, out: Samples, skip: frozenset[str] = frozenset()) -> None:
-    """Every frame with a hand, in every pose segment not in ``skip``."""
+    """Every frame with a hand, in every segment not in ``skip`` that shows a pose (``pose_label``)."""
     found = rec.found()
     for i, seg in enumerate(rec.segments):
-        if seg.kind is not LabelKind.POSE or is_skipped(seg.name, skip):
+        label = pose_label(rec, i)
+        if label is None or is_skipped(seg.name, skip):
             continue
         for k in np.flatnonzero((rec.segment == i) & found):
             hand = Handedness(str(rec.handedness[k]))
             x = pose_vector(rec.image[k], rec.aspect, hand, mirrored=rec.mirrored)
-            out.add(x, POSE_CLASSES.index(seg.label), f"{prefix}/{seg.name}")
+            out.add(x, POSE_CLASSES.index(label), f"{prefix}/{seg.name}")
 
 
 def swipe_extent(rec: Recording, segment: int) -> tuple[float, float, float] | None:
