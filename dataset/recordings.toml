@@ -73,6 +73,21 @@ use = ["motion"]
 note = "movements that are not swipes, second session"
 
 [[recording]]
+file = "recordings/rec-P1-noswipe-20261207-232337.npz"
+use = ["motion"]
+note = "P1's third no-swipe session; round 11 found no swipe in it (highest probability 0.87, pointing)"
+
+[[recording]]
+file = "recordings/rec-P2-noswipe-20261207-231902.npz"
+use = ["motion"]
+note = "P2's first no-swipe session; round 11 found no swipe in it (highest probability 0.74, pointing)"
+
+[[recording]]
+file = "recordings/rec-P2-noswipe-20261207-231804.npz"
+use = ["motion"]
+note = "P2's first try at it, stopped after the cursor step (kept, finished)"
+
+[[recording]]
 file = "recordings/rec-P1-poses-pinch_middle-20261206-162258.npz"
 use = ["pose"]
 skip = ["pinch_middle/index_up_open/turn"]  # thumb on the index tip in 30% of frames (the OK sign)
