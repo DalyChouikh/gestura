@@ -517,3 +517,42 @@ With the gate, at 0.75: 95.1% and 94.4%; at 0.6: 94.4% and 86.5%. The threshold 
 
 **Change.** In a recording of pointing swipes, the "hold still" before each swipe now counts as `point`, for training (`pose` in its `use`) and in the pose check of the tests (`build_dataset.pose_label`). Test set (team decision): P2's second pointing session, the one the gate failed, becomes P2's swipe test, and P2's trial session moves to training, so the test shows whether the fix works on a session it never saw. Round 10 dataset: `point` 3,719 samples (1,600 before, the rest from the holds before swipes); swipe windows 481 left, 467 right, 508 up, 336 down.
 
+
+## 2026-12-07 · Round 10: the held point is the weak link
+
+**Round 10** (dataset `gestura-20261207-175120.npz`; the Kaggle notebook was still the speed version, so it also trained a speed variant, which gives the same numbers within one swipe). Test set as above, threshold 0.9:
+
+| | Round 9, gate | Round 10, gate | Round 10, no gate |
+|---|---|---|---|
+| P1's pointing test: swipes found | 70/73 | 72/73 | 72/73 |
+| P2's pointing test: swipes found | 10/67 | 27/67 | 58/67 |
+| Cued swipes found (all) | 57.1% (80/140) | 70.7% (99/140) | 92.9% (130/140) |
+| Detected swipes that were asked for | 92.0% (80/87) | 91.7% (99/108) | 90.3% (130/144) |
+| Weakest pose | point 73.8% | point 77.9% | point 77.9% |
+| False swipes in normal use | 2 in 2.8 min | 2 in 2.8 min | 2 in 2.8 min |
+
+Training on the holds before pointing swipes raised the `point` share of P2's held hand from 17% to 28%, not enough to arm the gate. The weakest pose is now that held hand, scored as `point`.
+
+**What P2's held hand was.** Measured in the image, in palm lengths (p10 / median / p90), the middle fingertip's distance from the wrist ("reach"; folded into the palm is under about 0.9):
+
+| | Middle finger reach | Thumb to middle tip | Thumb to index tip |
+|---|---|---|---|
+| P2's test session, held before swipes | 1.04 / 1.30 / 1.51 | 0.28 / 0.37 / 0.57 | 0.49 / 0.91 / 1.21 |
+| P2's trial session, held before swipes | 0.68 / 0.77 / 1.38 | 0.34 / 0.38 / 0.65 | 0.88 / 1.03 / 1.24 |
+| P2's `point` poses (two sessions) | 0.70-0.92 | 0.30-0.56 | 0.74-1.08 |
+| P2's middle pinch, index up (two sessions) | 1.12-1.47 | 0.10-0.25 | 0.62-1.11 |
+
+In the test session the middle finger was half open (down swipes: median 1.44, against 0.70 in the trial), as far out as in P2's own middle pinch, with the thumb near its tip: a loose middle pinch rather than a point. Before up swipes the thumb was near the index tip (median 0.52), and the model said index pinch. Correction to the entry above: the thumb was not simply "on the folded middle finger"; the middle finger itself was not folded. So the model's answers are defensible. The problem is the definition: a point with the thumb over the middle finger drifts, within an hour, into the middle-pinch shape.
+
+**Measured: a gate that takes any index-up pose** (point, middle pinch or index pinch; a scratch replay of round 10, not in the code):
+
+| Gate accepts | P1 found | P2 found | Unasked (P1 + P2) | no-swipe test | Normal use |
+|---|---|---|---|---|---|
+| point | 72/73 | 27/67 | 2 + 3 | 0 | 2 in 2.8 min |
+| point, middle pinch | 72/73 | 55/67 | 2 + 6 | 0 | 2 in 2.8 min |
+| point, both pinches | 72/73 | 58/67 | 2 + 6 | 0 | 2 in 2.8 min |
+| (no gate) | 72/73 | 58/67 | 3 + 6 | 0 | 2 in 2.8 min |
+
+On these tests, the wider gate is worth as much as no gate on P2's session and keeps the one swipe the gate stops in P1's. None of the tests has fast hand movements during a pinch (a quick drag), which is what a wider gate could let through.
+
+**Even without the gate the swipe model is short of 95%** on P2's test: of its 9 misses, the best probability of the asked direction was 0.13 and 0.28 (left 1 and 4), 0.83-0.85 (three, just under the threshold), 0.00 (up 5, hand found in 38% of the frames), and the rest were in the row or went the wrong way. Its 6 unasked swipes: 4 between steps (2 the opposite of the swipe just made), 1 in the idle step, 1 in the no-swipe step.
