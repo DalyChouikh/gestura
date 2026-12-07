@@ -11,6 +11,10 @@
 #
 # The first, too-fast session (recordings/rec-P1-all-20261205-203736.npz) is never trained on, see
 # docs/DIFFICULTIES.md. Its poses are a test, without the segments held wrongly.
+#
+# Swipes are made pointing since 2026-12-07 (docs/DIFFICULTIES.md). The swipe tests are the pointing sessions; the
+# open-hand test sessions keep their poses only, and the open-hand swipe session (rec-P1-all-20261205-205823) is no
+# longer a test: its swipes were made under the older definition. Open-hand swipes are still trained on, for now.
 
 [[recording]]
 file = "recordings/rec-P1-all-20261205-205823.npz"
@@ -113,8 +117,18 @@ use = ["pose"]
 note = "P2's thumbs up (thumb out 0.89-1.16) and index pinches again; round 9 named 96.7% of the frames right"
 
 [[test]]
+file = "recordings/rec-P1-motions-point-20261207-153000.npz"
+use = ["motion"]
+note = "P1's swipes made pointing, recorded as the trial of pointing swipes; never trained on"
+
+[[test]]
+file = "recordings/rec-P2-motions-point-20261207-160425.npz"
+use = ["motion"]
+note = "P2's swipes made pointing, recorded as the trial of pointing swipes; never trained on"
+
+[[test]]
 file = "recordings/rec-P1-all-20261206-121009.npz"
-use = ["pose", "motion"]
+use = ["pose"]  # its swipes were made with an open hand
 skip = [
     "relaxed/*",  # reach 1.33-2.02, a straight-fingered "relaxed" from before open palm meant spread wide
     # index down (reach 1.22-1.42), thumb at the index tip too (0.21-0.28): before the middle pinch kept the index up
@@ -124,7 +138,7 @@ note = "a full session recorded only as a test, with the current recorder"
 
 [[test]]
 file = "recordings/rec-P2-all-20261206-185138.npz"
-use = ["pose", "motion"]
+use = ["pose"]  # its swipes were made with an open hand
 skip = [  # thumb on the index tip in 49% and 35% of frames (the OK sign)
     "pinch_middle/index_up_open/move", "pinch_middle/index_up_open/turn",
 ]
@@ -164,15 +178,6 @@ skip = [
     "relaxed/move", "relaxed/depth", "relaxed/turn",  # spread like an open palm (reach 1.5-2.11, gaps 0.38-0.63)
 ]
 note = "first session: pinches made with the other fingers open (now a variant), a bent open palm"
-
-[[test]]
-file = "recordings/rec-P1-all-20261205-205823.npz"
-use = ["motion"]
-skip = [
-    "swipe_*/idle*",  # "hold still" held the hand coming back (docs/DIFFICULTIES.md, 2026-12-05)
-    "swipe_left/4",  # the swipe was made before its cue: farthest point 1.0 s before the step began
-]
-note = "swipes from another session"
 
 [[test]]
 file = "captures/capture-20261205-193152.npz"

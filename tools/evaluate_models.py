@@ -7,7 +7,8 @@ Test recordings are never trained on, so these numbers say how the models do on 
 - pose: share of frames whose pose is named right, per segment and per class, next to today's hand-written rules
   for the poses they know;
 - motion: cued swipes found with the right direction, missed, or with a wrong extra direction, and swipes found
-  where none was asked (in idle, between steps, ...);
+  where none was asked (in idle, between steps, ...). As in the app, a swipe counts only if the hand held the swipe
+  pose (pointing) just before it (--gate none turns that off, to compare);
 - natural: swipes found per minute during normal hand use, where every one is a false alarm.
 
 Then, over all test recordings together, the project's bar (--target, 95%): every pose named right in that share
@@ -29,7 +30,7 @@ import numpy as np
 from build_dataset import MANIFEST, in_view, is_skipped, swipe_extents
 from record_gestures import ROW_SUFFIX
 
-from gestura.application.gesture_recognition import PoseRecognizer, Recognition, SwipeDetector
+from gestura.application.gesture_recognition import PoseGate, PoseRecognizer, Recognition, SwipeDetector
 from gestura.core.paths import data_dir
 from gestura.domain.geometry import hand_features
 from gestura.domain.gestures import Pose, RulePoseClassifier
@@ -228,8 +229,11 @@ def evaluate(
     threshold: float,
     cooldown_ms: float,
     opposite_ms: float = 0.0,
+    gate: str | None = "point",
+    gate_confidence: float = 0.0,
     target: float = TARGET,
 ) -> dict[str, Any]:
+    """``gate``: the pose held before a swipe for it to count (None: any), named at ``gate_confidence`` or more."""
     pose_model = GestureModel.load(models / "gestura_pose.npz")
     motion_model = GestureModel.load(models / "gestura_motion.npz")
     for model in (pose_model, motion_model):  # a model trained on an older dataset than meant was caught here once
@@ -242,7 +246,13 @@ def evaluate(
             m.name: {"created": m.meta.get("created"), "dataset": m.meta.get("dataset"), "networks": m.members}
             for m in (pose_model, motion_model)
         },
-        "swipe_rule": {"threshold": threshold, "cooldown_ms": cooldown_ms, "opposite_ms": opposite_ms},
+        "swipe_rule": {
+            "threshold": threshold,
+            "cooldown_ms": cooldown_ms,
+            "opposite_ms": opposite_ms,
+            "gate": gate,
+            "gate_confidence": gate_confidence,
+        },
         "tests": {},
     }
     natural_swipes, natural_minutes = 0, 0.0
@@ -262,6 +272,9 @@ def evaluate(
                 threshold=threshold,
                 cooldown_ms=cooldown_ms,
                 opposite_ms=opposite_ms,
+                gate=None
+                if gate is None
+                else PoseGate(PoseRecognizer(pose_model, mirrored=rec.mirrored), gate, confidence=gate_confidence),
             )
             found = detect(rec, detector)
             if "motion" in test.use:
@@ -298,6 +311,8 @@ def main() -> int:
     parser.add_argument("--threshold", type=float, default=0.9, help="swipe probability needed")
     parser.add_argument("--cooldown", type=float, default=800.0, help="ms after a swipe before the next one")
     parser.add_argument("--opposite", type=float, default=0.0, help="ms after a swipe its opposite is ignored")
+    parser.add_argument("--gate", default="point", help="pose held before a swipe for it to count; 'none': any")
+    parser.add_argument("--gate-confidence", type=float, default=0.0, help="pose probability the gate needs")
     parser.add_argument("--target", type=float, default=TARGET, help="share each check must reach")
     parser.add_argument("--json", type=Path, help="also write the full report here")
     args = parser.parse_args()
@@ -310,6 +325,8 @@ def main() -> int:
             threshold=args.threshold,
             cooldown_ms=args.cooldown,
             opposite_ms=args.opposite,
+            gate=None if args.gate == "none" else args.gate,
+            gate_confidence=args.gate_confidence,
             target=args.target,
         )
     except (OSError, ValueError, KeyError, ModelError) as exc:

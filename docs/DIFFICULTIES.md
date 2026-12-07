@@ -497,3 +497,19 @@ The pointing hand held still before each swipe was named `point` in 100% of the 
 
 P2 also recorded the thumbs up and the index pinches again: the thumb now stands out 0.89-1.16 palm lengths, and round 9 names 96.7% of those frames right.
 
+## 2026-12-07 · Switch: swipes are made pointing
+
+**Decision (team).** After both trial sessions passed, swipes are made pointing, and a swipe counts only if the hand held the point just before it (`PoseGate` in `gestura.application.gesture_recognition`: within 1.5 s, a 0.3 s span where the pose model named `point` in 80% of the frames). The app and `tools/evaluate_models.py` use the same class.
+
+**Test set.** The two pointing sessions are now the swipe tests. The open-hand test sessions keep their poses only, and P1's open-hand swipe session is no longer a test: their swipes were made under the older definition. Open-hand swipes are still trained on for now; whether they help or hurt pointing swipes is to be measured once pointing sessions are trained on. The recorder asks for pointing swipes by default and adds a no-swipe step where a pointing hand moves around without swiping: pointing arms the gate, so the swipe model alone has to tell that from a swipe.
+
+**Round 9 on the new test set** (threshold 0.9):
+
+| | No gate | Gate | Gate, point at confidence >= 0.995 |
+|---|---|---|---|
+| Cued swipes found | 96.5% (137/142) | 96.5% (137/142) | 95.1% (135/142) |
+| Detected swipes that were asked for | 95.8% (137/143) | 97.2% (137/141) | 97.1% (135/139) |
+| False swipes in normal use | 2 in 2.8 min | 2 in 2.8 min | 2 in 2.8 min |
+
+With the gate, at 0.75: 95.1% and 94.4%; at 0.6: 94.4% and 86.5%. The threshold stays 0.9 and the gate takes any confidence. Both swipe checks pass; the pose check does not (92.6%, relaxed). The 2 false swipes in normal use are in the mouse capture, where the hand was named `point` before them, so the gate lets them through; the new no-swipe step is aimed at exactly that.
+

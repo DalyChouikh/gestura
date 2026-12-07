@@ -8,7 +8,9 @@ Swipe decisions, measured by replaying recordings the model never trained on (do
 - after a swipe, the next one needs the model to have said "none" in between (re-arming) and ``cooldown_ms`` to
   have passed. Without re-arming, the end of the same movement, still inside the next window, counted again;
 - for ``opposite_ms`` after a swipe, the opposite direction doesn't count: bringing the hand back is the same
-  movement as a swipe the other way, and was most of the swipes nobody made.
+  movement as a swipe the other way, and was most of the swipes nobody made;
+- with a ``PoseGate``, a swipe counts only if the hand held the swipe pose (pointing) just before it. Swipes nobody
+  made were real swipe-sized movements, so only a sign of intent separates them (docs/DIFFICULTIES.md, 2026-12-07).
 """
 
 from __future__ import annotations
@@ -68,6 +70,60 @@ class PoseRecognizer:
         return [Recognition(self._model.classes[b], float(p[b])) for b, p in zip(best, probs, strict=True)]
 
 
+class PoseGate:
+    """Did the hand hold ``pose`` just before now? Feed it every frame; ``held(t_ms)`` is True when, within
+    ``lookback_ms`` before ``t_ms``, some span of ``hold_ms`` (at least 80% of it covered by frames with a hand) had
+    the pose model name ``pose``, at ``confidence`` or more, in at least ``share`` of those frames.
+
+    The pose is checked before the swipe, not during it: the pose model reads moving hands badly (0.6% of the frames
+    of open-hand swipes were named open palm), and a held, still pointing hand was named point in 100% of them.
+    """
+
+    def __init__(
+        self,
+        recognizer: PoseRecognizer,
+        pose: str = "point",
+        *,
+        lookback_ms: float = 1500.0,
+        hold_ms: float = 300.0,
+        share: float = 0.8,
+        confidence: float = 0.0,
+    ) -> None:
+        if lookback_ms <= 0 or hold_ms <= 0 or not 0 < share <= 1 or not 0 <= confidence <= 1:
+            raise ValueError("lookback_ms and hold_ms > 0, share in (0, 1], confidence in [0, 1]")
+        self._recognizer = recognizer
+        self.pose = pose
+        self._lookback_ms = lookback_ms
+        self._hold_ms = hold_ms
+        self._share = share
+        self._confidence = confidence
+        self._frames: deque[tuple[int, bool]] = deque()  # (time, named the pose), frames with a hand only
+
+    def reset(self) -> None:
+        self._frames.clear()
+
+    def update(self, t_ms: int, hand: Hand | None) -> None:
+        if hand is not None:
+            r = self._recognizer.recognize(hand)
+            self._frames.append((t_ms, r.label == self.pose and r.confidence >= self._confidence))
+        while self._frames and t_ms - self._frames[0][0] > self._lookback_ms:
+            self._frames.popleft()
+
+    def held(self, t_ms: int) -> bool:
+        frames = [(t, ok) for t, ok in self._frames if t_ms - self._lookback_ms <= t <= t_ms]
+        first = 0
+        named = 0  # frames named the pose in frames[first : last + 1], a span of at most hold_ms
+        for last, (t, ok) in enumerate(frames):
+            named += ok
+            while t - frames[first][0] > self._hold_ms:
+                named -= frames[first][1]
+                first += 1
+            n = last - first + 1
+            if t - frames[first][0] >= 0.8 * self._hold_ms and named >= self._share * n:
+                return True
+        return False
+
+
 class SwipeDetector:
     """Feed it every frame; it returns a swipe when one has just been made."""
 
@@ -79,6 +135,7 @@ class SwipeDetector:
         threshold: float = 0.9,
         cooldown_ms: float = 800.0,
         opposite_ms: float = 0.0,
+        gate: PoseGate | None = None,
     ) -> None:
         _check(model, (MOTION_STEPS, POSE_SIZE), "motion")
         if NONE not in model.classes:
@@ -90,6 +147,7 @@ class SwipeDetector:
         self._threshold = threshold
         self._cooldown_ms = cooldown_ms
         self._opposite_ms = opposite_ms
+        self._gate = gate
         self._frames: deque[tuple[int, FloatArray]] = deque()
         self._aspect = 1.0
         self._last_swipe_ms = -np.inf
@@ -98,6 +156,8 @@ class SwipeDetector:
 
     def reset(self) -> None:
         self._frames.clear()
+        if self._gate is not None:
+            self._gate.reset()
         self._last_swipe_ms = -np.inf
         self._last_label = ""
         self._armed = True
@@ -106,6 +166,8 @@ class SwipeDetector:
         """The frame at ``t_ms`` (increasing) with the tracked hand, or None when no hand was found."""
         if self._frames and t_ms <= self._frames[-1][0]:
             raise ValueError("frame times must increase")
+        if self._gate is not None:
+            self._gate.update(t_ms, hand)
         if hand is not None:
             self._aspect = hand.aspect
         self._frames.append((t_ms, hand.landmarks if hand is not None else _MISSING))
@@ -128,6 +190,8 @@ class SwipeDetector:
         self._armed = False  # this movement is used up, whether it counts or not
         if label == OPPOSITE.get(self._last_label) and since < self._opposite_ms:
             return None  # the hand coming back after the last swipe
+        if self._gate is not None and not self._gate.held(t_ms):
+            return None  # a swipe-like movement made without holding the swipe pose first
         self._last_swipe_ms = t_ms
         self._last_label = label
         return Recognition(label, float(probs[best]))

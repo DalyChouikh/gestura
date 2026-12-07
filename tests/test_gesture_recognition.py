@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from gestura.application.gesture_recognition import NONE, PoseRecognizer, Recognition, SwipeDetector
+from gestura.application.gesture_recognition import NONE, PoseGate, PoseRecognizer, Recognition, SwipeDetector
 from gestura.domain.features import MOTION_STEPS, POSE_SIZE
 from gestura.domain.hand import Handedness, Landmark
 from handmaker import FIST, OPEN, make_hand
@@ -140,3 +140,41 @@ def test_pose_recognizer() -> None:
     assert recognizer.recognize(left).label == "fist"
     with pytest.raises(ValueError, match="shape"):
         PoseRecognizer(_SwipeModel(), mirrored=True)
+
+
+def _feed_shapes(detector: SwipeDetector, frames: list[tuple[float, frozenset[str]]]) -> list[tuple[int, Recognition]]:
+    """Like ``_feed``, each frame with its hand shape too."""
+    found = []
+    for k, (x, extended) in enumerate(frames):
+        t = k * FRAME_MS
+        if (r := detector.update(t, make_hand(extended=extended, image_xy=(x, 0.5)))) is not None:
+            found.append((t, r))
+    return found
+
+
+def _gated(**options: float) -> SwipeDetector:
+    gate = PoseGate(PoseRecognizer(_PoseModel(), mirrored=True), "fist", **options)
+    return SwipeDetector(_SwipeModel(), mirrored=True, gate=gate)
+
+
+def _held_then_swipe(held_frames: int, open_frames: int = 0) -> list[tuple[float, frozenset[str]]]:
+    """Open hand, the gate pose (a fist here) held still, maybe an open hand again, then a swipe with an open hand."""
+    frames = [(0.3, OPEN)] * max(0, 40 - held_frames - open_frames) + [(0.3, FIST)] * held_frames
+    frames += [(0.3, OPEN)] * open_frames
+    return frames + [(x, OPEN) for x in _swipe(still_frames=0)]  # type: ignore[misc]
+
+
+def test_with_a_gate_a_swipe_counts_only_after_the_pose_was_held() -> None:
+    assert [r.label for _, r in _feed_shapes(_gated(), _held_then_swipe(15))] == ["swipe_right"]
+    assert _feed_shapes(_gated(), _held_then_swipe(0)) == []  # the same movement, never holding the pose
+    # held only 3 frames (0.1 s), or 2 s before the swipe: not held just before it
+    assert _feed_shapes(_gated(), _held_then_swipe(3)) == []
+    assert _feed_shapes(_gated(), _held_then_swipe(10, open_frames=60)) == []
+    assert len(_feed_shapes(_gated(lookback_ms=3000), _held_then_swipe(10, open_frames=60))) == 1
+
+
+def test_the_gate_can_require_a_confident_pose() -> None:
+    assert len(_feed_shapes(_gated(confidence=0.85), _held_then_swipe(15))) == 1  # the stand-in says 0.9
+    assert _feed_shapes(_gated(confidence=0.95), _held_then_swipe(15)) == []
+    with pytest.raises(ValueError, match="share"):
+        _gated(share=0)

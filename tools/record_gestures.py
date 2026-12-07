@@ -8,7 +8,7 @@ landmarks are saved, never images. Use a short code instead of a name for the pa
     python tools/record_gestures.py --participant P1 --part motions
     python tools/record_gestures.py --participant P1 --part noswipe   # only the movements that are not swipes
     python tools/record_gestures.py --participant P1 --poses open_palm,relaxed   # only these poses
-    python tools/record_gestures.py --participant P1 --part motions --swipe-hand point   # trial: swipe pointing
+    python tools/record_gestures.py --participant P1 --part motions --swipe-hand open   # swipes with an open hand
 
 Space starts each new gesture, R redoes the current step, Esc stops early and keeps the finished segments.
 Files go to %LOCALAPPDATA%/Gestura/recordings/. The protocol and file format are in docs/DATASET.md.
@@ -103,14 +103,16 @@ SWIPES = (
     ("swipe_up", "SWIPE UP", (0.0, -1.0)),
     ("swipe_down", "SWIPE DOWN", (0.0, 1.0)),
 )
-#: How the hand is held while swiping. 'point' is a trial: a held hand shape could tell a swipe that is meant from the
-#: same movement made without meaning it (docs/DIFFICULTIES.md, 2026-12-07).
+#: How the hand is held while swiping. Swipes are made pointing since 2026-12-07: the held hand shape tells a swipe
+#: that is meant from the same movement made without meaning it (docs/DIFFICULTIES.md). 'open' is the older way.
 SWIPE_HANDS = {"open": "with an open hand", "point": "pointing (index up, thumb folded over the middle finger)"}
 #: Movements that are not swipes. The last four are the ones measured to fire swipes in the pauses between steps:
 #: the hand moved as far and as fast as a swipe while getting into place (docs/DIFFICULTIES.md, round 3).
 NO_SWIPE = (
     ("no_swipe/cursor", "Move your hand like moving the mouse, pinch now and then. NO swipes", 10.0),
     ("no_swipe/free", "Move freely: turn, point, scratch your head, rest. NO swipes", 10.0),
+    # pointing arms the swipe gate, so the motion model alone must tell these from swipes
+    ("no_swipe/point", "Point at things on the screen and move the pointing hand around slowly. NO swipes", 15.0),
     (
         "no_swipe/reposition",
         "Move your hand to a new place and stop, again and again, all over the image. NO swipes",
@@ -172,7 +174,9 @@ def no_swipe_protocol(first_index: int = 0) -> tuple[list[Segment], list[Step]]:
     return p.segments, p.steps
 
 
-def motion_protocol(mirrored: bool, first_index: int = 0, swipe_hand: str = "open") -> tuple[list[Segment], list[Step]]:
+def motion_protocol(
+    mirrored: bool, first_index: int = 0, swipe_hand: str = "point"
+) -> tuple[list[Segment], list[Step]]:
     """Cued swipes, each starting once the hand is visible and still, then the movements that are not swipes.
 
     ``mirrored``: the preview is a mirror, so 'left' for the user is left on screen. ``swipe_hand``: a key of
@@ -213,7 +217,7 @@ def motion_protocol(mirrored: bool, first_index: int = 0, swipe_hand: str = "ope
 
 
 def build(
-    part: str, mirrored: bool, poses: frozenset[str] | None = None, swipe_hand: str = "open"
+    part: str, mirrored: bool, poses: frozenset[str] | None = None, swipe_hand: str = "point"
 ) -> tuple[list[Segment], list[Step]]:
     """The protocol of ``part``; ``poses`` keeps only these poses (and no motions); ``swipe_hand``, see
     ``motion_protocol``."""
@@ -253,13 +257,13 @@ def main() -> int:
         "--poses", type=_labels, help="record only these poses, comma-separated, e.g. open_palm,relaxed"
     )
     parser.add_argument(
-        "--swipe-hand", choices=sorted(SWIPE_HANDS), default="open", help="how the hand is held while swiping"
+        "--swipe-hand", choices=sorted(SWIPE_HANDS), default="point", help="how the hand is held while swiping"
     )
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     if args.poses is not None and args.part != "all":
         parser.error("--poses records poses only; leave out --part")
-    if args.swipe_hand != "open" and (args.poses is not None or args.part not in ("motions", "all")):
+    if args.swipe_hand != "point" and (args.poses is not None or args.part not in ("motions", "all")):
         parser.error("--swipe-hand is for the swipes: use it with --part motions or all")
     configure_logging("WARNING")
 
@@ -269,8 +273,9 @@ def main() -> int:
     except ValueError as error:
         parser.error(str(error))
     part = args.part if args.poses is None else "poses-" + "-".join(sorted(args.poses))
-    if args.swipe_hand != "open":
-        part += f"-{args.swipe_hand}"
+    swipes = args.poses is None and args.part in ("motions", "all")
+    if swipes and args.swipe_hand == "point":
+        part += "-point"  # the older open-hand files have no suffix
     stamp = time.strftime("%Y%m%d-%H%M%S")
     out = args.out or data_dir() / "recordings" / f"rec-{args.participant}-{part}-{stamp}.npz"
     hand = settings.control.dominant_hand.value.lower()
@@ -279,7 +284,7 @@ def main() -> int:
     print(f"About {length} of recording, at your own pace.")
     print(f"Use your {hand} hand (the mouse hand in Gestura's settings) and keep the whole hand in view.")
     print("Space starts each new gesture, R redoes the current step, Esc stops and keeps finished steps.")
-    meta = {"participant": args.participant, "part": part, "swipe_hand": args.swipe_hand}
+    meta = {"participant": args.participant, "part": part} | ({"swipe_hand": args.swipe_hand} if swipes else {})
     return run_guided(steps, segments, out, meta)
 
 

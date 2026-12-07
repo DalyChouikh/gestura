@@ -62,9 +62,9 @@ def test_each_direction_has_a_row_of_swipes() -> None:
     assert all(f"{ROW_SWIPES} times in a row" in s.instruction for s in rows)
 
 
-def test_swipes_can_be_asked_pointing() -> None:
-    open_segments, open_steps = build("motions", mirrored=True)
-    segments, steps = build("motions", mirrored=True, swipe_hand="point")
+def test_swipes_are_asked_pointing() -> None:
+    open_segments, open_steps = build("motions", mirrored=True, swipe_hand="open")
+    segments, steps = build("motions", mirrored=True)  # pointing is the default
     assert [(s.name, s.label) for s in segments] == [(s.name, s.label) for s in open_segments]  # same labels
     rows = [s.instruction for s in segments if s.name.endswith("/row")]
     assert len(rows) == 4
@@ -72,4 +72,4 @@ def test_swipes_can_be_asked_pointing() -> None:
     asks = [step.text for step in steps if "SWIPE" in step.text and step.segment == NO_SEGMENT]
     assert asks
     assert all("pointing" in text for text in asks)
-    assert not any("pointing" in step.text for step in open_steps)
+    assert not any("pointing" in step.text for step in open_steps if "SWIPE" in step.text)

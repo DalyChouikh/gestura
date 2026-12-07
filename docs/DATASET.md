@@ -16,7 +16,7 @@ The data used to train Gestura's gesture models (milestone 3). It is recorded by
 |---|---|---|
 | `open_palm` | Fingers spread wide apart, palm to the camera | Wake mouse control |
 | `fist` | All fingers closed, thumb folded over them or along the side (two variants) | Sleep, mute (media mode) |
-| `point` | Only the index finger up, other fingers folded | Pointing (launcher) |
+| `point` | Only the index finger up, other fingers folded | Held just before a swipe, which counts only then (the launcher needs another pose) |
 | `two_fingers` | V sign: index and middle up and apart, others folded | Scroll mode |
 | `pinch_index` | Thumb touching the index fingertip, other fingers curled or open as in an OK sign (two variants, both count) | Left click, drag |
 | `pinch_middle` | Thumb touching the middle fingertip, index raised; ring and pinky curled or open (two variants). With the index down, the landmarks can't tell which tip the thumb touches | Right click |
@@ -28,12 +28,12 @@ The data used to train Gestura's gesture models (milestone 3). It is recorded by
 
 | Label | How it is recorded |
 |---|---|
-| `swipe_left`, `swipe_right`, `swipe_up`, `swipe_down` | 8 cued swipes per direction, with an open hand. Each cue waits until the hand is visible and still, then the swipe window lasts 2 s (the first session showed swipes ending up to 1.4 s after the cue, too close to the old 1.5 s window). Two of the 8 are made a bit slower (2.5 s window) and two fast, because swipes slower than the training ones were missed (round 5). Directions are the user's own: "left" is towards the user's left. |
+| `swipe_left`, `swipe_right`, `swipe_up`, `swipe_down` | 8 cued swipes per direction, made pointing (index up, thumb folded over the middle finger; sessions before 2026-12-07 swiped with an open hand). Each cue waits until the hand is visible and still, then the swipe window lasts 2 s (the first session showed swipes ending up to 1.4 s after the cue, too close to the old 1.5 s window). Two of the 8 are made a bit slower (2.5 s window) and two fast, because swipes slower than the training ones were missed (round 5). Directions are the user's own: "left" is towards the user's left. |
 | `<direction>/row` | After the 8 cued swipes of each direction, 6 swipes in a row in 10 s, the hand coming back between them and no hold-still check: swiping twice in a row, as for the next slide. Every cued swipe starts from a still hand, and the 1.6 s model missed 13 of 31 swipes made right after the hand came back (round 7). The builder and the evaluator find each swipe in the row (a rise along the direction of at least 0.08 of the image, ended by a fall as large), so a row counts as many swipes as the hand made |
 | `idle` | The 1 s of holding still before each cued swipe, recorded once the hand is still |
-| `no_swipe` | 95 s of moving without swiping: moving like the mouse, moving freely, getting into a new place, reaching for the keyboard, talking with the hands and waving, lowering and raising the hand. The last four were measured to fire swipes in the pauses between steps (round 3) |
+| `no_swipe` | 110 s of moving without swiping: moving like the mouse, moving freely, moving a pointing hand around (pointing makes swipes count, so the swipe model alone must tell this from a swipe), getting into a new place, reaching for the keyboard, talking with the hands and waving, lowering and raising the hand. The last four were measured to fire swipes in the pauses between steps (round 3) |
 
-The recording itself lasts about 9.3 minutes: 4.7 for poses (`--part poses`, 36 segments) and 4.6 for motions (`--part motions`, the last 1.9 of them the `no_swipe` movements, also recorded alone with `--part noswipe`), countdowns included, plus the pauses the user takes. Use the hand set as the mouse hand in Gestura.
+The recording itself lasts about 9.6 minutes: 4.7 for poses (`--part poses`, 36 segments) and 4.9 for motions (`--part motions`, the last 2.2 of them the `no_swipe` movements, also recorded alone with `--part noswipe`), countdowns included, plus the pauses the user takes. Use the hand set as the mouse hand in Gestura.
 
 ## Recording
 
@@ -44,7 +44,7 @@ python tools/record_gestures.py --participant P1 --poses open_palm,relaxed   # o
 python tools/record_gestures.py --participant P1 --part noswipe              # only the movements that are not swipes
 ```
 
-`--swipe-hand point` (with `--part motions` or `all`) asks for every swipe made pointing, index up and the thumb folded over the middle finger, and stores `swipe_hand` in the file's metadata. It is a trial (docs/DIFFICULTIES.md, 2026-12-07): those recordings are not in `dataset/recordings.toml`, so they are never mixed with the open-hand swipes.
+Swipes are made pointing, and the file's metadata says so (`swipe_hand`); pointing files are named `...-motions-point-...`. `--swipe-hand open` records the older open-hand swipes. Why: a swipe counts only if the hand held the point just before it, because the swipes nobody made were real swipe-sized movements that only a sign of intent can tell apart (docs/DIFFICULTIES.md, 2026-12-07).
 
 An open palm is spread wide on purpose. It wakes Gestura, and a loose hand with straight fingers close together overlapped it in shape: the model read relaxed as open palm in 34% of a test session's frames (docs/DIFFICULTIES.md).
 
@@ -138,7 +138,7 @@ The notebook `notebooks/train_gestures.ipynb` trains on it (Kaggle or Colab). It
 python tools/evaluate_models.py --models D:/Downloads --json report.json
 ```
 
-Cross-validation inside one session overestimates: the first pose model scored 100% on its own session and 32% on another (DIFFICULTIES.md). So the `[[test]]` entries of `dataset/recordings.toml` list recordings that are never trained on, and this tool replays them frame by frame through `gestura.application.gesture_recognition`, the same classes the app uses, with the same swipe rule (probability ≥ 0.9, 800 ms cooldown, and a `none` in between). `use` says what to measure:
+Cross-validation inside one session overestimates: the first pose model scored 100% on its own session and 32% on another (DIFFICULTIES.md). So the `[[test]]` entries of `dataset/recordings.toml` list recordings that are never trained on, and this tool replays them frame by frame through `gestura.application.gesture_recognition`, the same classes the app uses, with the same swipe rule (probability ≥ 0.9, 800 ms cooldown, a `none` in between, and the hand held pointing just before: within 1.5 s, a 0.3 s span where the pose model named `point` in 80% of the frames). `use` says what to measure:
 
 - `pose`: the share of frames named right, per segment and per class, and the hand-written rules' share for the poses they know (open palm, fist, point);
 - `motion`: cued swipes found in the right direction, missed, or with a wrong extra direction, and swipes found where none was asked (in `idle`, `no_swipe`, between steps);
@@ -146,7 +146,7 @@ Cross-validation inside one session overestimates: the first pose model scored 1
 
 `skip` lists segments known to be held wrongly, which would otherwise count against the model, as names or shell-style patterns (`relaxed/*`, `swipe_*/idle*`). It works the same in `[[recording]]` entries, where it keeps such segments, or ones recorded under an older definition of a pose, out of training.
 
-`--threshold`, `--cooldown` and `--opposite` (ms after a swipe during which the opposite direction is ignored) try other swipe rules on the same recordings.
+`--threshold`, `--cooldown`, `--opposite` (ms after a swipe during which the opposite direction is ignored), `--gate` (the pose held before a swipe, or `none`) and `--gate-confidence` try other swipe rules on the same recordings.
 
 **Target: 95%** (`--target`), over all test recordings together. The tool reports each check as pass or FAIL:
 - each pose is named right in at least 95% of its frames (the weakest pose decides);
