@@ -128,6 +128,11 @@ file = "recordings/rec-P2-motions-point-20261207-160425.npz"
 use = ["motion", "pose"]
 note = "P2's trial session, moved to training when P2's second pointing session became the test (team decision)"
 
+[[recording]]
+file = "recordings/rec-P2-motions-point-20261207-200934.npz"
+use = ["motion", "pose"]
+note = "P2's third pointing session, a folded point again (middle reach 0.70-0.99); round 10 found 64 of 66 swipes"
+
 [[test]]
 file = "recordings/rec-P1-motions-point-20261207-153000.npz"
 use = ["motion", "pose"]

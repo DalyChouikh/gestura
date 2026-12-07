@@ -569,3 +569,13 @@ Round 10 with the wider gate, threshold 0.9, the whole test set:
 | False swipes in normal use | 2 in 2.8 min |
 
 **The pinch-drag risk, measured (P1's no-swipe session, 2026-12-07 20:02, a test only).** All 8 steps. In `no_swipe/pinch_drag` the thumb was within 0.3 palm lengths of the index tip in 45% of the frames (pinching and letting go, as asked), never of the middle tip: the middle-pinch half was not made. The drags were fast: hand speed p95 1.69 and up to 5.25 image widths per second, against 0.9-2.2 p95 in P1's cued swipes. Round 10 found no swipe anywhere in the session, with the wide gate, the point-only gate or no gate; its swipe probability stayed at 0.00 during the drags (highest in the session: 0.41, moving a pointing hand). So the wider gate costs nothing on these quick index-pinch drags. Not yet measured: middle-pinch drags, and P2.
+
+## 2026-12-07 · Swiping on after the row: real swipes trained as "none"
+
+**P2's third pointing session (20:09), for training.** All 76 steps. The held point was a point again: middle finger folded (median reach 0.70-0.99 palm lengths, against 1.16-1.44 in P2's test session), and round 10 named it one of the gate's poses in 100% of the frames. Round 10, before training on it: 64 of 66 swipes found, but 5 swipes nobody asked for, 4 of them "between steps". In `no_swipe/pinch_drag` the index pinch held in 96% of the frames, and again no middle pinch was made: both participants skipped the second half of that step.
+
+**Where the unasked swipes came from.** Most were in the row's direction, 0.4-1.9 s after a row's 10 s ended: the hand was still swiping. Counted as the builder counts swipes (rises of at least 0.08 along the row's direction, ended by a fall as large), the pauses right after rows hold 54 such moves in the 7 sessions with rows: 3-13 per session, many within 2 s of the row's end and as fast as swipes (rise 100-300 ms), some later and slow (rises of 1-6 s: the hand moving back into place). The builder took every pause as `none`, so swipes made after the row's time were trained as "no swipe".
+
+**Change.** The pause right after a row is no longer used for training (`build_dataset._after_row`): 20 pauses left out of round 11, of about 6,500 `none` windows from pauses. The evaluator still counts a swipe found there as not asked for; whether those should be scored like swipes in a dropped attempt (not scored) is a team decision, since it changes the bar.
+
+**Round 11 dataset** (`gestura-20261207-202249.npz`, P2's third pointing session added): `point` 4,694 samples; swipe windows 550 left, 533 right, 591 up, 395 down (179 from rows); `none` 21,253.

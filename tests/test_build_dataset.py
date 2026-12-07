@@ -98,7 +98,7 @@ def _row_x(s: float) -> float:
     return 0.3
 
 
-def _record_row(path: Path) -> Recording:
+def _record_row(path: Path, pause_after: bool = False) -> Recording:
     writer = RecordingWriter(ROW, Handedness.RIGHT)
     t = 0
     for _ in range(round(PAUSE_S * 1000 / FRAME_MS)):
@@ -107,6 +107,10 @@ def _record_row(path: Path) -> Recording:
     for k in range(round(ROW[0].seconds * 1000 / FRAME_MS)):
         hand = make_hand(extended=OPEN, image_xy=(_row_x(k * FRAME_MS / 1000), 0.5))
         writer.add(TrackingResult(t, (hand,), 5.0), 0)
+        t += FRAME_MS
+    for k in range(round(PAUSE_S * 1000 / FRAME_MS) if pause_after else 0):  # one more swipe, after the row's time
+        hand = make_hand(extended=OPEN, image_xy=(_row_x(k * FRAME_MS / 1000), 0.5))
+        writer.add(TrackingResult(t, (hand,), 5.0), NO_SEGMENT)
         t += FRAME_MS
     settings = {"camera": {"mirror": True}, "control": {"dominant_hand": "Right"}}
     writer.save(path, {"participant": "T1", "created": CREATED, "frame_size": (640, 480), "settings": settings})
@@ -186,6 +190,14 @@ def test_the_hand_coming_back_is_not_a_swipe(tmp_path: Path) -> None:
     for window in returns:
         wrist_x = window[:, 0]
         assert wrist_x[-1] < wrist_x.max() - 0.1 * (wrist_x.max() - wrist_x.min())  # clearly on its way back
+
+
+def test_the_pause_right_after_a_row_is_left_out(tmp_path: Path) -> None:
+    rec = _record_row(tmp_path / "row.npz", pause_after=True)
+    out = Samples()
+    stats = motion_samples(rec, PREFIX, frozenset({MOTION}), out)
+    assert stats.row_tails == 1
+    assert set(_by_group(out, "none")) == {f"{PREFIX}/swipe_right/row", f"{PREFIX}/pause1"}  # not pause2
 
 
 def test_pauses_between_steps_are_not_swipes(tmp_path: Path) -> None:

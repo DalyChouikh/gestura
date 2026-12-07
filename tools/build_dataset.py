@@ -108,6 +108,7 @@ class MotionStats:
     dropped: list[str] = field(default_factory=list)  # swipe segments that gave no window, with the reason
     returns: int = 0  # 'none' windows holding the hand coming back after a swipe
     pauses: int = 0  # 'none' windows from the pauses between steps
+    row_tails: int = 0  # pauses right after a row, not used (the hand may still be swiping)
     row_swipes: int = 0  # swipes found in the rows of swipes
 
 
@@ -238,6 +239,12 @@ def _window_ends(t_ms: npt.NDArray[np.int64], first: float, last: float, stride_
     return [float(times[i]) for i in np.unique(picked[picked < len(times)])]
 
 
+def _after_row(rec: Recording, first: int) -> bool:
+    """Does the pause starting at frame ``first`` come right after a row of swipes?"""
+    before = int(rec.segment[first - 1]) if first > 0 else NO_SEGMENT
+    return before >= 0 and rec.segments[before].name.endswith(ROW_SUFFIX)
+
+
 def _pause_runs(segment: npt.NDArray[np.int16]) -> list[tuple[int, int]]:
     """(first, last) frame indices of each run of pause frames."""
     pause = np.concatenate(([False], segment == NO_SEGMENT, [False]))
@@ -254,7 +261,10 @@ def motion_samples(
       windows from ``RETURN_NONE_AFTER_MS`` after the return started, labelled 'none';
     - every other segment (idle, no_swipe, poses, whose hands move without swiping): 'none' windows inside it;
     - when motions are used, 'none' windows inside the pauses between steps, where the hand moves back, gets
-      ready or rests. Frames dropped with R (marked DISCARDED) are not pauses and are never used.
+      ready or rests. Frames dropped with R (marked DISCARDED) are not pauses and are never used. The pause right
+      after a row is left out: people keep swiping after the row's time is up (measured: 54 swipe-sized moves along
+      the row's direction in those pauses of 7 sessions, many within 2 s and as fast as swipes), and would teach
+      the model that a swipe is none.
     """
     window_ms = MOTION_SECONDS * 1000
     none = MOTION_CLASSES.index(NONE)
@@ -301,7 +311,10 @@ def motion_samples(
         stats.returns += add(_window_ends(times, back + RETURN_NONE_AFTER_MS, times[-1], NONE_STRIDE_MS), none, group)
 
     if LabelKind.MOTION in use:
-        for n, (first, last) in enumerate(_pause_runs(rec.segment)):
+        runs = list(enumerate(_pause_runs(rec.segment)))
+        kept = [(n, run) for n, run in runs if not _after_row(rec, run[0])]
+        stats.row_tails += len(runs) - len(kept)
+        for n, (first, last) in kept:
             ends = _window_ends(rec.t_ms[first : last + 1], rec.t_ms[first] + window_ms, rec.t_ms[last], NONE_STRIDE_MS)
             stats.pauses += add(ends, none, f"{prefix}/pause{n + 1}")
     return stats
@@ -310,7 +323,7 @@ def motion_samples(
 def build(sources: list[Source], data: Path, out: Path) -> dict[str, object]:
     poses, motions = Samples(), Samples()
     used, dropped = [], []
-    returns = pauses = row_swipes = 0
+    returns = pauses = row_swipes = row_tails = 0
     for source in sources:
         path = data / source.file
         rec = Recording.load(path)
@@ -322,6 +335,7 @@ def build(sources: list[Source], data: Path, out: Path) -> dict[str, object]:
         returns += stats.returns
         pauses += stats.pauses
         row_swipes += stats.row_swipes
+        row_tails += stats.row_tails
         used.append(
             {
                 "file": source.file,
@@ -347,6 +361,7 @@ def build(sources: list[Source], data: Path, out: Path) -> dict[str, object]:
         "none_from_returns": returns,
         "none_from_pauses": pauses,
         "swipes_in_rows": row_swipes,
+        "pauses_after_rows_left_out": row_tails,
     }
     out.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(
@@ -376,6 +391,7 @@ def print_summary(path: Path) -> None:
     print(f"\n'none' also holds {meta['none_from_returns']} windows of the hand coming back after a swipe")
     print(f"and {meta['none_from_pauses']} windows from the pauses between steps.")
     print(f"{meta.get('swipes_in_rows', 0)} swipes came from rows of swipes.")
+    print(f"{meta.get('pauses_after_rows_left_out', 0)} pauses right after a row were left out.")
     if meta["dropped"]:
         print("\nSwipes left out:")
         for line in meta["dropped"]:
