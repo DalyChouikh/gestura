@@ -107,6 +107,11 @@ skip = [
 ]
 note = "P2's first poses for training; relaxed half-bent with the thumb tucked in (reach 1.44-1.72)"
 
+[[recording]]
+file = "recordings/rec-P2-poses-pinch_index-thumbs_up-20261207-162757.npz"
+use = ["pose"]
+note = "P2's thumbs up (thumb out 0.89-1.16) and index pinches again; round 9 named 96.7% of the frames right"
+
 [[test]]
 file = "recordings/rec-P1-all-20261206-121009.npz"
 use = ["pose", "motion"]
