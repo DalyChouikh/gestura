@@ -44,6 +44,8 @@ python tools/record_gestures.py --participant P1 --poses open_palm,relaxed   # o
 python tools/record_gestures.py --participant P1 --part noswipe              # only the movements that are not swipes
 ```
 
+`--swipe-hand point` (with `--part motions` or `all`) asks for every swipe made pointing, index up and the thumb folded over the middle finger, and stores `swipe_hand` in the file's metadata. It is a trial (docs/DIFFICULTIES.md, 2026-12-07): those recordings are not in `dataset/recordings.toml`, so they are never mixed with the open-hand swipes.
+
 An open palm is spread wide on purpose. It wakes Gestura, and a loose hand with straight fingers close together overlapped it in shape: the model read relaxed as open palm in 34% of a test session's frames (docs/DIFFICULTIES.md).
 
 The session is self-paced, because the first one (fixed timing) was too fast: some segments held the wrong pose and some swipes were cut off.

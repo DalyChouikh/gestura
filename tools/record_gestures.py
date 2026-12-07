@@ -8,6 +8,7 @@ landmarks are saved, never images. Use a short code instead of a name for the pa
     python tools/record_gestures.py --participant P1 --part motions
     python tools/record_gestures.py --participant P1 --part noswipe   # only the movements that are not swipes
     python tools/record_gestures.py --participant P1 --poses open_palm,relaxed   # only these poses
+    python tools/record_gestures.py --participant P1 --part motions --swipe-hand point   # trial: swipe pointing
 
 Space starts each new gesture, R redoes the current step, Esc stops early and keeps the finished segments.
 Files go to %LOCALAPPDATA%/Gestura/recordings/. The protocol and file format are in docs/DATASET.md.
@@ -102,6 +103,9 @@ SWIPES = (
     ("swipe_up", "SWIPE UP", (0.0, -1.0)),
     ("swipe_down", "SWIPE DOWN", (0.0, 1.0)),
 )
+#: How the hand is held while swiping. 'point' is a trial: a held hand shape could tell a swipe that is meant from the
+#: same movement made without meaning it (docs/DIFFICULTIES.md, 2026-12-07).
+SWIPE_HANDS = {"open": "with an open hand", "point": "pointing (index up, thumb folded over the middle finger)"}
 #: Movements that are not swipes. The last four are the ones measured to fire swipes in the pauses between steps:
 #: the hand moved as far and as fast as a swipe while getting into place (docs/DIFFICULTIES.md, round 3).
 NO_SWIPE = (
@@ -168,16 +172,18 @@ def no_swipe_protocol(first_index: int = 0) -> tuple[list[Segment], list[Step]]:
     return p.segments, p.steps
 
 
-def motion_protocol(mirrored: bool, first_index: int = 0) -> tuple[list[Segment], list[Step]]:
+def motion_protocol(mirrored: bool, first_index: int = 0, swipe_hand: str = "open") -> tuple[list[Segment], list[Step]]:
     """Cued swipes, each starting once the hand is visible and still, then the movements that are not swipes.
 
-    ``mirrored``: the preview is a mirror, so 'left' for the user is left on screen.
+    ``mirrored``: the preview is a mirror, so 'left' for the user is left on screen. ``swipe_hand``: a key of
+    ``SWIPE_HANDS``, how the hand is held while swiping.
     """
+    held = SWIPE_HANDS[swipe_hand]
     p = _Protocol(first_index)
 
     for label, words, (dx, dy) in SWIPES:
         arrow = (dx if mirrored else -dx, dy)
-        how = f"{words} with an open hand, then bring it back to the start. Keep the hand inside the image"
+        how = f"{words} {held}, then bring it back to the start. Keep the hand inside the image"
         p.steps += _intro(f"{how} ({SWIPE_REPS} times, some a bit slower, some fast)")
         for rep, (pace, extra) in enumerate(SWIPE_PACES, start=1):
             idle = Segment(f"{label}/idle{rep}", "idle", LabelKind.MOTION, IDLE_S, "Hold still")
@@ -186,7 +192,8 @@ def motion_protocol(mirrored: bool, first_index: int = 0) -> tuple[list[Segment]
                 Step(
                     NO_SEGMENT,
                     IDLE_S,
-                    f"{words} {rep}/{SWIPE_REPS}: back to the start, hold still",
+                    f"{words} {rep}/{SWIPE_REPS}: back to the start, hold still"
+                    + (", pointing" if swipe_hand == "point" else ""),
                     "ready...",
                     gate=Gate.STILL,
                 ),
@@ -195,7 +202,7 @@ def motion_protocol(mirrored: bool, first_index: int = 0) -> tuple[list[Segment]
             seconds = SWIPE_S + extra
             swipe = Segment(f"{label}/{rep}", label, LabelKind.MOTION, seconds, said)
             p.add(swipe, Step(NO_SEGMENT, seconds, f"{said} {rep}/{SWIPE_REPS}", f"{said}!", arrow))
-        row = f"{words} {ROW_SWIPES} times in a row, bringing the hand back between them, at your own pace"
+        row = f"{words} {held} {ROW_SWIPES} times in a row, bringing the hand back between them, at your own pace"
         p.steps += _intro(row)
         p.add(
             Segment(f"{label}{ROW_SUFFIX}", label, LabelKind.MOTION, ROW_S, row),
@@ -205,8 +212,11 @@ def motion_protocol(mirrored: bool, first_index: int = 0) -> tuple[list[Segment]
     return p.segments + segments, p.steps + steps
 
 
-def build(part: str, mirrored: bool, poses: frozenset[str] | None = None) -> tuple[list[Segment], list[Step]]:
-    """The protocol of ``part``; ``poses`` keeps only these poses (and no motions)."""
+def build(
+    part: str, mirrored: bool, poses: frozenset[str] | None = None, swipe_hand: str = "open"
+) -> tuple[list[Segment], list[Step]]:
+    """The protocol of ``part``; ``poses`` keeps only these poses (and no motions); ``swipe_hand``, see
+    ``motion_protocol``."""
     if poses is not None:
         if unknown := poses - set(POSE_LABELS):
             raise ValueError(f"unknown poses {sorted(unknown)}, choose from {', '.join(POSE_LABELS)}")
@@ -218,7 +228,7 @@ def build(part: str, mirrored: bool, poses: frozenset[str] | None = None) -> tup
     if part in ("poses", "all"):
         segments, steps = pose_protocol()
     if part in ("motions", "all"):
-        more_segments, more_steps = motion_protocol(mirrored, first_index=len(segments))
+        more_segments, more_steps = motion_protocol(mirrored, first_index=len(segments), swipe_hand=swipe_hand)
         segments += more_segments
         steps += more_steps
     return segments, steps
@@ -242,18 +252,25 @@ def main() -> int:
     parser.add_argument(
         "--poses", type=_labels, help="record only these poses, comma-separated, e.g. open_palm,relaxed"
     )
+    parser.add_argument(
+        "--swipe-hand", choices=sorted(SWIPE_HANDS), default="open", help="how the hand is held while swiping"
+    )
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     if args.poses is not None and args.part != "all":
         parser.error("--poses records poses only; leave out --part")
+    if args.swipe_hand != "open" and (args.poses is not None or args.part not in ("motions", "all")):
+        parser.error("--swipe-hand is for the swipes: use it with --part motions or all")
     configure_logging("WARNING")
 
     settings = load_settings()
     try:
-        segments, steps = build(args.part, settings.camera.mirror, args.poses)
+        segments, steps = build(args.part, settings.camera.mirror, args.poses, args.swipe_hand)
     except ValueError as error:
         parser.error(str(error))
     part = args.part if args.poses is None else "poses-" + "-".join(sorted(args.poses))
+    if args.swipe_hand != "open":
+        part += f"-{args.swipe_hand}"
     stamp = time.strftime("%Y%m%d-%H%M%S")
     out = args.out or data_dir() / "recordings" / f"rec-{args.participant}-{part}-{stamp}.npz"
     hand = settings.control.dominant_hand.value.lower()
@@ -262,7 +279,8 @@ def main() -> int:
     print(f"About {length} of recording, at your own pace.")
     print(f"Use your {hand} hand (the mouse hand in Gestura's settings) and keep the whole hand in view.")
     print("Space starts each new gesture, R redoes the current step, Esc stops and keeps finished steps.")
-    return run_guided(steps, segments, out, {"participant": args.participant, "part": part})
+    meta = {"participant": args.participant, "part": part, "swipe_hand": args.swipe_hand}
+    return run_guided(steps, segments, out, meta)
 
 
 if __name__ == "__main__":

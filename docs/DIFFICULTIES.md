@@ -466,3 +466,19 @@ At thresholds 0.6 and 0.75 the replay-speed model finds 2 more swipes and fires 
 
 **P2's first session.** Its down swipes 1-5 are still missed, though every down swipe of P2's second session was found. In the first session, the wrist moved 0.03-0.06 of the image while the fingertips moved 0.36-0.46; in the second, the wrist moved 0.06-0.10.
 
+## 2026-12-07 · Trial: swiping while pointing
+
+**Why.** The unasked swipes are real swipe-sized movements, so no amount of open-hand data separates a swipe that was meant from one that wasn't. A held hand shape could: the swipe counts only if the hand was pointing (index up, thumb folded over the middle finger) just before it. The pose is checked before the swipe rather than during it, because the pose model reads moving hands badly: in the open-hand swipes, 0.6% of the frames are named open palm and 63% middle pinch.
+
+**What the gate does on today's recordings** (round 9, threshold 0.6, no pointing anywhere in them). The gate: within 1.5 s before the swipe, a 0.3 s span where the pose model named `point` in 80% of the frames.
+
+| | Without the gate | With it | With it, point at confidence >= 0.995 |
+|---|---|---|---|
+| Unasked swipes (tests, skipped segments included) | 55 | 25 | 8 |
+| Open-hand swipes that would pass (should be none) | | 23 of 96 | 7 of 96 |
+| False swipes in normal use | 2 | 2 | 2 |
+
+So the gate leaks. The pose model has no "none of these" class, and it names the open hand held still before a swipe middle pinch (54-98% of those frames) or point (22-36% in P1's sessions, mostly at confidence 0.995 or more). Real pointing is named point at 0.995 or more in 100% of the test sessions' point frames, so a confidence bar costs nothing there, but it is not enough. Both false swipes in the mouse-use capture pass every version of the gate: the hand was named point before them.
+
+**The trial session** (`--part motions --swipe-hand point`) measures what can't be measured on open-hand data: whether a hand held pointing before a swipe is read as point, whether the current swipe model finds pointing swipes, and the same gate numbers on swipes that really were pointing. If pointing is adopted, the pose model will also need examples of hands that are none of the poses (a hand held ready to swipe, hands in motion), so it can stop naming them point.
+
