@@ -109,7 +109,7 @@ python tools/build_dataset.py --data D:/other/Gestura --out D:/datasets   # reco
   - **`none` windows** are taken every 0.1 s from movements that must not count as swipes. None of them crosses into another segment.
     - Inside `idle`, `no_swipe` and pose segments: hands still, or moving without swiping.
     - **The hand coming back** after each swipe: windows ending from 0.2 s after the return began to the end of the segment (in a row, to where the next swipe starts). The first models, which never saw a return as `none`, detected many returns as swipes the other way.
-    - **The pauses between steps** (`segment` = -1), when `motion` is used: the user moving into place, resting, reading. Only windows entirely inside one pause are used.
+    - **The pauses between steps** (`segment` = -1), when `motion` is used: the user moving into place, resting, reading. Only windows entirely inside one pause are used, and not the pause right after a row: people keep swiping there after the row's time is up.
     - The output lists how many came from returns and from pauses.
   - Swipes that moved less than 0.08 of the image, or where the hand was out of view too long, are listed in the output rather than used.
 - **Groups.** Each sample keeps a group `<participant>/<session>/<segment>` (the session is the recording's start time, e.g. `P1/20261205-205823/fist/thumb_over/move`), so evaluation can hold out whole segments, sessions or people. Frames of one segment are nearly identical, so splitting them would inflate the scores. Pause windows use `pause<n>` as the segment.
@@ -141,7 +141,7 @@ python tools/evaluate_models.py --models D:/Downloads --json report.json
 Cross-validation inside one session overestimates: the first pose model scored 100% on its own session and 32% on another (DIFFICULTIES.md). So the `[[test]]` entries of `dataset/recordings.toml` list recordings that are never trained on, and this tool replays them frame by frame through `gestura.application.gesture_recognition`, the same classes the app uses, with the same swipe rule (probability ≥ 0.9, 800 ms cooldown, a `none` in between, and the index held up just before: within 1.5 s, a 0.3 s span where the pose model named `point`, `pinch_middle` or `pinch_index` in 80% of the frames). `use` says what to measure:
 
 - `pose`: the share of frames named right, per segment and per class, and the hand-written rules' share for the poses they know (open palm, fist, point). In recordings of pointing swipes, the hand held still before each swipe is a class of its own, `held to swipe`, right when named one of the gate's poses;
-- `motion`: cued swipes found in the right direction, missed, or with a wrong extra direction, and swipes found where none was asked (in `idle`, `no_swipe`, between steps);
+- `motion`: cued swipes found in the right direction, missed, or with a wrong extra direction, and swipes found where none was asked (in `idle`, `no_swipe`, between steps). Swipes in dropped attempts are not scored, nor are swipes going a row's way in the pause right after it, where people keep swiping after the row's time is up;
 - `natural`: swipes per minute during normal hand use (the tuning captures), where every one is a false alarm.
 
 `skip` lists segments known to be held wrongly, which would otherwise count against the model, as names or shell-style patterns (`relaxed/*`, `swipe_*/idle*`). It works the same in `[[recording]]` entries, where it keeps such segments, or ones recorded under an older definition of a pose, out of training.

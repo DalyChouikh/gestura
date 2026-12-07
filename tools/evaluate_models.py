@@ -149,13 +149,27 @@ def _in_segment(rec: Recording, i: int, t: int) -> bool:
     return len(times) > 0 and times[0] <= t <= times[-1] + _LATE_MS
 
 
+def _after_row_its_way(rec: Recording, t: int, label: str) -> bool:
+    """Is ``t`` in the pause right after a row of swipes, and ``label`` the row's direction? People keep swiping after
+    the row's time is up (docs/DIFFICULTIES.md, 2026-12-07), so such a swipe was most likely made."""
+    k = int(np.clip(np.searchsorted(rec.t_ms, t), 0, len(rec.t_ms) - 1))
+    if rec.segment[k] != NO_SEGMENT:
+        return False
+    before = rec.segment[:k][rec.segment[:k] != NO_SEGMENT]
+    if not len(before) or before[-1] < 0:
+        return False
+    seg = rec.segments[int(before[-1])]
+    return seg.name.endswith(ROW_SUFFIX) and seg.label == label
+
+
 def evaluate_motion(
     rec: Recording, found: list[tuple[int, Recognition]], skip: frozenset[str] = frozenset()
 ) -> dict[str, Any]:
     """Cued swipes found, missed or joined by another direction, and swipes found where none was asked.
 
     Swipes inside attempts dropped with R, or inside skipped segments, are not scored: what was meant there is
-    unknown (measured: the swipes found in dropped attempts went the way of the step being redone).
+    unknown (measured: the swipes found in dropped attempts went the way of the step being redone). Nor are swipes
+    in the pause right after a row that go the row's way: the hand was often still swiping (team decision).
     """
     skipped = [i for i, s in enumerate(rec.segments) if is_skipped(s.name, skip)]
     k = np.clip(np.searchsorted(rec.t_ms, [t for t, _ in found]), 0, len(rec.t_ms) - 1)
@@ -164,6 +178,9 @@ def evaluate_motion(
         for (t, _), j in zip(found, k, strict=True)
         if rec.segment[j] == DISCARDED or any(_in_segment(rec, i, t) for i in skipped)
     }
+    after_rows = {t for t, r in found if t not in unscored and _after_row_its_way(rec, t, r.label)}
+    used_by_rows = {t for t, _ in found if any(_in_segment(rec, i, t) for i, s in enumerate(rec.segments))}
+    unscored |= after_rows - used_by_rows  # one found within _LATE_MS of the row's end still belongs to the row
     found = [(t, r) for t, r in found if t not in unscored]
     cued = [(i, s) for i, s in enumerate(rec.segments) if s.label.startswith("swipe_") and i not in skipped]
     hits, asked, missed, wrong = 0, 0, [], []
@@ -193,6 +210,7 @@ def evaluate_motion(
         "wrong_direction": wrong,
         "unasked": dict(extra),
         "not_scored": len(unscored),
+        "after_rows": len(after_rows - used_by_rows),
     }
 
 
@@ -303,7 +321,10 @@ def evaluate(
                 unasked = ", ".join(f"{n} in {w}" for w, n in m["unasked"].items()) or "none"
                 print(f"  swipes nobody asked for: {sum(m['unasked'].values())} ({unasked})")
                 if m["not_scored"]:
-                    print(f"  not scored (in dropped attempts or skipped steps): {m['not_scored']}")
+                    print(
+                        f"  not scored (in dropped attempts, skipped steps, or right after a row its way): "
+                        f"{m['not_scored']}, {m['after_rows']} of them after a row"
+                    )
             if "natural" in test.use:
                 n = result["natural"] = evaluate_natural(rec, found)
                 natural_swipes += n["swipes"]

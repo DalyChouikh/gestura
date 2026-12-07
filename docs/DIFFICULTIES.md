@@ -579,3 +579,5 @@ Round 10 with the wider gate, threshold 0.9, the whole test set:
 **Change.** The pause right after a row is no longer used for training (`build_dataset._after_row`): 20 pauses left out of round 11, of about 6,500 `none` windows from pauses. The evaluator still counts a swipe found there as not asked for; whether those should be scored like swipes in a dropped attempt (not scored) is a team decision, since it changes the bar.
 
 **Round 11 dataset** (`gestura-20261207-202249.npz`, P2's third pointing session added): `point` 4,694 samples; swipe windows 550 left, 533 right, 591 up, 395 down (179 from rows); `none` 21,253.
+
+**Decision (team): swipes after a row, going its way, are not scored.** In the pause right after a row, a swipe found in the row's direction is neither found nor unasked, like a swipe in a dropped attempt; one found the other way still counts as unasked (it is the hand coming back). Round 10 on the test set: 4 detections move out of the score (2 in each pointing test), and detected swipes that were asked for go from 90.9% (130/143) to 93.5% (130/139). Cued swipes found (92.9%) and the weakest pose (relaxed, 90.5%) don't change.

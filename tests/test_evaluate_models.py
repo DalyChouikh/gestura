@@ -88,6 +88,17 @@ def test_swipes_in_a_dropped_attempt_are_not_scored(tmp_path: Path) -> None:
     assert (result["detected"], result["not_scored"], result["unasked"]) == (1, 1, {"between steps": 1})
 
 
+def test_swipes_right_after_a_row_its_way_are_not_scored(tmp_path: Path) -> None:
+    rec = _record_row(tmp_path / "row.npz", pause_after=True)  # the row, then a pause where the hand swipes on
+    end = int(rec.t_ms[rec.segment == 0][-1])
+    right, left = Recognition("swipe_right", 0.99), Recognition("swipe_left", 0.99)
+    result = evaluate_motion(rec, [(end + 1000, right), (end + 2000, left)])
+    assert (result["not_scored"], result["after_rows"]) == (1, 1)
+    assert result["unasked"] == {"between steps": 1}  # the other way: the hand coming back, not a swipe made
+    result = evaluate_motion(rec, [(end + 100, right)])  # still the row's: found within _LATE_MS of its end
+    assert (result["found"], result["not_scored"]) == (1, 0)
+
+
 def test_manifest_tests(tmp_path: Path) -> None:
     path = tmp_path / "m.toml"
     path.write_text('[[recording]]\nfile = "a.npz"\nuse = ["pose"]\n[[test]]\nfile = "b.npz"\nuse = ["natural"]\n')
