@@ -446,3 +446,23 @@ A lower threshold trades one for the other: 0.75 gives 82.1% found and 82.1% ask
 
 **Round 9 dataset.** With P2's session: 330 left, 324 right, 334 up and 222 down windows (round 8: 198, 231, 225, 128), 74 swipes from rows. P2's first session stays a test: from now on it measures a new session of a person in training, no longer a person the models never saw.
 
+## 2026-12-07 · Round 9: P2's data helps; replay speeds don't
+
+**Result.** On the test recordings (threshold 0.9), the usual motion model and the one trained on copies replayed 0.6-1.6x as fast:
+
+| | Round 8 | Round 9 | Round 9, replay speeds |
+|---|---|---|---|
+| Each pose named right (weakest pose) | 92.8% (pinch index) | 92.6% (relaxed) | same pose model |
+| Cued swipes found | 68.4% (65/95) | 76.8% (73/95) | 72.6% (69/95) |
+| Detected swipes that were asked for | 89.0% (65/73) | 81.1% (73/90) | 78.4% (69/88) |
+| P1's clean session: found / unasked | 29/32 / 5 | 32/32 / 11 | 32/32 / 11 |
+| P2's first session found | 21/32 | 24/32 | 20/32 |
+| P1's old swipe session found | 15/31 | 17/31 | 17/31 |
+| False swipes in normal use | 0 in 2.8 min | 2 in 2.8 min | 2 in 2.8 min |
+
+At thresholds 0.6 and 0.75 the replay-speed model finds 2 more swipes and fires 4-5 more unasked ones: no better. The experiment is dropped from the notebook.
+
+**The unasked swipes are real movements.** Every unasked detection at 0.9 follows a hand movement of 0.12 of the image or more along its direction (median 0.25, cued swipes 0.26), so a minimum-movement check after the model would remove none of them. In P1's clean session, 9 of the 11 are between steps, where nothing was cued: three left swipes 1.1-1.3 s apart (0.32-0.38 of the image, 230-306 ms, like the cued ones), up swipes as fast as the cued ones, and slower down movements between them (355-387 ms), which look like the hand coming back. What was meant between steps is not recorded, so they stay counted as unasked.
+
+**P2's first session.** Its down swipes 1-5 are still missed, though every down swipe of P2's second session was found. In the first session, the wrist moved 0.03-0.06 of the image while the fingertips moved 0.36-0.46; in the second, the wrist moved 0.06-0.10.
+
