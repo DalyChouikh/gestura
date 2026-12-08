@@ -681,3 +681,23 @@ The settings hold on P2 and fail on P1. They are not the cause of P1's misses (d
 **P1's tight-point session for training (15:11, and a first try at 15:07 stopped after 7 left swipes).** All 76 steps. The thumb was folded in, 0.33-0.76 palm lengths from the index knuckle (median 0.52; the first try 0.42-0.48): tighter than any session trained on before, but not as tight as P1's confirming test (0.19-0.44), so the two overlap only at 0.33-0.44. Round 12, before training on it, with the fixed rule: 66 of 71 swipes found (missed: left and right 3-4, the "a bit slower" swipes, and one in the up row), 1 unasked, held to swipe 100%. So round 12 already took most of this session's swipes, unlike the test's.
 
 **Round 13 dataset** (`gestura-20261208-152031.npz`): `point` 5,914 samples (round 12: 4,694); swipe windows 669 left, 620 right, 687 up, 466 down; `none` 26,709.
+
+## 2026-12-08 · Round 13: P1's swipes mostly found, the point pose falls
+
+Round 13 trained on `gestura-20261208-152031.npz`; 13s is the speed variant, on the same data. Evaluated with the rule unchanged (threshold 0.95, opposite 2 s, wide gate), on the whole test set:
+
+| Check | Round 12 | Round 13 | Round 13s |
+|---|---|---|---|
+| Each pose named right (weakest) | 91.3% (relaxed) | 86.6% (point) | 86.6% (point) |
+| Cued swipes found | 89.3% (250/280) | 94.6% (265/280) | 91.1% (255/280) |
+| Detected swipes that were asked for | 94.7% (250/264) | 92.7% (265/286) | 94.1% (255/271) |
+| P1's confirming test, found | 44/67 | **60/67** | 51/67 |
+| False swipes in normal use | 2 in 2.8 min | 2 in 2.8 min | 2 in 2.8 min |
+
+All three checks fail. P1's confirming test is no longer a clean check: round 12's misses on it are why the tight-point session was recorded. Nothing was tuned on it, but the remedy was chosen after looking at it.
+
+**Swipes.** Training on P1's tight point took P1's confirming test from 44 to 60 of 67, far beyond retraining noise (1-2 swipes). P2's confirming test stays at 73 of 73. The 7 still missed in P1's test are mostly the "a bit slower" swipes: the best probability of the asked direction was 0.77 and 0.76 in right 3-4, 0.19 and 0.69 in up 3-4, 0.84 in up 1, 0.94 in right 7 and down 5. Slow swipes are exactly what the 0.95 threshold was set to reject (slow pointing sweeps reached 0.90-0.93), so they meet the design conflict above. Unasked detections went from 14 to 21: 16 outside any cue (P2's 173718 session 3 to 6, P1's confirming test 4 to 5) and 5 going the wrong way in a cued swipe (3 before). The speed variant finds fewer of P1's swipes (51) and isn't better on unasked ones.
+
+**The point pose.** `point` fell from 96.6% to 86.6%, all of it in the first, too-fast session (`rec-P1-all-20261205-203736`): 147 of 292 frames named right, against 250-258 in rounds 10-12. The other two test sessions with points are unchanged (421/421, 377/378). The missed frames were named `pinch_middle`. In them the thumb tip touches the middle fingertip (0.12-0.19 palm lengths in `point/move`) with the middle finger curled (middle reach 0.49-0.74); trained middle pinches have the middle finger half open (reach 1.03-1.60, 5th to 95th percentile). It isn't one network's luck: each of round 13's five networks names 101, 125, 128, 171 and 249 of the 292 point, round 12's 229-268, so four of five are below every round-12 network. The cause isn't found. The new data should, if anything, have helped: round 13 has 372 training points with the thumb under 0.2 from the middle tip and the middle curled (round 12: 95), and the middle pinches are the same.
+
+In use this matters more than the swipes: `pinch_middle` is an action of its own, so a point read as a middle pinch triggers it. For swipes it doesn't matter (the gate takes both).
