@@ -90,12 +90,15 @@ def test_the_way_back_is_ignored_for_opposite_ms() -> None:
     assert labels(0, 40) == ["swipe_right", "swipe_left"]  # without the rule, the way back counts
     assert labels(2500, 40) == ["swipe_right"]  # back 1.6 s later: ignored
     assert labels(2500, 90) == ["swipe_right", "swipe_left"]  # back 3.2 s later: a new swipe
+    by_default = SwipeDetector(_SwipeModel(), mirrored=True)  # the app's rule ignores a way back 1.6 s later
+    assert [r.label for _, r in _feed(by_default, _swipe_and_back(40))] == ["swipe_right"]
     with pytest.raises(ValueError, match="opposite_ms"):
         SwipeDetector(_SwipeModel(), mirrored=True, opposite_ms=-1)
 
 
 def test_below_the_threshold_nothing_counts() -> None:
     assert _feed(SwipeDetector(_SwipeModel(confidence=0.85), mirrored=True, threshold=0.9), _swipe()) == []
+    assert _feed(SwipeDetector(_SwipeModel(confidence=0.93), mirrored=True), _swipe()) == []  # default 0.95
 
 
 def test_a_still_hand_never_swipes() -> None:

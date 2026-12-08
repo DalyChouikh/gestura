@@ -4,11 +4,11 @@ The inputs are computed by ``gestura.domain.features``, exactly as in training. 
 in ``tools/evaluate_models.py``, so the evaluation numbers describe what the app does.
 
 Swipe decisions, measured by replaying recordings the model never trained on (docs/DIFFICULTIES.md):
-- a swipe counts when the model gives it at least ``threshold`` probability;
+- a swipe counts when the model gives it at least ``threshold`` probability (0.95 by default);
 - after a swipe, the next one needs the model to have said "none" in between (re-arming) and ``cooldown_ms`` to
   have passed. Without re-arming, the end of the same movement, still inside the next window, counted again;
-- for ``opposite_ms`` after a swipe, the opposite direction doesn't count: bringing the hand back is the same
-  movement as a swipe the other way, and was most of the swipes nobody made;
+- for ``opposite_ms`` (2 s by default) after a swipe, the opposite direction doesn't count: bringing the hand back is
+  the same movement as a swipe the other way, and was most of the swipes nobody made;
 - with a ``PoseGate``, a swipe counts only if the hand held one of the swipe poses (index up) just before it. Swipes
   nobody made were real swipe-sized movements, so only a sign of intent separates them (docs/DIFFICULTIES.md,
   2026-12-07).
@@ -38,6 +38,11 @@ OPPOSITE = {
 #: index pinch's: one participant's did within an hour, and the gate missed 40 of 67 swipes (docs/DIFFICULTIES.md,
 #: round 10).
 SWIPE_POSES = ("point", "pinch_middle", "pinch_index")
+#: The swipe rule's defaults, chosen on round 12 (docs/DIFFICULTIES.md, 2026-12-08): at 0.9 with no opposite rule,
+#: slow sweeps of a pointing hand (probability 0.90-0.93) and the hand coming back counted as swipes. They were chosen
+#: while looking at the test recordings, so they are checked on new test recordings recorded before evaluating them.
+SWIPE_THRESHOLD = 0.95
+OPPOSITE_MS = 2000.0
 _MISSING = np.full((NUM_LANDMARKS, 3), np.nan, np.float32)
 _HISTORY_MARGIN_MS = 300  # frames kept beyond the window, for interpolating at its start
 
@@ -141,9 +146,9 @@ class SwipeDetector:
         model: GestureClassifier,
         *,
         mirrored: bool,
-        threshold: float = 0.9,
+        threshold: float = SWIPE_THRESHOLD,
         cooldown_ms: float = 800.0,
-        opposite_ms: float = 0.0,
+        opposite_ms: float = OPPOSITE_MS,
         gate: PoseGate | None = None,
     ) -> None:
         _check(model, (MOTION_STEPS, POSE_SIZE), "motion")

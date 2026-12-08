@@ -32,7 +32,15 @@ import numpy as np
 from build_dataset import MANIFEST, held_before_swipe, in_view, is_skipped, pose_label, swipe_extents
 from record_gestures import ROW_SUFFIX
 
-from gestura.application.gesture_recognition import SWIPE_POSES, PoseGate, PoseRecognizer, Recognition, SwipeDetector
+from gestura.application.gesture_recognition import (
+    OPPOSITE_MS,
+    SWIPE_POSES,
+    SWIPE_THRESHOLD,
+    PoseGate,
+    PoseRecognizer,
+    Recognition,
+    SwipeDetector,
+)
 from gestura.core.paths import data_dir
 from gestura.domain.geometry import hand_features
 from gestura.domain.gestures import Pose, RulePoseClassifier
@@ -261,7 +269,7 @@ def evaluate(
     *,
     threshold: float,
     cooldown_ms: float,
-    opposite_ms: float = 0.0,
+    opposite_ms: float = OPPOSITE_MS,
     gate: tuple[str, ...] | None = SWIPE_POSES,
     gate_confidence: float = 0.0,
     target: float = TARGET,
@@ -348,9 +356,9 @@ def main() -> int:
     parser.add_argument("--models", type=Path, default=data_dir() / "models", help="folder with gestura_*.npz")
     parser.add_argument("--manifest", type=Path, default=MANIFEST)
     parser.add_argument("--data", type=Path, default=data_dir(), help="folder the manifest paths are relative to")
-    parser.add_argument("--threshold", type=float, default=0.9, help="swipe probability needed")
+    parser.add_argument("--threshold", type=float, default=SWIPE_THRESHOLD, help="swipe probability needed")
     parser.add_argument("--cooldown", type=float, default=800.0, help="ms after a swipe before the next one")
-    parser.add_argument("--opposite", type=float, default=0.0, help="ms after a swipe its opposite is ignored")
+    parser.add_argument("--opposite", type=float, default=OPPOSITE_MS, help="ms after a swipe its opposite is ignored")
     parser.add_argument(
         "--gate",
         default=",".join(SWIPE_POSES),
