@@ -9,7 +9,8 @@ import pytest
 from evaluate_models import HELD, against_target, evaluate_motion, evaluate_natural, evaluate_poses, load_tests
 
 from gestura.application.gesture_recognition import PoseRecognizer, Recognition
-from gestura.infrastructure.recordings import DISCARDED, Recording
+from gestura.domain.hand import Handedness, TrackingResult
+from gestura.infrastructure.recordings import DISCARDED, LabelKind, Recording, RecordingWriter, Segment
 from test_build_dataset import PAUSE_S, ROW_SWIPES, _record, _record_row
 from test_gesture_recognition import _PoseModel
 
@@ -39,6 +40,20 @@ def test_a_missed_swipe(tmp_path: Path) -> None:
     result = evaluate_motion(rec, [(_time_in(rec, 2), Recognition("swipe_up", 0.99))])
     assert result["found"] == 0
     assert result["missed"] == ["swipe_right/1"]
+
+
+def test_steps_a_stopped_session_never_reached_are_not_asked(tmp_path: Path) -> None:
+    rec = _record(tmp_path / "r.npz")
+    writer = RecordingWriter(
+        (*rec.segments, Segment("swipe_left/1", "swipe_left", LabelKind.MOTION, 2.0, "")), Handedness.RIGHT
+    )
+    hands = rec.hands()
+    for k, t in enumerate(rec.t_ms):  # the same frames, the last step listed but never recorded
+        writer.add(TrackingResult(int(t), (hands[k],) if hands[k] is not None else (), 5.0), int(rec.segment[k]))
+    writer.save(tmp_path / "stopped.npz", rec.meta)
+    stopped = Recording.load(tmp_path / "stopped.npz")
+    result = evaluate_motion(stopped, [(_time_in(stopped, 2), Recognition("swipe_right", 0.99))])
+    assert (result["cued"], result["found"], result["missed"]) == (1, 1, [])
 
 
 def test_each_swipe_of_a_row_counts(tmp_path: Path) -> None:

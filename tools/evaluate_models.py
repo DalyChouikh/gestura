@@ -190,7 +190,13 @@ def evaluate_motion(
     used_by_rows = {t for t, _ in found if any(_in_segment(rec, i, t) for i, s in enumerate(rec.segments))}
     unscored |= after_rows - used_by_rows  # one found within _LATE_MS of the row's end still belongs to the row
     found = [(t, r) for t, r in found if t not in unscored]
-    cued = [(i, s) for i, s in enumerate(rec.segments) if s.label.startswith("swipe_") and i not in skipped]
+    # a session stopped early lists steps it never reached: they hold no frames and nothing was asked there
+    recorded = set(np.unique(rec.segment).tolist())
+    cued = [
+        (i, s)
+        for i, s in enumerate(rec.segments)
+        if s.label.startswith("swipe_") and i not in skipped and i in recorded
+    ]
     hits, asked, missed, wrong = 0, 0, [], []
     used: set[int] = set()
     extra: Counter[str] = Counter()
@@ -272,11 +278,15 @@ def evaluate(
     opposite_ms: float = OPPOSITE_MS,
     gate: tuple[str, ...] | None = SWIPE_POSES,
     gate_confidence: float = 0.0,
+    gate_hold_ms: float = 300.0,
+    gate_still: float | None = None,
+    gate_keep_ms: float = 0.0,
     target: float = TARGET,
 ) -> dict[str, Any]:
     """``gate``: the poses, one of which held before a swipe makes it count (None: any), named at ``gate_confidence``
-    or more. The hand held before pointing swipes is scored right when named one of them (``SWIPE_POSES`` without a
-    gate)."""
+    or more, for ``gate_hold_ms``, still (``gate_still``) if given; the gate stays open ``gate_keep_ms`` after a swipe
+    (``PoseGate``). The hand held before pointing swipes is scored right when named one of them (``SWIPE_POSES``
+    without a gate)."""
     pose_model = GestureModel.load(models / "gestura_pose.npz")
     motion_model = GestureModel.load(models / "gestura_motion.npz")
     for model in (pose_model, motion_model):  # a model trained on an older dataset than meant was caught here once
@@ -295,6 +305,9 @@ def evaluate(
             "opposite_ms": opposite_ms,
             "gate": list(gate) if gate is not None else None,
             "gate_confidence": gate_confidence,
+            "gate_hold_ms": gate_hold_ms,
+            "gate_still": gate_still,
+            "gate_keep_ms": gate_keep_ms,
         },
         "tests": {},
     }
@@ -319,7 +332,14 @@ def evaluate(
                 opposite_ms=opposite_ms,
                 gate=None
                 if gate is None
-                else PoseGate(PoseRecognizer(pose_model, mirrored=rec.mirrored), gate, confidence=gate_confidence),
+                else PoseGate(
+                    PoseRecognizer(pose_model, mirrored=rec.mirrored),
+                    gate,
+                    confidence=gate_confidence,
+                    hold_ms=gate_hold_ms,
+                    still=gate_still,
+                    keep_ms=gate_keep_ms,
+                ),
             )
             found = detect(rec, detector)
             if "motion" in test.use:
@@ -365,6 +385,9 @@ def main() -> int:
         help="poses (comma-separated), one of which held before a swipe makes it count; 'none': any",
     )
     parser.add_argument("--gate-confidence", type=float, default=0.0, help="pose probability the gate needs")
+    parser.add_argument("--gate-hold", type=float, default=300.0, help="ms the gate's pose must be held")
+    parser.add_argument("--gate-still", type=float, help="the hand still while held: knuckle box, image fraction")
+    parser.add_argument("--gate-keep", type=float, default=0.0, help="ms the gate stays open after a swipe")
     parser.add_argument("--target", type=float, default=TARGET, help="share each check must reach")
     parser.add_argument("--json", type=Path, help="also write the full report here")
     args = parser.parse_args()
@@ -379,6 +402,9 @@ def main() -> int:
             opposite_ms=args.opposite,
             gate=None if args.gate == "none" else tuple(p.strip() for p in args.gate.split(",") if p.strip()),
             gate_confidence=args.gate_confidence,
+            gate_hold_ms=args.gate_hold,
+            gate_still=args.gate_still,
+            gate_keep_ms=args.gate_keep,
             target=args.target,
         )
     except (OSError, ValueError, KeyError, ModelError) as exc:

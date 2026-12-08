@@ -701,3 +701,36 @@ All three checks fail. P1's confirming test is no longer a clean check: round 12
 **The point pose.** `point` fell from 96.6% to 86.6%, all of it in the first, too-fast session (`rec-P1-all-20261205-203736`): 147 of 292 frames named right, against 250-258 in rounds 10-12. The other two test sessions with points are unchanged (421/421, 377/378). The missed frames were named `pinch_middle`. In them the thumb tip touches the middle fingertip (0.12-0.19 palm lengths in `point/move`) with the middle finger curled (middle reach 0.49-0.74); trained middle pinches have the middle finger half open (reach 1.03-1.60, 5th to 95th percentile). It isn't one network's luck: each of round 13's five networks names 101, 125, 128, 171 and 249 of the 292 point, round 12's 229-268, so four of five are below every round-12 network. The cause isn't found. The new data should, if anything, have helped: round 13 has 372 training points with the thumb under 0.2 from the middle tip and the middle curled (round 12: 95), and the middle pinches are the same.
 
 For swipes it doesn't matter (the gate takes both). It will matter once the pose model drives actions: today the right click still comes from the hand-written thumb-to-middle-tip distance (`mouse_control`), but a point read as a middle pinch would then trigger the middle pinch's action.
+
+## 2026-12-09 · A hold-still swipe mode, measured
+
+**The idea.** Swipes count only after the hand held a point still, and the gate stays open for a row of them; cursor movement never arms it. In the app the cursor would freeze while the mode is on. Two options added to the swipe gate, off by default: `still` (the knuckle centre inside a box of that size, image fraction, over the hold) and `keep_ms` (the gate stays open after a counted swipe, for rows). The evaluator takes `--gate-hold`, `--gate-still` and `--gate-keep`.
+
+**Without the motion model, on the training recordings.** For every swipe-sized movement (a rise of 0.12 of the image or more along one direction, 10-90% in 1 s or less): how long before it the hand ended a still hold named one of the entry poses by the round 13 pose model. 134 single cued swipes, 16 first swipes of rows, 945 movements that weren't cued swipes (no-swipe sessions, pauses, idle steps):
+
+| Entry | Hold | Still box | Cued kept | Row starts kept | Other movements let through |
+|---|---|---|---|---|---|
+| point or a pinch (today's gate, no stillness) | 300 ms | - | 134 | 16 | 328 |
+| point or a pinch | 500 ms | 0.03 | 134 | 16 | 130 |
+| point only, no stillness | 300 ms | - | 134 | 16 | 77 |
+| point only | 500 ms | 0.05 | 134 | 16 | 46 |
+| point only | 700 ms | 0.05 | 134 | 16 | 33 |
+| point only | 1000 ms | 0.03 | 133 | 14 | 12 |
+
+(hold ending at most 1.5 s before the movement's onset). With today's gate, all 54 of the pinch drags in the no-swipe sessions pass: the hand aims still, pinches, drags. With point only and a 500 ms still hold, none do, and none of the cursor steps' 26. Bias: the held points of these sessions are pose training data, so the pose model names them point at 100%; on the test, a held point drifting into a pinch shape (round 10) would close a point-only gate.
+
+**With the motion model, on sessions the model never trained on.** Round 11 never saw P1's tight-point sessions nor the last three no-swipe sessions; round 12 never saw the tight-point ones. 78 cued swipes:
+
+| Gate | Threshold | Round 11: found / unasked | Round 12: found / unasked |
+|---|---|---|---|
+| today's | 0.6 | 77 / 14 | 77 / 5 |
+| today's | 0.8 | 76 / 7 | 77 / 3 |
+| today's | 0.95 | 73 / 3 | 73 / 2 |
+| point, still 500 ms (box 0.05), open 2 s after a swipe | 0.6 | 77 / 2 | 77 / 1 |
+| same | 0.8 | 76 / 1 | 77 / 1 |
+| same | 0.95 | 73 / 1 | 73 / 1 |
+| point, still 700 ms | 0.9 | 74 / 1 | **66** / 1 |
+
+With a 700 ms hold, round 12 lost the whole up row (10 swipes): a row's swipes count only if its first one opened the gate. A 500 ms hold doesn't have that problem here. Between 0.6 and 0.8 the held-out sessions don't choose (one more swipe found, one more unasked); 0.8 keeps more margin against the 46 movements the gate lets through.
+
+**Settings fixed for the test, before running it:** gate `point`, hold 500 ms, still box 0.05, open 2 s after a swipe, threshold 0.8, opposite 2 s, cooldown 800 ms. The app's defaults don't change until the team decides on the mode. The test set was looked at before (P1's confirming test is no longer clean, see round 13), but not for choosing these.

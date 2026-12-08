@@ -183,6 +183,36 @@ def test_the_gate_can_require_a_confident_pose() -> None:
         _gated(share=0)
 
 
+def _open_swipe() -> list[tuple[float, frozenset[str]]]:
+    return [(x, OPEN) for x in _swipe(still_frames=0) if x is not None]
+
+
+def test_the_gate_can_require_a_still_hand() -> None:
+    drifting = [(0.3 + 0.004 * k, FIST) for k in range(15)]  # the fist held, drifting 0.04 in 0.3 s
+    frames = [(0.3, OPEN)] * 25 + drifting + _open_swipe()
+    assert len(_feed_shapes(_gated(), frames)) == 1  # without the option, a moving hand arms the gate
+    assert len(_feed_shapes(_gated(still=0.05), frames)) == 1
+    assert _feed_shapes(_gated(still=0.02), frames) == []
+    assert len(_feed_shapes(_gated(still=0.02), _held_then_swipe(15))) == 1  # held still
+    with pytest.raises(ValueError, match="still"):
+        _gated(still=0)
+
+
+def test_the_gate_can_stay_open_after_a_swipe() -> None:
+    again = [(0.3, OPEN)] * 30 + _open_swipe()
+    frames = _held_then_swipe(15)[:-20] + again  # back to the start, then a second swipe without holding the fist
+
+    def labels(keep_ms: float) -> list[str]:
+        gate = PoseGate(PoseRecognizer(_PoseModel(), mirrored=True), ("fist",), keep_ms=keep_ms)
+        detector = SwipeDetector(_SwipeModel(), mirrored=True, opposite_ms=10_000, gate=gate)
+        return [r.label for _, r in _feed_shapes(detector, frames)]
+
+    assert labels(0) == ["swipe_right"]  # the fist was held over 1.5 s before the second swipe
+    assert labels(3000) == ["swipe_right", "swipe_right"]
+    with pytest.raises(ValueError, match="keep_ms"):
+        _gated(keep_ms=-1)
+
+
 def test_the_gate_takes_any_of_several_poses() -> None:
     assert len(_feed_shapes(_gated(("point", "fist")), _held_then_swipe(15))) == 1
     assert _feed_shapes(_gated(("point", "pinch_middle")), _held_then_swipe(15)) == []

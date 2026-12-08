@@ -44,6 +44,7 @@ SWIPE_POSES = ("point", "pinch_middle", "pinch_index")
 SWIPE_THRESHOLD = 0.95
 OPPOSITE_MS = 2000.0
 _MISSING = np.full((NUM_LANDMARKS, 3), np.nan, np.float32)
+_KNUCKLES = [5, 9, 13, 17]  # the knuckle centre: where the hand is, whatever the fingers do
 _HISTORY_MARGIN_MS = 300  # frames kept beyond the window, for interpolating at its start
 
 
@@ -87,6 +88,10 @@ class PoseGate:
     ``lookback_ms`` before ``t_ms``, some span of ``hold_ms`` (at least 80% of it covered by frames with a hand) had
     the pose model name one of ``poses``, at ``confidence`` or more, in at least ``share`` of those frames.
 
+    With ``still``, the hand must also have been still in that span: its knuckle centre inside a box of ``still``
+    (image fraction, both axes). With ``keep_ms``, the gate stays open that long after each swipe that counted
+    (``swiped``), so swipes in a row, the hand coming back between them, count without holding still each time.
+
     The pose is checked before the swipe, not during it: the pose model reads moving hands badly (0.6% of the frames
     of open-hand swipes were named open palm), and a held, still pointing hand was named point in 100% of them.
     """
@@ -100,42 +105,68 @@ class PoseGate:
         hold_ms: float = 300.0,
         share: float = 0.8,
         confidence: float = 0.0,
+        still: float | None = None,
+        keep_ms: float = 0.0,
     ) -> None:
         if isinstance(poses, str) or not poses:
             raise ValueError("poses must be a collection of pose names, not empty")
         if lookback_ms <= 0 or hold_ms <= 0 or not 0 < share <= 1 or not 0 <= confidence <= 1:
             raise ValueError("lookback_ms and hold_ms > 0, share in (0, 1], confidence in [0, 1]")
+        if (still is not None and still <= 0) or keep_ms < 0:
+            raise ValueError("still > 0 (or None), keep_ms >= 0")
         self._recognizer = recognizer
         self.poses = frozenset(poses)
         self._lookback_ms = lookback_ms
         self._hold_ms = hold_ms
         self._share = share
         self._confidence = confidence
-        self._frames: deque[tuple[int, bool]] = deque()  # (time, named one of the poses), frames with a hand only
+        self._still = still
+        self._keep_ms = keep_ms
+        self._last_swipe_ms = -np.inf
+        # (time, named one of the poses, knuckle centre x, y), frames with a hand only
+        self._frames: deque[tuple[int, bool, float, float]] = deque()
 
     def reset(self) -> None:
         self._frames.clear()
+        self._last_swipe_ms = -np.inf
 
     def update(self, t_ms: int, hand: Hand | None) -> None:
         if hand is not None:
             r = self._recognizer.recognize(hand)
-            self._frames.append((t_ms, r.label in self.poses and r.confidence >= self._confidence))
+            x, y = hand.landmarks[_KNUCKLES, :2].mean(axis=0)
+            self._frames.append((t_ms, r.label in self.poses and r.confidence >= self._confidence, float(x), float(y)))
         while self._frames and t_ms - self._frames[0][0] > self._lookback_ms:
             self._frames.popleft()
 
+    def swiped(self, t_ms: int) -> None:
+        """A swipe counted at ``t_ms``: with ``keep_ms``, the gate stays open after it."""
+        self._last_swipe_ms = t_ms
+
     def held(self, t_ms: int) -> bool:
-        frames = [(t, ok) for t, ok in self._frames if t_ms - self._lookback_ms <= t <= t_ms]
+        if t_ms - self._last_swipe_ms <= self._keep_ms:
+            return True
+        frames = [f for f in self._frames if t_ms - self._lookback_ms <= f[0] <= t_ms]
         first = 0
         named = 0  # frames named the pose in frames[first : last + 1], a span of at most hold_ms
-        for last, (t, ok) in enumerate(frames):
+        for last, (t, ok, _, _) in enumerate(frames):
             named += ok
             while t - frames[first][0] > self._hold_ms:
                 named -= frames[first][1]
                 first += 1
             n = last - first + 1
-            if t - frames[first][0] >= 0.8 * self._hold_ms and named >= self._share * n:
+            if (
+                t - frames[first][0] >= 0.8 * self._hold_ms
+                and named >= self._share * n
+                and self._is_still(frames[first : last + 1])
+            ):
                 return True
         return False
+
+    def _is_still(self, span: list[tuple[int, bool, float, float]]) -> bool:
+        if self._still is None:
+            return True
+        xy = np.array([(x, y) for _, _, x, y in span])
+        return bool((xy.max(axis=0) - xy.min(axis=0)).max() < self._still)
 
 
 class SwipeDetector:
@@ -208,4 +239,6 @@ class SwipeDetector:
             return None  # a swipe-like movement made without holding a swipe pose first
         self._last_swipe_ms = t_ms
         self._last_label = label
+        if self._gate is not None:
+            self._gate.swiped(t_ms)
         return Recognition(label, float(probs[best]))
