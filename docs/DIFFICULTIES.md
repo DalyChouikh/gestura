@@ -734,3 +734,17 @@ For swipes it doesn't matter (the gate takes both). It will matter once the pose
 With a 700 ms hold, round 12 lost the whole up row (10 swipes): a row's swipes count only if its first one opened the gate. A 500 ms hold doesn't have that problem here. Between 0.6 and 0.8 the held-out sessions don't choose (one more swipe found, one more unasked); 0.8 keeps more margin against the 46 movements the gate lets through.
 
 **Settings fixed for the test, before running it:** gate `point`, hold 500 ms, still box 0.05, open 2 s after a swipe, threshold 0.8, opposite 2 s, cooldown 800 ms. The app's defaults don't change until the team decides on the mode. The test set was looked at before (P1's confirming test is no longer clean, see round 13), but not for choosing these.
+
+**Test result: the swipe mode fails, and does worse than today's rule.** Round 13 with the fixed settings, on the whole test set:
+
+| Check | Today's rule (0.95, wide gate) | Swipe mode (0.8, point held still) |
+|---|---|---|
+| Held to swipe | 98.6% | 80.9% |
+| Cued swipes found | 94.6% (265/280) | 78.9% (221/280) |
+| Detected swipes that were asked for | 92.7% (265/286) | 92.5% (221/239) |
+| P1 153000 / P2 173718 / P1 143143 / P2 144816, found | 71 / 61 / 60 / 73 | 71 / **16** / 61 / 73 |
+| False swipes in normal use | 2 in 2.8 min | 1 in 2.8 min |
+
+The failure is the one named before running it: P2's 173718 session, the loose sideways point. The hold is still (knuckle box median 0.028, p90 0.034 over each 1 s hold), but the round 13 pose model names that held hand `pinch_middle` in 63% of its frames, `pinch_index` in 18%, and `point` in 15%, so a point-only gate stays closed. Diagnosis only, not a new choice: with the wide entry and the same stillness, P2's session gives 51 of 67, still below today's 61, because a row whose first swipe doesn't count loses all of its swipes (up row 9 of 9). The mode removed few false swipes on the test (detections not asked for: 21 to 18) and didn't bring back P1's slow swipes (60 to 61 found): their best probabilities (0.19-0.77) are below 0.8, or the model reads them the wrong way (up 3 and 6 as down). Those misses are the motion model's, not the gate's.
+
+**So the mode isn't adopted.** The gate options stay in the code, off by default; the app's rule doesn't change. What the measurements point to instead: the pose model's line between point and middle pinch is unreliable in both directions (P1's first-session points read as middle pinch since round 13, P2's held point read as middle pinch here), and P1's slow swipes need the motion model to know them.
