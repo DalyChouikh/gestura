@@ -148,6 +148,16 @@ file = "recordings/rec-P2-motions-point-20261207-200934.npz"
 use = ["motion", "pose"]
 note = "P2's third pointing session, a folded point again (middle reach 0.70-0.99); round 10 found 64 of 66 swipes"
 
+[[recording]]
+file = "recordings/rec-P1-motions-point-20261208-151124.npz"
+use = ["motion", "pose"]
+note = "P1's tight point, thumb folded in (0.33-0.76 palm lengths out, median 0.52); round 12 found 66 of 71 swipes"
+
+[[recording]]
+file = "recordings/rec-P1-motions-point-20261208-150748.npz"
+use = ["motion", "pose"]
+note = "P1's first try at the tight point (thumb 0.42-0.48), stopped after 7 left swipes (kept, finished)"
+
 [[test]]
 file = "recordings/rec-P1-motions-point-20261207-153000.npz"
 use = ["motion", "pose"]
