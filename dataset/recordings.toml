@@ -133,6 +133,16 @@ file = "recordings/rec-P2-poses-pinch_index-thumbs_up-20261207-162757.npz"
 use = ["pose"]
 note = "P2's thumbs up (thumb out 0.89-1.16) and index pinches again; round 9 named 96.7% of the frames right"
 
+[[recording]]
+file = "recordings/rec-P1-poses-pinch_middle-point-20261209-003443.npz"
+use = ["pose"]
+note = "contact decides: points (thumb on the middle tip in 0% of frames), loose points (middle reach 0.82-1.06, 0-5%; round 13 named them pinch_middle in 100%), middle pinches; the 'middle curled' pinch wasn't curled (reach 1.03-1.16)"
+
+[[recording]]
+file = "recordings/rec-P2-poses-pinch_middle-point-20261209-004226.npz"
+use = ["pose"]
+note = "contact decides, P2: points (0-4%), loose points (reach 0.81-0.99, 0-3%; round 13 named them pinch_middle in 99%), middle pinches; the 'middle curled' pinch reach 0.89-0.99"
+
 # Pointing swipes. In these, "pose" means the point held still before each swipe (build_dataset.pose_label).
 
 [[recording]]
@@ -182,6 +192,16 @@ note = "P1's confirming test, recorded after the swipe rule was fixed; a tight p
 file = "recordings/rec-P2-motions-point-20261208-144816.npz"
 use = ["motion", "pose"]
 note = "P2's confirming test, recorded after the swipe rule was fixed (threshold 0.95, opposite 2 s): round 12 found 73 of 73"
+
+[[test]]
+file = "recordings/rec-P1-poses-pinch_middle-point-20261209-003930.npz"
+use = ["pose"]
+note = "contact decides, P1's test, recorded right after the training one: loose points (reach 0.86-1.14) round 13 named pinch_middle in 100%"
+
+[[test]]
+file = "recordings/rec-P2-poses-pinch_middle-point-20261209-004536.npz"
+use = ["pose"]
+note = "contact decides, P2's test, recorded right after the training one: loose points (reach 0.96-1.23) round 13 named pinch_middle in 93%"
 
 [[test]]
 file = "recordings/rec-P1-all-20261206-121009.npz"

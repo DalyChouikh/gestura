@@ -766,3 +766,10 @@ The tests' holds before swipes are not changed: "held to swipe" counts a middle 
 **Effect on round 13, measured after the decision:** `point` 95.5% instead of 86.6%. This comes only from the two test segments left out under the new definition, not from a better model; the weakest pose is relaxed again (91.4%). The model still reads `point/turn` of that session right in 58 of 97 frames.
 
 **Recorder.** The point instruction now says where the thumb goes ("over the middle finger but NOT on its tip"), and two variants were added: a loose point (middle finger half bent, thumb near it, not on its tip) and a middle pinch with the middle finger curled into the palm. The pointing-swipe instruction says "not on its tip" too.
+
+**The sessions (2026-12-09 00:34-00:48).** Each participant recorded `--poses point,pinch_middle` twice; the first goes to training, the second to the test, both recorded before evaluating anything. All 15 segments in each, the hand found in 100% of frames. Measured (thumb on the middle tip: the app's measure under 0.20):
+- points: thumb on the middle tip in 0-17% of frames; round 13 names them point in 100%;
+- loose points: middle reach 0.81-1.23 (medians), thumb on the tip in 0-29%; round 13 names them `pinch_middle` in 93-100% of frames. That is the confusion, reproduced in all four sessions;
+- the new "middle curled" pinch wasn't curled: middle reach 0.89-1.18 (medians), as high as the index-up pinch (0.97-1.17), not the 0.65 of P1's first-session hand. So the case of the thumb on a curled middle fingertip is still not in the data. They are kept as middle pinches.
+
+No point segment reaches the 30% contact rule. **Round 14 dataset** (`gestura-20261209-004928.npz`): `point` 7,300 samples (round 13: 5,914, less the holds left out under the contact rule), `pinch_middle` 6,293 (3,761); the motion data is unchanged.
