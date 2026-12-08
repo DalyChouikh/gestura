@@ -661,3 +661,19 @@ Round 12's slow-sweep false swipes have probability 0.90-0.93 (round 11's were 0
 **A design conflict behind the false swipes.** The app moves the cursor with the hand in any shape, and the index pinch clicks and drags; swipes are made pointing, and the gate takes point and both pinches. So every cursor movement with the index up arms swipes, and the gate can't separate the two. The remaining false swipes are all movements of a pointing hand.
 
 **Decision (team): threshold 0.95 and the 2 s opposite rule become the defaults** (`SWIPE_THRESHOLD`, `OPPOSITE_MS` in `gesture_recognition`, used by the detector and the evaluator), fixed before the confirming test sessions are evaluated. One new pointing motions session from each participant, never trained on, will check them; nothing is tuned on those sessions.
+
+## 2026-12-08 · The confirming test fails on P1
+
+**Recordings.** One pointing motions session from each participant (P1 14:31, P2 14:48), recorded after the swipe rule was pushed (0906d41) and evaluated with it unchanged: threshold 0.95, opposite 2 s, wide gate. All steps in both; never trained on.
+
+| Round 12, fixed rule | P1 | P2 | Both | Whole test set |
+|---|---|---|---|---|
+| Each pose named right | 100% | 100% | 100% | 91.3% (relaxed), FAIL |
+| Cued swipes found | 44/67 | **73/73** | 83.6% (117/140), FAIL | 89.3% (250/280), FAIL |
+| Detected swipes asked for | 4 unasked, 2 wrong way | 1 unasked | 94.4% (117/124), FAIL | 94.7% (250/264), FAIL |
+
+The settings hold on P2 and fail on P1. They are not the cause of P1's misses (diagnosis only, the rule stays fixed): at threshold 0.9 without the opposite rule round 12 finds 47 of 67, without the gate also 44 or 47, and round 10 finds 31. The motion model itself doesn't take P1's swipes today: the best probability of the asked direction was 0.35-0.80 in 4 of the 8 single right swipes (and 0.73-0.93 in 2 more), and 8 of 9 right swipes in the row were missed. Down swipes were all found (1.00).
+
+**What differed.** Size and speed were the same as in P1's earlier test (right swipes 0.21-0.33 of the image in 127-530 ms, against 0.17-0.28 in 93-464 ms). The hand was higher in the image (right swipes at y 0.58-0.65, against 0.76-0.81). And the point was tighter: the thumb tip was 0.19-0.44 palm lengths from the index knuckle (left and right swipes), the middle fingertip 0.55-0.70 from the wrist. In P1's earlier test the thumb was out (0.97-1.05), and in every pointing session trained on its median was 0.69-0.88, never under 0.51. P1 followed the recorder's instruction ("thumb folded over the middle finger") more closely than in any session the model learned from. This doesn't explain everything: left swipes 5-8, also with the thumb in (0.26-0.37), were all found at 1.00, while left 3-4 (0.27-0.29) were missed.
+
+**So the 95% on round 12 was not general.** The swipe model is sensitive to how the same person holds the pointing hand, and the training data covers a narrower range of points than people make. P2's thumb ranged 0.31-1.02 in this session, partly outside the trained range too, and every swipe was found, so the thumb alone isn't the whole explanation.

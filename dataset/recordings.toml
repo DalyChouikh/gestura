@@ -159,6 +159,16 @@ use = ["motion", "pose"]
 note = "P2's second pointing session: a looser, sideways point that round 9 named point in 17% of the frames"
 
 [[test]]
+file = "recordings/rec-P1-motions-point-20261208-143143.npz"
+use = ["motion", "pose"]
+note = "P1's confirming test, recorded after the swipe rule was fixed; a tight point (thumb 0.19-0.44 palm lengths out, trained points 0.51+): round 12 found 44 of 67"
+
+[[test]]
+file = "recordings/rec-P2-motions-point-20261208-144816.npz"
+use = ["motion", "pose"]
+note = "P2's confirming test, recorded after the swipe rule was fixed (threshold 0.95, opposite 2 s): round 12 found 73 of 73"
+
+[[test]]
 file = "recordings/rec-P1-all-20261206-121009.npz"
 use = ["pose"]  # its swipes were made with an open hand
 skip = [
