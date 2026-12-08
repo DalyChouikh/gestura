@@ -618,3 +618,44 @@ Round 11 also drops 2 of round 10's: a false down in P2's `swipe_up/idle8`, and 
 **No-swipe sessions for round 12 (P1 23:23, P2 23:19, and P2's first try at 23:18, stopped after the cursor step).** All 8 steps in both full sessions. Rounds 10, 11 and 11s find no swipe anywhere in them, with the gate or without it. Round 11's swipe probability (1 − p(none)) stayed at 0.00-0.19 in every step but `no_swipe/point`, where it reached 0.74 (P2) and 0.87 (P1), over 0.5 in 5% and 11% of the windows. So these sessions are mostly easy for the model; the pointing step is the part it can learn from. They didn't reproduce the test's false swipes while moving like a mouse or talking (p 0.93-0.99 there). In `no_swipe/pinch_drag`, the thumb was at the index tip in 100% of the frames and at the middle tip in none, again: the middle-pinch half of the instruction has now been skipped in four sessions out of four.
 
 **Round 12 dataset** (`gestura-20261207-233119.npz`, the three sessions added for training): `none` 24,413 windows (round 11: 21,253); poses and swipes unchanged.
+
+## 2026-12-08 · Round 12: the same false swipes, and settings fitted to the test
+
+Round 12 trained on `gestura-20261207-233119.npz` (round 11 plus the three no-swipe sessions); 12s is the speed variant, on the same data. Wide gate, threshold 0.9:
+
+| Check | Round 11 | Round 12 | Round 12s |
+|---|---|---|---|
+| Each pose named right (weakest) | 92.9% (relaxed) | 91.3% (relaxed) | 91.3% (relaxed) |
+| Cued swipes found | 95.0% (133/140) | **96.4% (135/140)** | 95.7% (134/140) |
+| Detected swipes that were asked for | 91.7% (133/145) | 91.2% (135/148) | 90.5% (134/148) |
+| False swipes in normal use | 2 in 2.8 min | 2 in 2.8 min | 2 in 2.8 min |
+
+The pose data didn't change between rounds 11 and 12, yet relaxed went from 92.9% to 91.3%: retraining alone moves a pose by about 1.6 points. Round 12 found all of P1's cued swipes and no longer fires while P1 talks. The other false swipes are the same events as in round 11: more "none" data from the no-swipe sessions didn't remove them.
+
+**The 13 detections not asked for**, traced one by one:
+- 2 real up flicks P2 made outside a cue: before `swipe_up/1` and right after it.
+- 3 slow movements while pointing: two left sweeps in P2's `no_swipe/point` (about 0.2 image widths per second for over a second) and P2's hand drifting back after `swipe_right/1`.
+- 1 slow up after `swipe_up/8` (0.15 in 0.6 s), most likely the hand getting into place.
+- 1 left in P1's `no_swipe/cursor` (rise 0.57 at 1.1 widths per second, as big as a swipe).
+- 1 up 1.8 s after a down detection, the hand coming back from a down flick made after the row.
+- 3 going the wrong way in a cued swipe: P1 in `swipe_right/4`, P2 twice in `swipe_up/row` (the hand coming back).
+- 2 in normal use (the mouse capture), the same as every round.
+
+**Movement speed doesn't separate them fairly.** Peak speed overlaps (cued p5 0.54, unasked median 0.56 widths per second). Rise time (10% to 90% of the movement, frames up to the detection only) is better: the unasked median is 644 ms against 130 ms for cued swipes. But real swipes in the pointing training sessions rise in up to 735 ms (round 10) and 804 ms (round 12). A cut-off set from those, about 750-800 ms, removes 2-3 unasked swipes from the test and leaves asked-for near 93%. The 700 ms cut-off that looks better on the test was fitted to it, so it isn't used.
+
+**Ignoring the opposite direction for 2 s after a swipe** (the detector's `opposite_ms`, off until now):
+
+| Round 12 | Found | Asked for |
+|---|---|---|
+| threshold 0.90 | 96.4% (135/140) | 91.2% (135/148) |
+| 0.90, opposite 1 s | 97.1% (136/140) | 91.9% (136/148) |
+| 0.90, opposite 2 s | 95.0% (133/140) | 93.0% (133/143) |
+| 0.90, opposite 2.5 s | 94.3% (132/140) | 93.0% (132/142) |
+| 0.93 | 95.7% (134/140) | 92.4% (134/145) |
+| 0.93, opposite 2 s | 94.3% (132/140) | 93.6% (132/141) |
+| 0.95 | 95.7% (134/140) | 94.4% (134/142) |
+| **0.95, opposite 2 s** | **95.0% (133/140)** | **95.0% (133/140)** |
+
+Round 12's slow-sweep false swipes have probability 0.90-0.93 (round 11's were 0.91-0.99, which is why a higher threshold didn't help there). Threshold 0.95 with a 2 s opposite rule passes both swipe checks, at exactly 95.0%: one detection less found, or one more unasked, and it fails. Both settings were chosen while looking at these tests, so this is not a clean result. It needs recordings not used to choose them. The opposite rule also has a cost in use: a swipe the other way within 2 s doesn't count (for example, next and straight back).
+
+**A design conflict behind the false swipes.** The app moves the cursor with the hand in any shape, and the index pinch clicks and drags; swipes are made pointing, and the gate takes point and both pinches. So every cursor movement with the index up arms swipes, and the gate can't separate the two. The remaining false swipes are all movements of a pointing hand.
