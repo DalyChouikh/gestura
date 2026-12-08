@@ -45,12 +45,18 @@ POSES = (
     Pose("open_palm", "OPEN PALM: fingers spread WIDE apart, palm to the camera"),
     Pose("fist", "FIST: all fingers closed, thumb folded over them", variant="thumb_over"),
     Pose("fist", "FIST: all fingers closed, thumb along the side", variant="thumb_side"),
-    Pose("point", "POINT: only the index up, other fingers folded"),
+    Pose("point", "POINT: only the index up, others folded, thumb over the middle finger but NOT on its tip"),
+    Pose("point", "POINT, loose: index up, middle finger half bent, thumb near it but NOT on its tip", variant="loose"),
     Pose("two_fingers", "V SIGN: index and middle up and apart, others folded"),
     Pose("pinch_index", "PINCH: thumb on the INDEX tip, other fingers curled", variant="curled"),
     Pose("pinch_index", "PINCH: thumb on the INDEX tip, other fingers open (OK sign)", variant="open"),
     Pose("pinch_middle", "PINCH: thumb on the MIDDLE tip, INDEX raised, ring and pinky curled", variant="index_up"),
     Pose("pinch_middle", "PINCH: thumb on the MIDDLE tip, INDEX raised, ring and pinky open", variant="index_up_open"),
+    Pose(
+        "pinch_middle",
+        "PINCH: thumb on the MIDDLE tip, middle finger curled into the palm, INDEX raised",
+        variant="middle_curled",
+    ),
     Pose("thumbs_up", "THUMBS UP: fist, thumb pointing to the ceiling"),
     Pose("thumbs_down", "THUMBS DOWN: fist, thumb pointing to the floor"),
     Pose(
@@ -64,6 +70,10 @@ POSES = (
 #: half-bent: between a fist (finger reach 0.4-0.8 palm lengths) and an open palm (1.6-2.2).
 #: The middle pinch keeps the index raised: with the index and middle tips together, the landmarks can't tell which
 #: one the thumb touches (pinch middle read as pinch index, docs/DIFFICULTIES.md, round 4).
+#: Point or middle pinch, contact decides (team decision, 2026-12-09): the thumb on the middle fingertip is a middle
+#: pinch however bent the middle finger is, as the app's right click reads it. The pose model had learned "middle
+#: finger half open" instead: it read a loose point as a middle pinch (63% of a held point's frames) and a point with
+#: the thumb on the curled middle tip as a point. Hence the loose point and the curled middle pinch.
 POSE_LABELS = tuple(dict.fromkeys(p.label for p in POSES))  # the pose model's classes, in order
 #: Each pose is recorded several times with a different movement, so the model sees it from many angles:
 #: (name, words, extra seconds). Turned hands were the weakest (72% when held out), so they get longer.
@@ -105,7 +115,10 @@ SWIPES = (
 )
 #: How the hand is held while swiping. Swipes are made pointing since 2026-12-07: the held hand shape tells a swipe
 #: that is meant from the same movement made without meaning it (docs/DIFFICULTIES.md). 'open' is the older way.
-SWIPE_HANDS = {"open": "with an open hand", "point": "pointing (index up, thumb folded over the middle finger)"}
+SWIPE_HANDS = {
+    "open": "with an open hand",
+    "point": "pointing (index up, thumb folded over the middle finger, not on its tip)",
+}
 #: Movements that are not swipes. The last four are the ones measured to fire swipes in the pauses between steps:
 #: the hand moved as far and as fast as a swipe while getting into place (docs/DIFFICULTIES.md, round 3).
 NO_SWIPE = (

@@ -7,7 +7,9 @@
 #   "pose" (each pose named right?), "motion" (cued swipes found, and swipes nobody made), "natural" (swipes nobody
 #   made during normal use).
 # `skip`, in either: segments left out, because they were held wrongly or under an older definition of the pose
-#   (measured, with the numbers next to them).
+#   (measured, with the numbers next to them). Point or middle pinch: contact decides (2026-12-09). A point segment
+#   whose thumb is on the middle tip (the app's right-click measure under 0.20) in 30% of its frames or more is left
+#   out, as the OK sign is for middle pinches. Not in the tests' holds before swipes, which count a middle pinch right.
 #
 # The first, too-fast session (recordings/rec-P1-all-20261205-203736.npz) is never trained on, see
 # docs/DIFFICULTIES.md. Its poses are a test, without the segments held wrongly.
@@ -151,11 +153,14 @@ note = "P2's third pointing session, a folded point again (middle reach 0.70-0.9
 [[recording]]
 file = "recordings/rec-P1-motions-point-20261208-151124.npz"
 use = ["motion", "pose"]
+# thumb on the middle tip (app's measure under 0.20) in 100% and 67% of frames: a middle pinch, contact decides
+skip = ["swipe_left/idle4", "swipe_left/idle5"]
 note = "P1's tight point, thumb folded in (0.33-0.76 palm lengths out, median 0.52); round 12 found 66 of 71 swipes"
 
 [[recording]]
 file = "recordings/rec-P1-motions-point-20261208-150748.npz"
 use = ["motion", "pose"]
+skip = ["swipe_left/idle*"]  # thumb on the middle tip in 100% of each hold's frames (0.09-0.17): a middle pinch
 note = "P1's first try at the tight point (thumb 0.42-0.48), stopped after 7 left swipes (kept, finished)"
 
 [[test]]
@@ -224,6 +229,8 @@ file = "recordings/rec-P1-all-20261205-203736.npz"
 use = ["pose"]
 skip = [
     "two_fingers/move",  # an L shape, not a V
+    # thumb on the middle tip (app's measure under 0.20) in 62% and 40% of frames: a middle pinch, contact decides
+    "point/move", "point/depth",
     "thumbs_up/move", "thumbs_up/depth", "thumbs_up/turn",  # fingers open (reach 1.24-1.67, folded is 0.67-1.30)
     "thumbs_down/move", "thumbs_down/depth", "thumbs_down/turn",  # thumb tip above its base in every one
     "open_palm/depth", "open_palm/turn",  # fingers curled (reach 0.63-1.15, an open palm is 1.6-2.2)

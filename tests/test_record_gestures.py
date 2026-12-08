@@ -73,3 +73,18 @@ def test_swipes_are_asked_pointing() -> None:
     assert asks
     assert all("pointing" in text for text in asks)
     assert not any("pointing" in step.text for step in open_steps if "SWIPE" in step.text)
+
+
+def test_point_and_middle_pinch_are_told_apart_by_contact() -> None:
+    segments, _ = build("all", mirrored=True, poses=frozenset({"point", "pinch_middle"}))
+    variants = {s.name.rsplit("/", 1)[0] for s in segments}
+    assert variants == {
+        "point",
+        "point/loose",
+        "pinch_middle/index_up",
+        "pinch_middle/index_up_open",
+        "pinch_middle/middle_curled",
+    }
+    points = [s.instruction for s in segments if s.label == "point"]
+    assert all("NOT on its tip" in text for text in points)  # a thumb on the middle tip is a middle pinch
+    assert all("MIDDLE tip" in s.instruction for s in segments if s.label == "pinch_middle")

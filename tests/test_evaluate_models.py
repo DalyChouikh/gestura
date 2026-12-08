@@ -47,9 +47,8 @@ def test_steps_a_stopped_session_never_reached_are_not_asked(tmp_path: Path) -> 
     writer = RecordingWriter(
         (*rec.segments, Segment("swipe_left/1", "swipe_left", LabelKind.MOTION, 2.0, "")), Handedness.RIGHT
     )
-    hands = rec.hands()
-    for k, t in enumerate(rec.t_ms):  # the same frames, the last step listed but never recorded
-        writer.add(TrackingResult(int(t), (hands[k],) if hands[k] is not None else (), 5.0), int(rec.segment[k]))
+    for k, (t, hand) in enumerate(zip(rec.t_ms, rec.hands(), strict=True)):  # the last step listed, never recorded
+        writer.add(TrackingResult(int(t), () if hand is None else (hand,), 5.0), int(rec.segment[k]))
     writer.save(tmp_path / "stopped.npz", rec.meta)
     stopped = Recording.load(tmp_path / "stopped.npz")
     result = evaluate_motion(stopped, [(_time_in(stopped, 2), Recognition("swipe_right", 0.99))])

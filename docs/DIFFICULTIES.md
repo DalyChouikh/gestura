@@ -748,3 +748,21 @@ With a 700 ms hold, round 12 lost the whole up row (10 swipes): a row's swipes c
 The failure is the one named before running it: P2's 173718 session, the loose sideways point. The hold is still (knuckle box median 0.028, p90 0.034 over each 1 s hold), but the round 13 pose model names that held hand `pinch_middle` in 63% of its frames, `pinch_index` in 18%, and `point` in 15%, so a point-only gate stays closed. Diagnosis only, not a new choice: with the wide entry and the same stillness, P2's session gives 51 of 67, still below today's 61, because a row whose first swipe doesn't count loses all of its swipes (up row 9 of 9). The mode removed few false swipes on the test (detections not asked for: 21 to 18) and didn't bring back P1's slow swipes (60 to 61 found): their best probabilities (0.19-0.77) are below 0.8, or the model reads them the wrong way (up 3 and 6 as down). Those misses are the motion model's, not the gate's.
 
 **So the mode isn't adopted.** The gate options stay in the code, off by default; the app's rule doesn't change. What the measurements point to instead: the pose model's line between point and middle pinch is unreliable in both directions (P1's first-session points read as middle pinch since round 13, P2's held point read as middle pinch here), and P1's slow swipes need the motion model to know them.
+
+## 2026-12-09 · Point or middle pinch: contact decides
+
+**Two different confusions.** Measured on the held hands, in palm lengths:
+- P1's first session (`rec-P1-all-20261205-203736`, a test): its points have the thumb tip on the middle fingertip, the middle finger curled (thumb to middle tip median 0.18; trained points 0.26-0.47, with the thumb on the middle finger's middle joint instead, 0.09-0.35 from it). The app's right-click rule (thumb to middle tip under 0.20) fires on 36% of those point frames. Round 13 names half of them middle pinch.
+- P2's loose point (test 173718, the holds before swipes): the middle finger half open (reach 0.92, against 0.55-0.61 in P2's other pointing sessions), the thumb near its tip without touching it (app's measure 0.28-0.57, right click in 0% of frames). Round 13 names 63% of those frames middle pinch. Every trained middle pinch has the middle finger half open (reach 1.0-1.3), so the model seems to have learned "middle finger half open" for middle pinch, while the recorder's point instruction never said where the thumb goes.
+
+**Decision (team): contact decides.** The thumb on the middle fingertip is a middle pinch however bent the middle finger is, as the app's right click already reads it; anything else with only the index up is a point.
+
+**Contact is not cleanly measurable from the landmarks.** Deliberate middle pinches measure 0.20-0.50 in many segments, mostly turned or moved in depth: the palm looks shorter, so the ratio grows. A low value is still a strong sign of contact. So the rule already used for the OK sign applies: a point segment with the thumb on the middle tip (under 0.20) in 30% of its frames or more is left out. Middle pinch segments with high values are kept, because high values are not evidence the thumb was off the tip. Left out:
+- training: P1's tight-point holds `swipe_left/idle4` and `idle5` (100% and 67%), and all 7 holds of the first try at 15:07 (100%, 0.09-0.17);
+- test: P1's first session `point/move` and `point/depth` (62% and 40%). `point/turn` stays (thumb near the tip, not on it).
+
+The tests' holds before swipes are not changed: "held to swipe" counts a middle pinch right, so the rule doesn't change their score.
+
+**Effect on round 13, measured after the decision:** `point` 95.5% instead of 86.6%. This comes only from the two test segments left out under the new definition, not from a better model; the weakest pose is relaxed again (91.4%). The model still reads `point/turn` of that session right in 58 of 97 frames.
+
+**Recorder.** The point instruction now says where the thumb goes ("over the middle finger but NOT on its tip"), and two variants were added: a loose point (middle finger half bent, thumb near it, not on its tip) and a middle pinch with the middle finger curled into the palm. The pointing-swipe instruction says "not on its tip" too.
