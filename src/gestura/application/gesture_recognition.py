@@ -11,7 +11,10 @@ Swipe decisions, measured by replaying recordings the model never trained on (do
   the same movement as a swipe the other way, and was most of the swipes nobody made;
 - with a ``PoseGate``, a swipe counts only if the hand held one of the swipe poses (index up) just before it. Swipes
   nobody made were real swipe-sized movements, so only a sign of intent separates them (docs/DIFFICULTIES.md,
-  2026-12-07).
+  2026-12-07);
+- with ``settle_ms``, a swipe is held that long before it counts: if, meanwhile, the opposite direction is named with
+  a stroke bigger than the held one's whole stroke, the held one was the hand winding up (a dip before rising) and the
+  opposite counts instead (docs/DIFFICULTIES.md, 2026-12-09).
 """
 
 from __future__ import annotations
@@ -22,7 +25,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from gestura.domain.features import MOTION_SECONDS, MOTION_STEPS, POSE_SIZE, motion_window, pose_vector
+from gestura.domain.features import MOTION_SECONDS, MOTION_STEPS, POSE_SIZE, motion_window, pose_vector, view_points
 from gestura.domain.hand import NUM_LANDMARKS, FloatArray, Hand
 from gestura.domain.ports import GestureClassifier
 
@@ -43,6 +46,14 @@ SWIPE_POSES = ("point", "pinch_middle", "pinch_index")
 #: while looking at the test recordings, so they are checked on new test recordings recorded before evaluating them.
 SWIPE_THRESHOLD = 0.95
 OPPOSITE_MS = 2000.0
+#: How long a swipe is held to see whether it was a wind-up, the candidate value (off by default until it is confirmed
+#: on new test recordings). Chosen on the training recordings only: there, the real swipe after a wind-up was named
+#: 240-257 ms after the wind-up counted, the hand coming back after a swipe 372 ms or more (docs/DIFFICULTIES.md,
+#: 2026-12-09).
+SETTLE_MS = 300.0
+_STROKE_MS = 600  # how far back a stroke is measured, for settle_ms
+# a swipe direction's axis in view coordinates (x to the user's right as seen in the preview, y down) and its sign
+_DIRECTION = {"swipe_left": (0, -1.0), "swipe_right": (0, 1.0), "swipe_up": (1, -1.0), "swipe_down": (1, 1.0)}
 _MISSING = np.full((NUM_LANDMARKS, 3), np.nan, np.float32)
 _KNUCKLES = [5, 9, 13, 17]  # the knuckle centre: where the hand is, whatever the fingers do
 _HISTORY_MARGIN_MS = 300  # frames kept beyond the window, for interpolating at its start
@@ -57,6 +68,8 @@ def _check(model: GestureClassifier, shape: tuple[int, ...], what: str) -> None:
 class Recognition:
     label: str
     confidence: float
+    #: swipes: when the movement was named, earlier than when it is returned if it was held (``settle_ms``)
+    seen_ms: int | None = None
 
 
 class PoseRecognizer:
@@ -181,18 +194,21 @@ class SwipeDetector:
         cooldown_ms: float = 800.0,
         opposite_ms: float = OPPOSITE_MS,
         gate: PoseGate | None = None,
+        settle_ms: float = 0.0,
     ) -> None:
         _check(model, (MOTION_STEPS, POSE_SIZE), "motion")
         if NONE not in model.classes:
             raise ValueError(f"the motion model has no {NONE!r} class")
-        if not 0 < threshold <= 1 or cooldown_ms < 0 or opposite_ms < 0:
-            raise ValueError("threshold must be in (0, 1], cooldown_ms and opposite_ms >= 0")
+        if not 0 < threshold <= 1 or cooldown_ms < 0 or opposite_ms < 0 or settle_ms < 0:
+            raise ValueError("threshold must be in (0, 1], cooldown_ms, opposite_ms and settle_ms >= 0")
         self._model = model
         self._mirrored = mirrored
         self._threshold = threshold
         self._cooldown_ms = cooldown_ms
         self._opposite_ms = opposite_ms
         self._gate = gate
+        self._settle_ms = settle_ms
+        self._held: tuple[Recognition, int] | None = None  # a swipe waiting settle_ms, and when it was seen
         self._frames: deque[tuple[int, FloatArray]] = deque()
         self._aspect = 1.0
         self._last_swipe_ms = -np.inf
@@ -206,6 +222,7 @@ class SwipeDetector:
         self._last_swipe_ms = -np.inf
         self._last_label = ""
         self._armed = True
+        self._held = None
 
     def update(self, t_ms: int, hand: Hand | None) -> Recognition | None:
         """The frame at ``t_ms`` (increasing) with the tracked hand, or None when no hand was found."""
@@ -221,9 +238,19 @@ class SwipeDetector:
         times = np.fromiter((t for t, _ in self._frames), np.int64, len(self._frames))
         points = np.stack([p for _, p in self._frames])
         window = motion_window(times, points, float(t_ms), self._aspect, mirrored=self._mirrored)
-        if window is None:
+        probs = None if window is None else self._model.predict(window[None])[0]
+        if self._held is not None:
+            return self._settle(t_ms, probs, times, points)
+        swipe = None if probs is None else self._candidate(t_ms, probs)
+        if swipe is None:
             return None
-        probs = self._model.predict(window[None])[0]
+        if self._settle_ms > 0:
+            self._held = (swipe, t_ms)
+            return None
+        return self._count(swipe, t_ms)
+
+    def _candidate(self, t_ms: int, probs: FloatArray) -> Recognition | None:
+        """The swipe the model names now, if the rule lets it count."""
         best = int(probs.argmax())
         label = self._model.classes[best]
         if label == NONE:
@@ -237,8 +264,45 @@ class SwipeDetector:
             return None  # the hand coming back after the last swipe
         if self._gate is not None and not self._gate.held(t_ms):
             return None  # a swipe-like movement made without holding a swipe pose first
-        self._last_swipe_ms = t_ms
-        self._last_label = label
+        return Recognition(label, float(probs[best]), t_ms)
+
+    def _count(self, swipe: Recognition, seen_ms: int) -> Recognition:
+        self._last_swipe_ms = seen_ms  # the timers run from the movement, not from when it was returned
+        self._last_label = swipe.label
         if self._gate is not None:
-            self._gate.swiped(t_ms)
-        return Recognition(label, float(probs[best]))
+            self._gate.swiped(seen_ms)
+        return swipe
+
+    def _settle(self, t_ms: int, probs: FloatArray | None, times: np.ndarray, points: FloatArray) -> Recognition | None:
+        """A swipe is held: count the opposite instead if it comes with a bigger stroke, else the held one once
+        ``settle_ms`` is up."""
+        if self._held is None:
+            return None
+        held, seen_ms = self._held
+        if probs is not None:
+            if self._model.classes[int(probs.argmax())] == NONE:
+                self._armed = True
+            opposite = OPPOSITE[held.label]
+            p = float(probs[self._model.classes.index(opposite)])
+            if p >= self._threshold and self._stroke(
+                times, points, opposite, t_ms - _STROKE_MS, whole=False
+            ) >= self._stroke(times, points, held.label, seen_ms - _STROKE_MS, whole=True):
+                self._held = None
+                self._armed = False
+                return self._count(Recognition(opposite, p, t_ms), t_ms)
+        if t_ms - seen_ms > self._settle_ms:
+            self._held = None
+            return self._count(held, seen_ms)
+        return None
+
+    def _stroke(self, times: np.ndarray, points: FloatArray, label: str, since_ms: float, *, whole: bool) -> float:
+        """Along ``label``'s direction, over the frames since ``since_ms``: the whole stroke (from its start to its far
+        end), or the stroke so far (from its start to now). In view units: only compared with another stroke."""
+        keep = (times >= since_ms) & ~np.isnan(points[:, 0, 0])
+        if not keep.any():
+            return 0.0
+        view = view_points(points[keep], self._aspect, mirrored=self._mirrored)
+        axis, sign = _DIRECTION[label]
+        v = sign * view[:, _KNUCKLES, axis].mean(axis=1)
+        end = int(v.argmax()) if whole else len(v) - 1
+        return float(v[end] - v[: end + 1].min())

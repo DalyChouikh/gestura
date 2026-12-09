@@ -34,6 +34,7 @@ from record_gestures import ROW_SUFFIX
 
 from gestura.application.gesture_recognition import (
     OPPOSITE_MS,
+    SETTLE_MS,
     SWIPE_POSES,
     SWIPE_THRESHOLD,
     PoseGate,
@@ -137,7 +138,7 @@ def detect(rec: Recording, detector: SwipeDetector) -> list[tuple[int, Recogniti
     found = []
     for t, hand in zip(rec.t_ms, rec.hands(), strict=True):
         if (r := detector.update(int(t), hand)) is not None:
-            found.append((int(t), r))
+            found.append((r.seen_ms if r.seen_ms is not None else int(t), r))  # a held swipe belongs where it was made
     return found
 
 
@@ -281,12 +282,14 @@ def evaluate(
     gate_hold_ms: float = 300.0,
     gate_still: float | None = None,
     gate_keep_ms: float = 0.0,
+    settle_ms: float = 0.0,
     target: float = TARGET,
 ) -> dict[str, Any]:
     """``gate``: the poses, one of which held before a swipe makes it count (None: any), named at ``gate_confidence``
     or more, for ``gate_hold_ms``, still (``gate_still``) if given; the gate stays open ``gate_keep_ms`` after a swipe
-    (``PoseGate``). The hand held before pointing swipes is scored right when named one of them (``SWIPE_POSES``
-    without a gate)."""
+    (``PoseGate``). ``settle_ms``: a swipe is held that long to catch a wind-up (``SwipeDetector``); a held swipe is
+    scored where its movement was made. The hand held before pointing swipes is scored right when named one of them
+    (``SWIPE_POSES`` without a gate)."""
     pose_model = GestureModel.load(models / "gestura_pose.npz")
     motion_model = GestureModel.load(models / "gestura_motion.npz")
     for model in (pose_model, motion_model):  # a model trained on an older dataset than meant was caught here once
@@ -308,6 +311,7 @@ def evaluate(
             "gate_hold_ms": gate_hold_ms,
             "gate_still": gate_still,
             "gate_keep_ms": gate_keep_ms,
+            "settle_ms": settle_ms,
         },
         "tests": {},
     }
@@ -330,6 +334,7 @@ def evaluate(
                 threshold=threshold,
                 cooldown_ms=cooldown_ms,
                 opposite_ms=opposite_ms,
+                settle_ms=settle_ms,
                 gate=None
                 if gate is None
                 else PoseGate(
@@ -380,6 +385,9 @@ def main() -> int:
     parser.add_argument("--cooldown", type=float, default=800.0, help="ms after a swipe before the next one")
     parser.add_argument("--opposite", type=float, default=OPPOSITE_MS, help="ms after a swipe its opposite is ignored")
     parser.add_argument(
+        "--settle", type=float, default=0.0, help=f"ms a swipe is held to catch a wind-up (candidate: {SETTLE_MS:g})"
+    )
+    parser.add_argument(
         "--gate",
         default=",".join(SWIPE_POSES),
         help="poses (comma-separated), one of which held before a swipe makes it count; 'none': any",
@@ -405,6 +413,7 @@ def main() -> int:
             gate_hold_ms=args.gate_hold,
             gate_still=args.gate_still,
             gate_keep_ms=args.gate_keep,
+            settle_ms=args.settle,
             target=args.target,
         )
     except (OSError, ValueError, KeyError, ModelError) as exc:

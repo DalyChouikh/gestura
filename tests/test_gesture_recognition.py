@@ -114,6 +114,52 @@ def test_a_lost_hand_is_bridged_or_ignored() -> None:
     assert _feed(SwipeDetector(_SwipeModel(), mirrored=True), [None] * 80) == []
 
 
+class _RecentSwipeModel(_SwipeModel):
+    """Like ``_SwipeModel``, but over the last ``steps`` steps of the window only: it names a movement while it is
+    being made, as the trained model does, rather than for as long as the window holds it."""
+
+    def __init__(self, steps: int = 6) -> None:
+        super().__init__()
+        self.steps = steps
+
+    def predict(self, x: np.ndarray) -> np.ndarray:
+        recent = x.copy()
+        recent[:, 0] = x[:, -1 - self.steps]
+        return super().predict(recent)
+
+
+def _frames(*moves: tuple[float, float, int]) -> list[float | None]:
+    """Hand positions: still at 0.5, then each (start, end, frames) movement in turn."""
+    xs: list[float | None] = [0.5] * 60
+    for start, end, n in moves:
+        xs += [start + (end - start) * (k + 1) / n for k in range(n)]
+    return xs + [xs[-1]] * 80
+
+
+def test_settling_counts_the_stroke_after_a_wind_up() -> None:
+    wind_up = _frames((0.5, 0.44, 2), (0.44, 0.8, 9))  # a short dip left, then the real stroke right
+    plain = _feed(SwipeDetector(_RecentSwipeModel(), mirrored=True), wind_up)
+    assert [r.label for _, r in plain] == ["swipe_left"]  # without settling, the dip counts and blocks the stroke
+    found = _feed(SwipeDetector(_RecentSwipeModel(), mirrored=True, settle_ms=300), wind_up)
+    assert [r.label for _, r in found] == ["swipe_right"]
+    t, r = found[0]
+    assert r.seen_ms == t  # counted as soon as it was named
+
+
+def test_settling_keeps_a_swipe_whose_way_back_is_smaller() -> None:
+    # the hand starts back at once (named within 300 ms) but only part of the way: a smaller stroke than the swipe
+    there_and_back = [0.3] * 60 + _frames((0.3, 0.6, 5), (0.6, 0.42, 4))[60:]
+    found = _feed(SwipeDetector(_RecentSwipeModel(), mirrored=True, settle_ms=300), there_and_back)
+    assert [r.label for _, r in found] == ["swipe_right"]
+    t, r = found[0]
+    assert r.seen_ms is not None
+    assert 300 < t - r.seen_ms <= 300 + FRAME_MS  # held settle_ms, then counted where it was made
+    plain = _feed(SwipeDetector(_RecentSwipeModel(), mirrored=True), there_and_back)
+    assert [(t, r.label) for t, r in plain] == [(r.seen_ms, "swipe_right")]  # the same swipe, without waiting
+    with pytest.raises(ValueError, match="settle_ms"):
+        SwipeDetector(_SwipeModel(), mirrored=True, settle_ms=-1)
+
+
 def test_reset_and_bad_input() -> None:
     detector = SwipeDetector(_SwipeModel(), mirrored=True)
     _feed(detector, _swipe())
