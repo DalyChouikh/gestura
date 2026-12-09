@@ -143,6 +143,19 @@ file = "recordings/rec-P2-poses-pinch_middle-point-20261209-004226.npz"
 use = ["pose"]
 note = "contact decides, P2: points (0-4%), loose points (reach 0.81-0.99, 0-3%; round 13 named them pinch_middle in 99%), middle pinches; the 'middle curled' pinch reach 0.89-0.99"
 
+[[recording]]
+file = "recordings/rec-P2-poses-open_palm-relaxed-20261209-134007.npz"
+use = ["pose"]
+note = "P2's open palm (spread wide) and relaxed (index and middle reach 1.44-1.55); round 14 named 99.8% of the frames right"
+
+[[recording]]
+file = "recordings/rec-P2-poses-relaxed-20261209-141018.npz"
+use = ["pose"]
+# ring and pinky curled like a V sign (pinky 0.63-0.72 palm lengths; V signs 0.57-0.81, the relaxed hand that fails on
+# the 185138 test 1.05-1.26); turned, round 14 reads 19 frames as two_fingers. Not the hand it was meant to cover.
+skip = ["relaxed/loose/*"]
+note = "P2's relaxed again, closer to their half-open test hand: index 1.52-1.59, middle 1.56-1.57, ring 1.35-1.36, pinky 0.92-0.98"
+
 # Pointing swipes. In these, "pose" means the point held still before each swipe (build_dataset.pose_label).
 
 [[recording]]
@@ -172,6 +185,17 @@ file = "recordings/rec-P1-motions-point-20261208-150748.npz"
 use = ["motion", "pose"]
 skip = ["swipe_left/idle*"]  # thumb on the middle tip in 100% of each hold's frames (0.09-0.17): a middle pinch
 note = "P1's first try at the tight point (thumb 0.42-0.48), stopped after 7 left swipes (kept, finished)"
+
+[[recording]]
+file = "recordings/rec-P1-motions-point-slow-20261209-134214.npz"
+use = ["motion", "pose"]
+skip = ["swipe_left/idle1"]  # thumb on the middle tip in 56% of the hold's frames: a middle pinch, contact decides
+note = "P1's first --swipe-pace slow session: the 'slower' swipes were longer, not slower (0.37 s, peak 4.7 palm lengths/s)"
+
+[[recording]]
+file = "recordings/rec-P1-motions-point-slow-20261209-141154.npz"
+use = ["motion", "pose"]
+note = "P1's slow swipes at half speed: 0.43 s, peak 3.1 palm lengths/s (missed on 143143: 0.56 s, 2.3); round 14 found all 24"
 
 [[test]]
 file = "recordings/rec-P1-motions-point-20261207-153000.npz"
