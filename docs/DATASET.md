@@ -22,7 +22,7 @@ The data used to train Gestura's gesture models (milestone 3). It is recorded by
 | `pinch_middle` | Thumb touching the middle fingertip, index raised; ring and pinky curled or open, or the middle finger curled into the palm (three variants). Contact decides: the thumb on the middle tip is a middle pinch however bent the middle finger is (team decision, 2026-12-09). With the index down, the landmarks can't tell which tip the thumb touches | Right click |
 | `thumbs_up` | Fist, thumb pointing to the ceiling | Volume up |
 | `thumbs_down` | Fist, thumb pointing to the floor | Volume down |
-| `relaxed` | Fingers gently bent, as if holding a ball or resting on the mouse; thumb touches nothing | "Nothing": keeps normal hand use from triggering actions |
+| `relaxed` | Two variants: fingers gently bent, as if holding a ball or resting on the mouse; or loose, index and middle almost straight with ring and pinky curled, not spread wide. Thumb touches nothing | "Nothing": keeps normal hand use from triggering actions |
 
 **Motions** are recognised from a sequence of frames, about 1 s.
 
@@ -46,7 +46,7 @@ python tools/record_gestures.py --participant P1 --part noswipe              # o
 
 Swipes are made pointing, and the file's metadata says so (`swipe_hand`); pointing files are named `...-motions-point-...`. `--swipe-hand open` records the older open-hand swipes. Why: a swipe counts only if the hand held the point just before it, because the swipes nobody made were real swipe-sized movements that only a sign of intent can tell apart (docs/DIFFICULTIES.md, 2026-12-07).
 
-`--swipe-pace slow` asks six of the eight swipes of each direction, and the rows, slower but smooth (files named `...-motions-point-slow-...`, metadata `swipe_pace`). The swipes the models miss most are slow: their out-stroke takes 0.34-0.50 s (medians), where the training sessions' slowest tenth starts (docs/DIFFICULTIES.md, round 14).
+`--swipe-pace slow` asks six of the eight swipes of each direction, and the rows, at half speed over the usual distance (files named `...-motions-point-slow-...`, metadata `swipe_pace`). The swipes the models miss most are slow: their out-stroke takes 0.34-0.50 s (medians), where the training sessions' slowest tenth starts (docs/DIFFICULTIES.md, round 14).
 
 An open palm is spread wide on purpose. It wakes Gestura, and a loose hand with straight fingers close together overlapped it in shape: the model read relaxed as open palm in 34% of a test session's frames (docs/DIFFICULTIES.md).
 

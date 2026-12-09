@@ -29,7 +29,7 @@ def test_a_full_session_has_every_pose_then_the_motions() -> None:
 def test_only_some_poses() -> None:
     segments, steps = build("all", mirrored=True, poses=frozenset({"open_palm", "relaxed"}))
     assert [s.name for s in segments] == [
-        f"{label}/{key}" for label in ("open_palm", "relaxed") for key, _, _ in VARIATIONS
+        f"{name}/{key}" for name in ("open_palm", "relaxed", "relaxed/loose") for key, _, _ in VARIATIONS
     ]
     assert {s.segment for s in steps if s.segment >= 0} == set(range(len(segments)))
     with pytest.raises(ValueError, match="unknown poses"):

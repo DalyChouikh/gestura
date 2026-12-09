@@ -65,10 +65,20 @@ POSES = (
         "RELAXED: fingers gently bent, as if holding a ball or resting on the mouse; thumb touches nothing",
         seconds=6.0,
     ),
+    Pose(
+        "relaxed",
+        "RELAXED, loose: index and middle almost straight, ring and pinky curled, not spread wide; "
+        "thumb touches nothing",
+        variant="loose",
+        seconds=6.0,
+    ),
 )
 #: An open palm is spread wide on purpose: it wakes Gestura, and a loose hand with straight fingers close together
 #: overlapped it in shape (relaxed read as open palm in 34% of frames, docs/DIFFICULTIES.md). A relaxed hand is
 #: half-bent: between a fist (finger reach 0.4-0.8 palm lengths) and an open palm (1.6-2.2).
+#: The loose relaxed hand is P2's: index and middle almost straight (reach 1.6-1.8), ring and pinky curled (1.1-1.6),
+#: read as open palm in 27% of its frames on a test (round 14, docs/DIFFICULTIES.md); its curled ring and pinky are
+#: what tell it from their open palm (ring and pinky 1.6-2.0), not its index and middle.
 #: The middle pinch keeps the index raised: with the index and middle tips together, the landmarks can't tell which
 #: one the thumb touches (pinch middle read as pinch index, docs/DIFFICULTIES.md, round 4).
 #: Point or middle pinch, contact decides (team decision, 2026-12-09): the thumb on the middle fingertip is a middle
@@ -102,15 +112,17 @@ SWIPE_PACES = (
 #: A session of mostly slower swipes (--swipe-pace slow). The swipes the models miss most are slow ones: their
 #: out-stroke takes 0.34-0.50 s (medians) against 0.22-0.30 s in the training sessions, where the slowest tenth starts
 #: at 0.46-0.61 s, so the slow end has few examples (docs/DIFFICULTIES.md, round 14). Two stay at the usual pace.
+#: Asked only "slower", P1 swiped farther at almost normal speed (peak 4.7 palm lengths/s, the missed slow swipes 2.3),
+#: so the words say half speed over the usual distance.
 SLOW_PACES = (
-    ("slower, smooth", 1.0),
-    ("slower, smooth", 1.0),
+    ("slower: half speed, normal distance", 1.0),
+    ("slower: half speed, normal distance", 1.0),
     ("", 0.0),
-    ("slower, smooth", 1.0),
-    ("slower, smooth", 1.0),
+    ("slower: half speed, normal distance", 1.0),
+    ("slower: half speed, normal distance", 1.0),
     ("", 0.0),
-    ("slower, smooth", 1.0),
-    ("slower, smooth", 1.0),
+    ("slower: half speed, normal distance", 1.0),
+    ("slower: half speed, normal distance", 1.0),
 )
 SWIPE_PACE_SETS = {"mixed": SWIPE_PACES, "slow": SLOW_PACES}
 SWIPE_REPS = len(SWIPE_PACES)  # every pace set has as many
@@ -225,7 +237,11 @@ def motion_protocol(
     for label, words, (dx, dy) in SWIPES:
         arrow = (dx if mirrored else -dx, dy)
         how = f"{words} {held}, then bring it back to the start. Keep the hand inside the image"
-        mix = "most of them slower but smooth, not a drag" if slow else "some a bit slower, some fast"
+        mix = (
+            "most of them at HALF your normal speed over the usual distance, one smooth stroke (say 'one-two')"
+            if slow
+            else "some a bit slower, some fast"
+        )
         p.steps += _intro(f"{how} ({SWIPE_REPS} times, {mix})")
         for rep, (pace, extra) in enumerate(paces, start=1):
             idle = Segment(f"{label}/idle{rep}", "idle", LabelKind.MOTION, IDLE_S, "Hold still")
@@ -244,7 +260,7 @@ def motion_protocol(
             seconds = SWIPE_S + extra
             swipe = Segment(f"{label}/{rep}", label, LabelKind.MOTION, seconds, said)
             p.add(swipe, Step(NO_SEGMENT, seconds, f"{said} {rep}/{SWIPE_REPS}", f"{said}!", arrow))
-        pace_words = "slower but smooth" if slow else "at your own pace"
+        pace_words = "slower: half speed, normal distance" if slow else "at your own pace"
         row = f"{words} {held} {ROW_SWIPES} times in a row, bringing the hand back between them, {pace_words}"
         p.steps += _intro(row)
         p.add(
