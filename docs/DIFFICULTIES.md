@@ -773,3 +773,25 @@ The tests' holds before swipes are not changed: "held to swipe" counts a middle 
 - the new "middle curled" pinch wasn't curled: middle reach 0.89-1.18 (medians), as high as the index-up pinch (0.97-1.17), not the 0.65 of P1's first-session hand. So the case of the thumb on a curled middle fingertip is still not in the data. They are kept as middle pinches.
 
 No point segment reaches the 30% contact rule. **Round 14 dataset** (`gestura-20261209-004928.npz`): `point` 7,300 samples (round 13: 5,914, less the holds left out under the contact rule), `pinch_middle` 6,293 (3,761); the motion data is unchanged.
+
+## 2026-12-09 · Round 14: the loose point is fixed, relaxed and the swipe model's run-to-run spread are what's left
+
+Round 14 was trained on `gestura-20261209-004928.npz` with the notebook unchanged, then scored on the whole test set with the app's rule unchanged (threshold 0.95, wide gate, opposite 2 s). The test set now holds the two new sessions, so round 13 was scored again on the same tests ("round 13" below).
+
+| Check | Round 13 | Round 14 | Round 14, speed variant |
+|---|---|---|---|
+| Each pose named right (weakest) | 66.6% (point) | 86.2% (relaxed) | 86.2% (relaxed) |
+| Cued swipes found | 94.6% (265/280) | 90.7% (254/280) | 94.3% (264/280) |
+| Detected swipes that were asked for | 92.7% (265/286) | 93.0% (254/273) | 93.0% (264/284) |
+| False swipes in normal use | 2 in 2.8 min | 2 in 2.8 min | 2 in 2.8 min |
+
+**Point: fixed.** `point` over all tests 66.6% to 97.4%:
+- P1's new test (003930): loose points 0% to 96-100% per segment, the whole session 78.8% to 99.3%;
+- P2's new test (004536): loose points 0-8% to 78-100% (turned: 78%, the rest read as middle pinch), the whole session 78.1% to 95.3%;
+- P1's first session, `point/turn` (thumb near the middle tip, not on it): 60% to 91%.
+
+`pinch_middle` didn't suffer: 96.2% to 96.8% over all tests. The "held to swipe" check is 99.2%.
+
+**Relaxed: 91.4% to 86.2%.** The whole drop is P2's first session (185138): `relaxed/depth` and `relaxed/turn` read as open palm in 62 and 83 frames (round 13: 32 and 63). That hand is half open: index and middle nearly straight (median reach 1.61-1.76 palm lengths, open palm 1.77-2.07), ring and pinky bent (1.41-1.60 and 1.05-1.26); turned, its 90th percentile reaches open-palm values. No relaxed or open palm data changed this round, so whether the new data or the run moved the line can't be told from one run. Nothing was changed for it: re-labelling a test segment to pass would be tuning on the test.
+
+**Swipes: the drop is the swipe model's run, not the new data.** The motion data is identical to round 13's. Round 14's pose model with round 13's swipe model gives round 13's swipe numbers exactly (265/280 found, 265/286 asked for), so the new pose model doesn't change which swipes the gate lets through. The difference comes from training the swipe model again: on the same data, three runs gave 254, 264 and 265 found (round 14, round 14 speed, round 13), a spread of 3.9 points, more than the 1-2 swipes assumed so far. Almost all of it is P1's 143143 session (slow swipes): 60, 58 and 49 found. The notebook fixes its seeds, but the pose model is trained first and its data changed; whether that, GPU non-determinism, or both moves the swipe runs wasn't measured. **So one run's swipe numbers can't separate changes smaller than about 4 points.** Picking round 13's swipe model because it scores best on the test would be choosing on the test, so the shipped pair isn't decided here.
