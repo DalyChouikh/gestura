@@ -218,6 +218,16 @@ use = ["motion", "pose"]
 note = "P2's confirming test, recorded after the swipe rule was fixed (threshold 0.95, opposite 2 s): round 12 found 73 of 73"
 
 [[test]]
+file = "recordings/rec-P1-motions-point-20261209-203948.npz"
+use = ["motion", "pose"]
+note = "P1's test for the wind-up rule (settle 300 ms), recorded after its settings were fixed; swipes made as usual"
+
+[[test]]
+file = "recordings/rec-P2-motions-point-20261209-204909.npz"
+use = ["motion", "pose"]
+note = "P2's test for the wind-up rule (settle 300 ms), recorded after its settings were fixed; swipes made as usual (204746, stopped after 25 of 76 steps, isn't used)"
+
+[[test]]
 file = "recordings/rec-P1-poses-pinch_middle-point-20261209-003930.npz"
 use = ["pose"]
 note = "contact decides, P1's test, recorded right after the training one: loose points (reach 0.86-1.14) round 13 named pinch_middle in 100%"
