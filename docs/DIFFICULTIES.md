@@ -856,3 +856,19 @@ The dip before an up-swipe (previous entry) was found on the test recordings, so
 **Cost:** every swipe acts 300 ms later in the app. The rule is off by default (`settle_ms=0`) until it is confirmed on new test recordings; the current test recordings showed the problem, so their scores with it don't count as confirmation.
 
 **Scored on the current test set after the settings were fixed** (round 15, `--settle 300`), *not* a confirmation, since these recordings showed the problem: cued swipes found 263 to 266 of 280 (95.0%), detected swipes that were asked for 263/279 to 266/280 (95.0%). The three wind-ups (P1 153000 `swipe_up/1`, P1 143143 `swipe_up/1`, the first stroke of P2 173718's up row) are now found and their 3 wrong-direction detections are gone; one more swipe than made is counted in P2 173718's up row. No other swipe changed. The confirmation is new motion test sessions from both participants, recorded before they are scored, with swipes made as usual.
+
+## 2026-12-09 · The wind-up rule on new tests: no wind-ups, no change; it stays off
+
+P1 (203948) and P2 (204909) each recorded a full motion session after the rule's settings were fixed, added as tests before they were scored (P2's 204746 stopped after 25 of 76 steps and isn't used). Both complete, the hand in 100% of every swipe and hold, no hold under the contact rule. Round 15, the app's rule, without and with `--settle 300`:
+
+| | P1 203948 | P2 204909 | Both |
+|---|---|---|---|
+| Cued swipes found | 70/70 | 62/69 | 132/139 (94.96%, FAIL) |
+| Detected swipes that were asked for | 70/70 | 62/62 | 132/132 (100%) |
+| Held to swipe named right | 100% | 100% | |
+
+**With the wait the results are identical, swipe for swipe**: neither session has a wind-up that the rule catches, so it neither helps nor hurts here, and isn't confirmed. It stays off (`settle_ms=0`), as decided before the recording.
+
+**P2's 7 misses are all just below the threshold**: single right swipes (3, 4, 8) named `swipe_right` at 0.83-0.86 for 7-19 frames, `swipe_down/4` (slow: peak 1.1 palm lengths/s, travel 0.40) at 0.88, the last strokes of the right row at 0.73-0.77, one stroke of the left row at 0.94. No swipe was found that wasn't asked for, in either session. The threshold (0.95) was fixed on round 12 and is not changed on a test result.
+
+Over all test recordings now (round 15, the app's rule): cued swipes found 395/419 (94.3%), detected swipes that were asked for 395/411 (96.1%); the poses are unchanged (weakest `pinch_index` 93.9%), the new sessions hold only the hand held before swipes (100%).
