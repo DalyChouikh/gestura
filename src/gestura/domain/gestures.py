@@ -1,4 +1,5 @@
-"""Static hand poses and the rule-based classifier used until our trained model replaces it (milestone 3)."""
+"""Static hand poses, and the rule-based classifier the trained pose model replaced (milestone 3). The rules are
+kept for the tools that compare against them and for tests with drawn hands."""
 
 from __future__ import annotations
 
@@ -9,14 +10,25 @@ from gestura.domain.hand import Hand
 
 
 class Pose(StrEnum):
+    """The values are the pose model's class names."""
+
     NONE = "none"
     OPEN_PALM = "open_palm"
     FIST = "fist"
     POINT = "point"
+    TWO_FINGERS = "two_fingers"  # the V sign
+    PINCH_INDEX = "pinch_index"
+    PINCH_MIDDLE = "pinch_middle"
+    THUMBS_UP = "thumbs_up"
+    THUMBS_DOWN = "thumbs_down"
+    RELAXED = "relaxed"
 
     @property
     def label(self) -> str:
-        return self.value.replace("_", " ").capitalize()
+        return _LABELS.get(self, self.value.replace("_", " ").capitalize())
+
+
+_LABELS = {Pose.TWO_FINGERS: "V sign", Pose.PINCH_INDEX: "Index pinch", Pose.PINCH_MIDDLE: "Middle pinch"}
 
 
 #: Thumb-index distance (palm lengths) above which an open hand is not a half-closed pinch. Same value as the default

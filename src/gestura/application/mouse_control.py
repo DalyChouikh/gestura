@@ -1,14 +1,9 @@
-"""Mouse mode: turns tracked hands into cursor moves and clicks.
+"""Mouse mode's cursor and buttons: the hand moves the cursor, a thumb-index pinch holds the left button (click, or
+drag while held), a thumb-middle pinch holds the right button. The modes, and when the cursor is driven at all, are
+decided by ``gestura.application.gesture_control``.
 
-States
-- DISABLED: switched off by the user (toggle or global hotkey). Nothing is sent to the system.
-- SLEEPING: enabled but waiting. Holding an open palm for ``wake_hold_s`` arms it.
-- ARMED: the hand drives the cursor. A thumb-index pinch holds the left button (click, or drag while held). A
-  thumb-middle pinch holds the right button. Holding a fist for ``sleep_hold_s``, or the hand being gone for
-  ``sleep_after_s``, puts it back to sleep.
-
-A fist folds the thumb over the index, which also looks like a pinch, so while the hand is a fist nothing is clicked
-and the cursor doesn't move; after it, a new click needs the fingers to open first.
+When the hand makes a pose that doesn't drive the cursor (a fist, a V sign…), ``hold_still`` releases any button and
+a new click needs the fingers to open first: a fist folds the thumb over the index, which also looks like a pinch.
 
 Design choices, each measured on a real recording (``tools/analyze_capture.py``, see docs/DIFFICULTIES.md):
 - The cursor follows the centre of the four knuckles. During a pinch it moved ~14 screen px, against ~29 px for
@@ -24,17 +19,14 @@ Design choices, each measured on a real recording (``tools/analyze_capture.py``,
 from __future__ import annotations
 
 import math
-import threading
 from collections import deque
 from dataclasses import dataclass
-from enum import StrEnum
 
 from gestura.core.settings import ControlSettings
 from gestura.domain.filters import Hysteresis, OneEuroFilter
-from gestura.domain.geometry import HandFeatures, hand_features
-from gestura.domain.gestures import Pose
-from gestura.domain.hand import Hand, Handedness, Landmark, TrackingResult
-from gestura.domain.ports import MouseButton, PointerOutput, PoseClassifier
+from gestura.domain.geometry import HandFeatures
+from gestura.domain.hand import Hand, Handedness, Landmark
+from gestura.domain.ports import MouseButton, PointerOutput
 
 Point = tuple[float, float]
 Region = tuple[float, float, float, float]  # left, top, right, bottom
@@ -43,25 +35,6 @@ Region = tuple[float, float, float, float]  # left, top, right, bottom
 CATCH_UP_RATE = 0.5
 _KNUCKLES = (Landmark.INDEX_MCP, Landmark.MIDDLE_MCP, Landmark.RING_MCP, Landmark.PINKY_MCP)
 _HISTORY = 64  # frames kept for click rollback (~2 s at 30 fps, more than any sensible rollback window)
-
-
-class ControlState(StrEnum):
-    DISABLED = "disabled"
-    SLEEPING = "sleeping"
-    ARMED = "armed"
-
-
-@dataclass(frozen=True, slots=True)
-class ControlStatus:
-    """Snapshot for the UI (read-only, safe to pass between threads)."""
-
-    state: ControlState
-    pose: Pose = Pose.NONE
-    hold_progress: float = 0.0  # 0..1 while the wake (open palm) or sleep (fist) gesture is held
-    features: HandFeatures | None = None
-    anchor: Point | None = None  # in image coordinates (what the preview shows)
-    cursor: Point | None = None  # normalised desktop coordinates
-    button: MouseButton | None = None  # currently held button
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,21 +77,14 @@ def _clamp(v: float) -> float:
     return min(max(v, 0.0), 1.0)
 
 
-class MouseController:
-    """Not thread-safe except ``set_enabled``: call ``update``/``close`` from the tracking thread only."""
+class CursorControl:
+    """Not thread-safe: call it from the tracking thread only."""
 
-    def __init__(
-        self, settings: ControlSettings, pointer: PointerOutput, classifier: PoseClassifier, *, mirrored: bool
-    ) -> None:
+    def __init__(self, settings: ControlSettings, pointer: PointerOutput, *, mirrored: bool) -> None:
         self._s = settings
         self._pointer = pointer
-        self._classifier = classifier
         self._mirrored = mirrored
         self._region = view_region(settings)
-        self._requested_enabled = threading.Event()
-        if settings.enabled_on_start:
-            self._requested_enabled.set()
-        self._state = ControlState.DISABLED
         self._filters = tuple(OneEuroFilter(settings.smoothing_min_cutoff, settings.smoothing_beta) for _ in "xy")
         self._pinch = {
             MouseButton.LEFT: Hysteresis(settings.pinch_on, settings.pinch_off),
@@ -128,92 +94,57 @@ class MouseController:
         self._history: deque[_Sample] = deque(maxlen=_HISTORY)
         self._hand_point: Point | None = None  # last filtered hand position, in screen units
         self._offset: Point = (0.0, 0.0)  # cursor minus hand position, left by a click rollback
-        self._hold_since: float | None = None  # when the current wake or sleep gesture started
-        self._await_release = False  # after a fist: no click until both pinches have opened
-        self._last_seen = 0.0
-
-    # ------------------------------------------------------------------------------------------- public API
-    def set_enabled(self, enabled: bool) -> None:
-        """Thread-safe: takes effect on the next ``update``."""
-        if enabled:
-            self._requested_enabled.set()
-        else:
-            self._requested_enabled.clear()
+        self._await_release = False  # after hold_still: no click until both pinches have opened
+        self._cursor: Point | None = None
 
     @property
-    def enabled(self) -> bool:
-        return self._requested_enabled.is_set()
+    def button(self) -> MouseButton | None:
+        return self._button
 
-    def update(self, tracking: TrackingResult) -> ControlStatus:
-        now = tracking.timestamp_ms / 1000.0
-        if not self._requested_enabled.is_set():
-            self._enter(ControlState.DISABLED)
-            return ControlStatus(ControlState.DISABLED)
-        if self._state is ControlState.DISABLED:
-            self._enter(ControlState.SLEEPING)
+    @property
+    def cursor(self) -> Point | None:
+        return self._cursor
 
-        hand = self._dominant(tracking.hands)
-        if hand is None:
-            self._hold_since = None
-            if self._state is ControlState.ARMED and now - self._last_seen > self._s.sleep_after_s:
-                self._enter(ControlState.SLEEPING)
-            return ControlStatus(self._state, button=self._button)
-
-        self._last_seen = now
-        features = hand_features(hand)
-        pose = self._classifier.classify(hand, features)
-        anchor = knuckle_centre(hand)
-        if self._state is ControlState.SLEEPING:
-            return self._update_sleeping(now, pose, features, anchor)
-        return self._update_armed(now, pose, features, anchor)
-
-    def close(self) -> None:
-        """Release any held button (called when tracking stops)."""
-        self._release_button()
-
-    # -------------------------------------------------------------------------------------------- internals
-    def _held_for(self, now: float, holding: bool) -> float:
-        """Seconds the current wake/sleep gesture has been held (0 when it isn't)."""
-        if not holding:
-            self._hold_since = None
-            return 0.0
-        if self._hold_since is None:
-            self._hold_since = now
-        return now - self._hold_since
-
-    def _update_sleeping(self, now: float, pose: Pose, features: HandFeatures, anchor: Point) -> ControlStatus:
-        held = self._held_for(now, pose is Pose.OPEN_PALM)
-        if pose is not Pose.OPEN_PALM or held < self._s.wake_hold_s:
-            progress = held / self._s.wake_hold_s if self._s.wake_hold_s else 0.0
-            return ControlStatus(self._state, pose, progress, features, anchor)
-        self._enter(ControlState.ARMED)
-        return self._update_armed(now, pose, features, anchor)
-
-    def _update_fist(self, now: float, pose: Pose, features: HandFeatures, anchor: Point) -> ControlStatus:
-        """A fist ends any drag, freezes the cursor and, held long enough, puts control to sleep."""
-        self._release_button()
-        self._await_release = True
-        held = self._held_for(now, holding=True)
-        if held >= self._s.sleep_hold_s:
-            self._enter(ControlState.SLEEPING)
-            return ControlStatus(self._state, pose, 0.0, features, anchor)
-        return ControlStatus(self._state, pose, held / self._s.sleep_hold_s, features, anchor)
-
-    def _update_armed(self, now: float, pose: Pose, features: HandFeatures, anchor: Point) -> ControlStatus:
-        if pose is Pose.FIST:
-            return self._update_fist(now, pose, features, anchor)
-        self._held_for(now, holding=False)
+    def update(self, now: float, features: HandFeatures, anchor: Point) -> Point:
+        """Move the cursor with the hand and press or release buttons; returns the cursor position."""
         cursor = self._follow(now, anchor)
         self._history.append(_Sample(now, cursor, features.pinch_index, features.pinch_middle))
         press, release = self._button_changes(features)
         if press is not None:
             cursor = self._rollback(now, press, cursor)
         self._pointer.move_to(*cursor)
+        self._cursor = cursor
         if release:
-            self._release_button()
+            self.release_button()
         if press is not None:
             self._press(press)
-        return ControlStatus(self._state, pose, 0.0, features, anchor, cursor, self._button)
+        return cursor
+
+    def hold_still(self, features: HandFeatures) -> None:
+        """The hand makes a pose that doesn't drive the cursor: release any button, and if the thumb touches a
+        fingertip (a fist folds it over the index), no click until it has left it."""
+        self.release_button()
+        left = self._pinch[MouseButton.LEFT].update(features.pinch_index)
+        right = self._pinch[MouseButton.RIGHT].update(features.pinch_middle)
+        self._await_release = left or right
+
+    def reset(self) -> None:
+        """Forget the hand (a change of mode): release any button and start over."""
+        self.release_button()
+        self._await_release = False
+        self._history.clear()
+        self._hand_point = None
+        self._offset = (0.0, 0.0)
+        self._cursor = None
+        for f in self._filters:
+            f.reset()
+        for h in self._pinch.values():
+            h.reset()
+
+    def release_button(self) -> None:
+        if self._button is not None:
+            self._pointer.release(self._button)
+            self._button = None
 
     def _follow(self, now: float, anchor: Point) -> Point:
         """Smoothed hand position on screen, plus what is left of a click rollback offset."""
@@ -251,29 +182,6 @@ class MouseController:
             return (MouseButton.RIGHT if right else None), False
         return None, not (left if self._button is MouseButton.LEFT else right)
 
-    def _enter(self, state: ControlState) -> None:
-        if state is self._state:
-            return
-        self._release_button()
-        self._hold_since = None
-        self._await_release = False
-        self._history.clear()
-        self._hand_point = None
-        self._offset = (0.0, 0.0)
-        for f in self._filters:
-            f.reset()
-        for h in self._pinch.values():
-            h.reset()
-        self._state = state
-
     def _press(self, button: MouseButton) -> None:
         self._pointer.press(button)
         self._button = button
-
-    def _release_button(self) -> None:
-        if self._button is not None:
-            self._pointer.release(self._button)
-            self._button = None
-
-    def _dominant(self, hands: tuple[Hand, ...]) -> Hand | None:
-        return next((h for h in hands if h.handedness is self._s.dominant_hand), None)

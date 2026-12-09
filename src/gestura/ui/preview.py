@@ -1,4 +1,5 @@
-"""Camera preview with vector overlays: hand skeleton, active region, cursor anchor and a status HUD."""
+"""Camera preview with vector overlays: hand skeleton, active region, cursor anchor and a status HUD (mode, held
+pose, last action)."""
 
 from __future__ import annotations
 
@@ -8,7 +9,8 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
-from gestura.application.mouse_control import ControlState, ControlStatus
+from gestura.application.gesture_control import ControlState, ControlStatus
+from gestura.domain.gestures import Pose
 from gestura.domain.hand import FINGERTIPS, HAND_CONNECTIONS, Hand, Landmark
 from gestura.domain.ports import MouseButton
 from gestura.ui import theme
@@ -17,6 +19,15 @@ _FINGERTIPS = frozenset(FINGERTIPS)
 _BASE_WIDTH = 640.0  # stroke sizes are designed for a 640 px wide preview and scaled from there
 
 Region = tuple[float, float, float, float]
+
+
+_HOLD_TITLES = {
+    (ControlState.SLEEPING, ControlState.MOUSE): "Waking up",
+    (ControlState.MOUSE, ControlState.SWIPE): "Switching to swipe mode",
+    (ControlState.SWIPE, ControlState.MOUSE): "Switching to mouse mode",
+    (ControlState.MOUSE, ControlState.SLEEPING): "Going to sleep",
+    (ControlState.SWIPE, ControlState.SLEEPING): "Going to sleep",
+}
 
 
 def _font(size: float, *, bold: bool = False) -> QFont:
@@ -67,11 +78,11 @@ class PreviewWidget(QWidget):
         painter.drawImage(target, self._image)
         control = self._control
         if control is not None and control.state is not ControlState.DISABLED and self._region is not None:
-            self._draw_region(painter, self._region, target, unit, armed=control.state is ControlState.ARMED)
+            self._draw_region(painter, self._region, target, unit, armed=control.state is ControlState.MOUSE)
         for hand in self._hands:
             self._draw_hand(painter, hand, target, unit)
         if control is not None:
-            if control.anchor is not None and control.state is ControlState.ARMED:
+            if control.anchor is not None and control.state is ControlState.MOUSE:
                 self._draw_anchor(painter, self._to_widget(control.anchor, target), unit, control.button)
             self._draw_hud(painter, target, unit, control)
 
@@ -145,16 +156,18 @@ class PreviewWidget(QWidget):
             painter.drawRoundedRect(filled, 2 * unit, 2 * unit)
 
     def _hud_text(self, control: ControlStatus) -> tuple[str, str, str]:
-        features = control.features
-        measures = f"Pinch {features.pinch_index:.2f} · Middle {features.pinch_middle:.2f}" if features else ""
         if control.state is ControlState.DISABLED:
-            return "Mouse control off", f"Press {self._hotkey} or the Mouse button", theme.MUTED
+            return "Gestures off", f"Press {self._hotkey} or the Mouse button", theme.MUTED
+        if control.hold_progress > 0 and control.hold_goal is not None:
+            return _HOLD_TITLES[control.state, control.hold_goal], "Keep holding", theme.WARNING
+        pose = control.pose.label if control.pose is not Pose.NONE else ""
         if control.state is ControlState.SLEEPING:
             return "Sleeping", "Hold an open palm to wake", theme.WARNING
-        if control.hold_progress > 0:
-            return "Going to sleep", "Keep holding the fist", theme.WARNING
         held = f"{control.button.value.capitalize()} button held" if control.button is not None else ""
-        return "Mouse active", held or measures or "Hold a fist to sleep", theme.SUCCESS
+        detail = control.action or held or pose
+        if control.state is ControlState.SWIPE:
+            return "Swipe mode", detail or "Swipe pointing · open palm: mouse · fist: sleep", theme.ACCENT
+        return "Mouse mode", detail or "Open palm: swipe mode · fist: sleep", theme.SUCCESS
 
     @staticmethod
     def _draw_pill(painter: QPainter, text: str, anchor: QPointF, color: QColor, unit: float) -> None:

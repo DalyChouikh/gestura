@@ -26,6 +26,8 @@ from dataclasses import dataclass
 import numpy as np
 
 from gestura.domain.features import MOTION_SECONDS, MOTION_STEPS, POSE_SIZE, motion_window, pose_vector, view_points
+from gestura.domain.geometry import HandFeatures
+from gestura.domain.gestures import Pose
 from gestura.domain.hand import NUM_LANDMARKS, FloatArray, Hand
 from gestura.domain.ports import GestureClassifier
 
@@ -94,6 +96,21 @@ class PoseRecognizer:
         probs = self._model.predict(x)
         best = probs.argmax(axis=1)
         return [Recognition(self._model.classes[b], float(p[b])) for b, p in zip(best, probs, strict=True)]
+
+
+class ModelPoseClassifier:
+    """The pose model behind the ``PoseClassifier`` port: the pose it names, or ``Pose.NONE`` for a class the app
+    doesn't know."""
+
+    def __init__(self, recognizer: PoseRecognizer) -> None:
+        self._recognizer = recognizer
+
+    def classify(self, hand: Hand, features: HandFeatures) -> Pose:
+        label = self._recognizer.recognize(hand).label
+        return Pose(label) if label in _POSES else Pose.NONE
+
+
+_POSES = frozenset(p.value for p in Pose)
 
 
 class PoseGate:

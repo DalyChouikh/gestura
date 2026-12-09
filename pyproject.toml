@@ -27,6 +27,9 @@ version = { attr = "gestura.__version__" }
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+gestura = ["models/*.npz", "models/*.json"]  # the trained gesture models (gestura.infrastructure.bundled_models)
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tools"]  # the recording tools are tested too

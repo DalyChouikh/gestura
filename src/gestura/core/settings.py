@@ -84,6 +84,18 @@ class ControlSettings:
     region_bottom: float = 0.60
     smoothing_min_cutoff: float = 1.0
     smoothing_beta: float = 10.0
+    # Gestures (gestura.application.gesture_control). First values, to be tuned in real use.
+    hold_grace_s: float = 0.15  # a held pose survives other poses named this long (the model's odd wrong frame)
+    # Open palm between mouse and swipe mode: held longer than to wake, and still. Chosen on the training recordings
+    # (accidental switches 1.97 -> 0.25 per minute), 0.93 per minute on the test ones (docs/DIFFICULTIES.md).
+    switch_hold_s: float = 1.2
+    switch_max_speed: float = 0.5  # palm lengths per second (knuckle centre over the last 0.3 s)
+    volume_hold_s: float = 0.3  # thumbs up/down held this long: first volume step
+    volume_repeat_s: float = 0.25  # then one step every this long while held
+    scroll_start_s: float = 0.2  # V sign held this long before its movement scrolls
+    scroll_gain: float = 4000.0  # wheel units (120 per notch) per image height of hand movement, V sign
+    swipe_notches: int = 3  # wheel notches per up/down swipe in swipe mode
+    natural_scroll: bool = True  # like a phone: the content follows the hand (hand or swipe up = scroll down)
 
     def __post_init__(self) -> None:
         _require(
@@ -95,6 +107,13 @@ class ControlSettings:
         _require(0 <= self.region_left < self.region_right <= 1, "control region x must satisfy 0 <= left < right <= 1")
         _require(0 <= self.region_top < self.region_bottom <= 1, "control region y must satisfy 0 <= top < bottom <= 1")
         _require(self.smoothing_min_cutoff > 0 and self.smoothing_beta >= 0, "invalid smoothing parameters")
+        _require(
+            min(self.hold_grace_s, self.volume_hold_s, self.scroll_start_s, self.switch_hold_s) >= 0
+            and self.volume_repeat_s > 0
+            and self.switch_max_speed > 0,
+            "gesture timings must not be negative (volume_repeat_s and switch_max_speed > 0)",
+        )
+        _require(self.scroll_gain > 0 and self.swipe_notches > 0, "scroll_gain and swipe_notches must be positive")
 
 
 @dataclass(frozen=True, slots=True)

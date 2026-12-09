@@ -1,4 +1,4 @@
-"""A running Gestura session: the tracking engine plus the controllers that act on its output."""
+"""A running Gestura session: the tracking engine plus the controller that acts on its output."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from types import TracebackType
 
 from gestura.application.engine import FrameResult, TrackingEngine
-from gestura.application.mouse_control import ControlStatus, MouseController
+from gestura.application.gesture_control import ControlStatus, GestureController
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -16,29 +16,29 @@ class SessionFrame:
 
 
 class Session:
-    """Owns the engine and the mouse controller. Same threading rule as the engine: one thread only, except
+    """Owns the engine and the gesture controller. Same threading rule as the engine: one thread only, except
     ``set_control_enabled``, which may be called from any thread."""
 
-    def __init__(self, engine: TrackingEngine, mouse: MouseController) -> None:
+    def __init__(self, engine: TrackingEngine, control: GestureController) -> None:
         self._engine = engine
-        self._mouse = mouse
+        self._control = control
 
     @property
     def source_description(self) -> str:
         return self._engine.source_description
 
     def set_control_enabled(self, enabled: bool) -> None:
-        self._mouse.set_enabled(enabled)
+        self._control.set_enabled(enabled)
 
     def step(self) -> SessionFrame | None:
         frame = self._engine.step()
         if frame is None:
             return None
-        return SessionFrame(frame, self._mouse.update(frame.tracking))
+        return SessionFrame(frame, self._control.update(frame.tracking))
 
     def close(self) -> None:
         try:
-            self._mouse.close()  # never leave a mouse button pressed
+            self._control.close()  # never leave a mouse button pressed
         finally:
             self._engine.close()
 

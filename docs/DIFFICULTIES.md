@@ -872,3 +872,23 @@ P1 (203948) and P2 (204909) each recorded a full motion session after the rule's
 **P2's 7 misses are all just below the threshold**: single right swipes (3, 4, 8) named `swipe_right` at 0.83-0.86 for 7-19 frames, `swipe_down/4` (slow: peak 1.1 palm lengths/s, travel 0.40) at 0.88, the last strokes of the right row at 0.73-0.77, one stroke of the left row at 0.94. No swipe was found that wasn't asked for, in either session. The threshold (0.95) was fixed on round 12 and is not changed on a test result.
 
 Over all test recordings now (round 15, the app's rule): cued swipes found 395/419 (94.3%), detected swipes that were asked for 395/411 (96.1%); the poses are unchanged (weakest `pinch_index` 93.9%), the new sessions hold only the hand held before swipes (100%).
+
+## 2026-12-09 · The models in the app: an open palm switched modes by accident
+
+The app now runs round 15's models (shipped in the package, checked by SHA-256): the pose model names the pose, the swipe model acts only in swipe mode. Mode design (team decision): an open palm wakes into mouse mode and switches between mouse and swipe mode, a fist puts either to sleep, thumbs change the volume, a V sign scrolls in mouse mode, swipes made pointing scroll or change track in swipe mode.
+
+**The problem.** Replaying every recording through the app's controller with the real models, with a 0.8 s open-palm hold for the switch, mode changed by itself 1.97 times a minute on the training recordings (outside open-palm and fist segments and pauses, 68 minutes), 4.97 a minute while people moved their hands freely (`no_swipe`), 2.38 a minute on the test recordings. An open hand is the most natural resting and moving pose.
+
+**What separates a deliberate switch.** Hand speed (knuckle centre over the last 0.3 s, in palm lengths per second) in frames the model names an open palm, 50th/75th/90th percentile: held open-palm segments 0.27-0.43 / 0.46-0.85 / 0.70-1.23, free movement 0.46 / 1.49 / 2.58. The middles overlap, the tails don't.
+
+**The rule, chosen on the training recordings only:** between mouse and swipe mode, the open palm must be held 1.2 s with the hand under 0.5 palm lengths per second (`switch_hold_s`, `switch_max_speed`). Waking from sleep keeps 0.8 s, any speed. Tried on training: hold 0.8, 1.2, 1.5, 2.0 s, speed limit none, 1.0, 0.5, 0.3.
+
+| Accidental mode switches per minute | Training | Test |
+|---|---|---|
+| 0.8 s, any palm | 1.97 | 2.38 |
+| 1.2 s, under 0.5 palm lengths/s (chosen) | 0.25 | 0.93 |
+| 2.0 s, any palm (not chosen: slower) | 0.31 | |
+
+The app's controller reproduces both numbers exactly. On test, 34 of the 45 remaining switches are in `no_swipe` (hands waved on purpose), 5 in `relaxed`, 5 in `fist_cycles` (a replay artifact: the replay wakes at once after each sleep).
+
+**What it doesn't fix.** An open hand resting still in front of the camera for 1.2 s still switches: stillness can't tell it from a deliberate switch. A dedicated switch gesture, to be recorded, will. Accidental sleeps from a fist the model names by mistake: 0.63 a minute on training, 0.68 on test, mostly in `no_swipe`. Whether a held switch works first time for a user was not measurable from these recordings (people formed the pose in the pause before the segment); it was tried live by the team, who found it fine for now.

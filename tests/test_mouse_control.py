@@ -1,8 +1,7 @@
 import pytest
 
+from gestura.application.gesture_control import ControlState, GestureController
 from gestura.application.mouse_control import (
-    ControlState,
-    MouseController,
     knuckle_centre,
     map_to_region,
     region_in_image,
@@ -30,11 +29,22 @@ class RecordingPointer:
     def release(self, button):
         self.events.append(("release", button))
 
+    def scroll(self, units):
+        self.events.append(("scroll", units))
+
     def clicks(self):
         return [e for e in self.events if e[0] != "move"]
 
     def cursor(self):
         return next(e[1:] for e in reversed(self.events) if e[0] == "move")
+
+
+class RecordingKeys:
+    def __init__(self):
+        self.taps = []
+
+    def tap(self, key):
+        self.taps.append(key)
 
 
 class Harness:
@@ -44,7 +54,10 @@ class Harness:
         self.settings = ControlSettings(
             enabled_on_start=enabled, wake_hold_s=0.5, sleep_after_s=1.0, **(defaults | settings)
         )
-        self.ctrl = MouseController(self.settings, self.pointer, RulePoseClassifier(), mirrored=mirrored)
+        self.keys = RecordingKeys()
+        self.ctrl = GestureController(
+            self.settings, self.pointer, self.keys, RulePoseClassifier(), None, mirrored=mirrored
+        )
         self.t_ms = 0
 
     def feed(self, *hands, seconds=1 / FPS):
@@ -56,7 +69,7 @@ class Harness:
 
     def wake(self):
         status = self.feed(make_hand(extended=OPEN), seconds=0.6)
-        assert status.state is ControlState.ARMED
+        assert status.state is ControlState.MOUSE
         return status
 
 
@@ -72,35 +85,37 @@ def test_wake_requires_holding_an_open_palm():
     status = h.feed(make_hand(extended=OPEN), seconds=0.25)
     assert status.state is ControlState.SLEEPING
     assert 0.3 < status.hold_progress < 0.8
-    assert h.feed(make_hand(extended=FIST)).hold_progress == 0  # interrupting resets the hold
+    assert h.feed(make_hand(extended=FIST), seconds=0.2).hold_progress == 0  # another pose resets the hold
     assert h.pointer.events == []
     h.wake()
-    assert h.pointer.events, "cursor moves once armed"
+    assert h.pointer.events == [], "an open palm holds the cursor still"
+    h.feed(make_hand(extended=POINT))
+    assert h.pointer.events, "pointing moves the cursor once awake"
 
 
 def test_index_pinch_is_left_click_and_drag():
     h = Harness()
     h.wake()
-    h.feed(make_hand(extended=OPEN, pinch="index"), seconds=0.2)
-    h.feed(make_hand(extended=OPEN, pinch="index", image_xy=(0.6, 0.5)), seconds=0.2)  # drag while held
-    h.feed(make_hand(extended=OPEN))
+    h.feed(make_hand(extended=POINT, pinch="index"), seconds=0.2)
+    h.feed(make_hand(extended=POINT, pinch="index", image_xy=(0.6, 0.5)), seconds=0.2)  # drag while held
+    h.feed(make_hand(extended=POINT))
     assert h.pointer.clicks() == [("press", MouseButton.LEFT), ("release", MouseButton.LEFT)]
 
 
 def test_middle_pinch_is_right_click():
     h = Harness()
     h.wake()
-    status = h.feed(make_hand(extended=OPEN, pinch="middle"), seconds=0.1)
+    status = h.feed(make_hand(extended=POINT, pinch="middle"), seconds=0.1)
     assert status.button is MouseButton.RIGHT
-    h.feed(make_hand(extended=OPEN))
+    h.feed(make_hand(extended=POINT))
     assert h.pointer.clicks() == [("press", MouseButton.RIGHT), ("release", MouseButton.RIGHT)]
 
 
 def test_losing_the_hand_sleeps_and_releases():
     h = Harness()
     h.wake()
-    h.feed(make_hand(extended=OPEN, pinch="index"))
-    assert h.feed(seconds=0.5).state is ControlState.ARMED  # short dropout is tolerated
+    h.feed(make_hand(extended=POINT, pinch="index"))
+    assert h.feed(seconds=0.5).state is ControlState.MOUSE  # short dropout is tolerated
     status = h.feed(seconds=0.7)
     assert status.state is ControlState.SLEEPING
     assert h.pointer.clicks() == [("press", MouseButton.LEFT), ("release", MouseButton.LEFT)]
@@ -109,9 +124,9 @@ def test_losing_the_hand_sleeps_and_releases():
 def test_disabling_releases_held_button():
     h = Harness()
     h.wake()
-    h.feed(make_hand(extended=OPEN, pinch="index"))
+    h.feed(make_hand(extended=POINT, pinch="index"))
     h.ctrl.set_enabled(False)
-    assert h.feed(make_hand(extended=OPEN, pinch="index")).state is ControlState.DISABLED
+    assert h.feed(make_hand(extended=POINT, pinch="index")).state is ControlState.DISABLED
     assert h.pointer.clicks()[-1] == ("release", MouseButton.LEFT)
 
 
@@ -149,14 +164,14 @@ def closing_pinch(h, start_xy, drift):
     """The fingers close over 5 frames while the hand drifts by ``drift`` (as measured on real pinches)."""
     for k, gap in enumerate((0.06, 0.045, 0.03, 0.015, 0.004), start=1):
         xy = (start_xy[0] + drift[0] * k / 5, start_xy[1] + drift[1] * k / 5)
-        status = h.feed(make_hand(extended=OPEN, pinch="index", pinch_gap=gap, image_xy=xy))
+        status = h.feed(make_hand(extended=POINT, pinch="index", pinch_gap=gap, image_xy=xy))
     return status
 
 
 def test_click_lands_where_the_user_pointed_before_pinching():
     h = Harness()
     h.wake()
-    h.feed(make_hand(extended=OPEN, image_xy=(0.5, 0.5)), seconds=1)
+    h.feed(make_hand(extended=POINT, image_xy=(0.5, 0.5)), seconds=1)
     aimed = h.pointer.cursor()
     status = closing_pinch(h, (0.5, 0.5), drift=(0.03, 0.03))
     assert status.button is MouseButton.LEFT
@@ -167,10 +182,10 @@ def test_click_lands_where_the_user_pointed_before_pinching():
 def test_drag_still_moves_after_rollback():
     h = Harness()
     h.wake()
-    h.feed(make_hand(extended=OPEN, image_xy=(0.5, 0.5)), seconds=1)
+    h.feed(make_hand(extended=POINT, image_xy=(0.5, 0.5)), seconds=1)
     closing_pinch(h, (0.5, 0.5), drift=(0.03, 0.0))
     at_press = h.pointer.cursor()
-    h.feed(make_hand(extended=OPEN, pinch="index", image_xy=(0.6, 0.5)), seconds=1)
+    h.feed(make_hand(extended=POINT, pinch="index", image_xy=(0.6, 0.5)), seconds=1)
     assert h.pointer.cursor()[0] > at_press[0] + 0.1
     assert h.pointer.clicks() == [("press", MouseButton.LEFT)]
 
@@ -178,25 +193,25 @@ def test_drag_still_moves_after_rollback():
 def test_after_a_click_a_still_hand_never_moves_the_cursor_and_moving_catches_up():
     h = Harness()
     h.wake()
-    h.feed(make_hand(extended=OPEN, image_xy=(0.5, 0.5)), seconds=1)
+    h.feed(make_hand(extended=POINT, image_xy=(0.5, 0.5)), seconds=1)
     closing_pinch(h, (0.5, 0.5), drift=(0.04, 0.0))
-    h.feed(make_hand(extended=OPEN, image_xy=(0.54, 0.5)), seconds=0.3)  # release, hand stays
+    h.feed(make_hand(extended=POINT, image_xy=(0.54, 0.5)), seconds=0.3)  # release, hand stays
     after_click = h.pointer.cursor()
-    h.feed(make_hand(extended=OPEN, image_xy=(0.54, 0.5)), seconds=1)
+    h.feed(make_hand(extended=POINT, image_xy=(0.54, 0.5)), seconds=1)
     assert h.pointer.cursor() == pytest.approx(after_click, abs=1e-3), "no drift while the hand is still"
 
-    h.feed(make_hand(extended=OPEN, image_xy=(0.3, 0.5)), seconds=1)
-    h.feed(make_hand(extended=OPEN, image_xy=(0.5, 0.5)), seconds=1)
+    h.feed(make_hand(extended=POINT, image_xy=(0.3, 0.5)), seconds=1)
+    h.feed(make_hand(extended=POINT, image_xy=(0.5, 0.5)), seconds=1)
     fresh = Harness()
     fresh.wake()
-    fresh.feed(make_hand(extended=OPEN, image_xy=(0.5, 0.5)), seconds=1)
+    fresh.feed(make_hand(extended=POINT, image_xy=(0.5, 0.5)), seconds=1)
     assert h.pointer.cursor() == pytest.approx(fresh.pointer.cursor(), abs=2e-3), "offset paid back by moving"
 
 
 def test_close_releases_button():
     h = Harness()
     h.wake()
-    h.feed(make_hand(extended=OPEN, pinch="index"))
+    h.feed(make_hand(extended=POINT, pinch="index"))
     h.ctrl.close()
     assert h.pointer.clicks()[-1] == ("release", MouseButton.LEFT)
 
@@ -226,7 +241,7 @@ def test_holding_a_fist_puts_control_to_sleep():
     h = Harness(sleep_hold_s=1.0)
     h.wake()
     status = h.feed(make_hand(extended=FIST), seconds=0.5)
-    assert status.state is ControlState.ARMED
+    assert status.state is ControlState.MOUSE
     assert 0.3 < status.hold_progress < 0.7
     assert h.feed(make_hand(extended=FIST), seconds=0.6).state is ControlState.SLEEPING
 
@@ -235,15 +250,15 @@ def test_a_short_fist_does_not_sleep_and_resets():
     h = Harness(sleep_hold_s=1.0)
     h.wake()
     h.feed(make_hand(extended=FIST), seconds=0.6)
-    assert h.feed(make_hand(extended=OPEN)).hold_progress == 0
-    assert h.feed(make_hand(extended=FIST), seconds=0.6).state is ControlState.ARMED
+    assert h.feed(make_hand(extended=POINT), seconds=0.2).hold_progress == 0
+    assert h.feed(make_hand(extended=FIST), seconds=0.6).state is ControlState.MOUSE
 
 
 def test_fist_never_clicks_and_freezes_the_cursor():
     """A fist folds the thumb onto the index: it must not be taken for a pinch."""
     h = Harness(sleep_hold_s=5.0)
     h.wake()
-    h.feed(make_hand(extended=OPEN), seconds=0.5)
+    h.feed(make_hand(extended=POINT), seconds=0.5)
     before = len(h.pointer.events)
     h.feed(make_hand(extended=FIST, pinch="index"))
     h.feed(make_hand(extended=FIST, pinch="index", image_xy=(0.3, 0.3)), seconds=1)  # moving fist
@@ -254,16 +269,16 @@ def test_after_a_fist_a_click_needs_the_fingers_to_open_first():
     h = Harness(sleep_hold_s=5.0)
     h.wake()
     h.feed(make_hand(extended=FIST, pinch="index"), seconds=0.3)
-    h.feed(make_hand(extended=OPEN, pinch="index"), seconds=0.3)  # hand opens, thumb still on the index
+    h.feed(make_hand(extended=POINT, pinch="index"), seconds=0.3)  # hand opens, thumb still on the index
     assert h.pointer.clicks() == []
-    h.feed(make_hand(extended=OPEN), seconds=0.2)
-    h.feed(make_hand(extended=OPEN, pinch="index"), seconds=0.2)
+    h.feed(make_hand(extended=POINT), seconds=0.2)
+    h.feed(make_hand(extended=POINT, pinch="index"), seconds=0.2)
     assert h.pointer.clicks() == [("press", MouseButton.LEFT)]
 
 
 def test_fist_releases_a_drag():
     h = Harness(sleep_hold_s=5.0)
     h.wake()
-    h.feed(make_hand(extended=OPEN, pinch="index"), seconds=0.3)
-    h.feed(make_hand(extended=FIST), seconds=0.1)
+    h.feed(make_hand(extended=POINT, pinch="index"), seconds=0.3)
+    h.feed(make_hand(extended=FIST), seconds=0.2)  # a fist once it is held (hold_grace_s), not one odd frame
     assert h.pointer.clicks() == [("press", MouseButton.LEFT), ("release", MouseButton.LEFT)]

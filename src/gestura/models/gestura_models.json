@@ -1,0 +1,743 @@
+{
+  "created": "2026-12-09T17:59:25",
+  "dataset": "gestura-20261209-142438.npz",
+  "dataset_created": "2026-12-09T14:25:04",
+  "sources": [
+    {
+      "file": "recordings/rec-P1-all-20261205-205823.npz",
+      "sha256": "3ae465afafdac71ae15237e9b4c950b5844c56eb4075e52d0532d02c355f3dae",
+      "session": "P1/20261205-210605",
+      "use": [
+        "pose"
+      ],
+      "skip": [
+        "relaxed/depth",
+        "relaxed/move",
+        "relaxed/turn"
+      ]
+    },
+    {
+      "file": "recordings/rec-P1-motions-20261205-213828.npz",
+      "sha256": "eb82ebe3b5d63f59c8ca5cc4bdd859e64094125cac43e29e5437f34f123546de",
+      "session": "P1/20261205-214129",
+      "use": [
+        "motion"
+      ],
+      "skip": []
+    },
+    {
+      "file": "recordings/rec-P1-poses-20261206-005224.npz",
+      "sha256": "de160d84d7dd3a2544aeef1dc48dd67c67c8c353f0d59bf96d822e0b2dffb595",
+      "session": "P1/20261206-005914",
+      "use": [
+        "pose"
+      ],
+      "skip": [
+        "pinch_middle/curled/*",
+        "pinch_middle/open/move",
+        "relaxed/*"
+      ]
+    },
+    {
+      "file": "recordings/rec-P1-motions-20261206-122225.npz",
+      "sha256": "55df0db9a404630f47c1a5f1d37155288f3215a8d894e99658536683a925e2d1",
+      "session": "P1/20261206-122514",
+      "use": [
+        "motion"
+      ],
+      "skip": []
+    },
+    {
+      "file": "recordings/rec-P1-poses-20261206-124428.npz",
+      "sha256": "a54b4aa1a18ea49b968ef07c6a51a301e2f5a8fe9a53034d24295e756722c6b5",
+      "session": "P1/20261206-125146",
+      "use": [
+        "pose"
+      ],
+      "skip": [
+        "pinch_middle/open/move",
+        "pinch_middle/open/turn",
+        "relaxed/depth",
+        "relaxed/move",
+        "relaxed/turn"
+      ]
+    },
+    {
+      "file": "recordings/rec-P1-poses-relaxed-20261206-130010.npz",
+      "sha256": "46d3d5b28c891950fb11c9802ff32cc93fd8a726e767aebd1dd6089889864d56",
+      "session": "P1/20261206-130101",
+      "use": [
+        "pose"
+      ],
+      "skip": []
+    },
+    {
+      "file": "recordings/rec-P1-poses-relaxed-20261206-150930.npz",
+      "sha256": "723f7dd8231e5e0bdbd557bb8b19b8cd4b4380bad14c101678d8528ff2c956bb",
+      "session": "P1/20261206-151009",
+      "use": [
+        "pose"
+      ],
+      "skip": []
+    },
+    {
+      "file": "recordings/rec-P1-noswipe-20261206-145629.npz",
+      "sha256": "436b8957f5ada76143c49b0fa904ad63e85fc457822a189d92d4a5498a698397",
+      "session": "P1/20261206-145934",
+      "use": [
+        "motion"
+      ],
+      "skip": []
+    },
+    {
+      "file": "recordings/rec-P1-noswipe-20261206-150200.npz",
+      "sha256": "51eee110b1fabe798bb1ea5fb4d6498faf210af15958ba41f5f44c5c50f63a12",
+      "session": "P1/20261206-150428",
+      "use": [
+        "motion"
+      ],
+      "skip": []
+    },
+    {
+      "file": "recordings/rec-P1-noswipe-20261207-232337.npz",
+      "sha256": "3fbcb37b669aab48934b3f9c08d56262aa1e10717f36853305f3dc40d17279f9",
+      "session": "P1/20261207-232710",
+      "use": [
+        "motion"
+      ],
+      "skip": []
+    },
+    {
+      "file": "recordings/rec-P2-noswipe-20261207-231902.npz",
+      "sha256": "e41d01d6841ce79e43934b8cf5590a94b18ac10ddff2df3f31b3f6b92d3fc3fe",
+      "session": "P2/20261207-232246",
+      "use": [
+        "motion"
+      ],
+      "skip": []
+    },
+    {
+      "file": "recordings/rec-P2-noswipe-20261207-231804.npz",
+      "sha256": "1af0d754652844c804156b7c92ff21c3f9edca1e82ad0dfe7c1e994c2e0f874f",
+      "session": "P2/20261207-231859",
+      "use": [
+        "motion"
+      ],
+      "skip": []
+    },
+    {
+      "file": "recordings/rec-P1-poses-pinch_middle-20261206-162258.npz",
+      "sha256": "bcd55d6fac2ab39a0fce580dd808462bf27157a23f5fd57c05ab096898d97e91",
+      "session": "P1/20261206-162408",
+      "use": [
+        "pose"
+      ],
+      "skip": [
+        "pinch_middle/index_up_open/turn"
+      ]
+    },
+    {
+      "file": "recordings/rec-P1-poses-pinch_middle-20261206-162746.npz",
+      "sha256": "39c965175bf98c37d9c6a579c3697c4774440d02c7a7b57be9b49cad927ae85b",
+      "session": "P1/20261206-162850",
+      "use": [
+        "pose"
+      ],
+      "skip": []
+    },
+    {
+      "file": "recordings/rec-P1-all-20261206-183839.npz",
+      "sha256": "a44737b4e49c7df2da49d7716b292d78b68500cb5c35956d6e2efe29626827a6",
+      "session": "P1/20261206-184958",
+      "use": [
+        "motion",
+        "pose"
+      ],
+      "skip": [
+        "pinch_middle/index_up_open/*"
+      ]
+    },
+    {
+      "file": "recordings/rec-P1-motions-20261206-232323.npz",
+      "sha256": "7bd9898f96cfdd8153a995500f3d7f9d396079260f2d06db4046594f0f07c60c",
+      "session": "P1/20261206-232952",
+      "use": [
+        "motion"
+      ],
+      "skip": []
+    },
+    {
+      "file": "recordings/rec-P2-motions-20261207-080528.npz",
+      "sha256": "08818f1f33f320b1352dfb0883abdb6f42afffa93cb157e853fa93b9442d092f",
+      "session": "P2/20261207-081051",
+      "use": [
+        "motion"
+      ],
+      "skip": []
+    },
+    {
+      "file": "recordings/rec-P2-poses-20261207-153706.npz",
+      "sha256": "c4027e2a2c286109b4dfc63b29d4760ba4265834800b1bdec46d105bdec4ef2b",
+      "session": "P2/20261207-154428",
+      "use": [
+        "pose"
+      ],
+      "skip": [
+        "pinch_index/curled/depth",
+        "pinch_index/curled/move",
+        "pinch_middle/index_up_open/turn",
+        "thumbs_up/*"
+      ]
+    },
+    {
+      "file": "recordings/rec-P2-poses-pinch_index-thumbs_up-20261207-162757.npz",
+      "sha256": "5b0926ab9aca99fdee35cb0badad63908c230481434b1a549173d445734685b3",
+      "session": "P2/20261207-162931",
+      "use": [
+        "pose"
+      ],
+      "skip": []
+    },
+    {
+      "file": "recordings/rec-P1-poses-pinch_middle-point-20261209-003443.npz",
+      "sha256": "c98fbb0100ba01ec8bb8e226ca5333f5a73b17d353bbfc7f70c149c312c635b1",
+      "session": "P1/20261209-003848",
+      "use": [
+        "pose"
+      ],
+      "skip": []
+    },
+    {
+      "file": "recordings/rec-P2-poses-pinch_middle-point-20261209-004226.npz",
+      "sha256": "714960e04c47c67dad83115cc77af381f6d29b720301b269db357d50315fc4c6",
+      "session": "P2/20261209-004524",
+      "use": [
+        "pose"
+      ],
+      "skip": []
+    },
+    {
+      "file": "recordings/rec-P2-poses-open_palm-relaxed-20261209-134007.npz",
+      "sha256": "124ac663f051ed3a7fd62d96ebccc0640a5e282b34a8f984d2b011a84945c6ce",
+      "session": "P2/20261209-134111",
+      "use": [
+        "pose"
+      ],
+      "skip": []
+    },
+    {
+      "file": "recordings/rec-P2-poses-relaxed-20261209-141018.npz",
+      "sha256": "9290d93e1383e804192ab1850594e89e1f6b7361f38a9d5e1026ff50f356bcce",
+      "session": "P2/20261209-141147",
+      "use": [
+        "pose"
+      ],
+      "skip": [
+        "relaxed/loose/*"
+      ]
+    },
+    {
+      "file": "recordings/rec-P1-motions-point-20261207-173024.npz",
+      "sha256": "f14489d2267d3d5e91add3317075728413124c3a819cb0cb80b1dc059af88098",
+      "session": "P1/20261207-173709",
+      "use": [
+        "motion",
+        "pose"
+      ],
+      "skip": []
+    },
+    {
+      "file": "recordings/rec-P2-motions-point-20261207-160425.npz",
+      "sha256": "638da7fddffd5547cbf21422d1f998410deee26a34cf282e3fa4f387febf9f45",
+      "session": "P2/20261207-160956",
+      "use": [
+        "motion",
+        "pose"
+      ],
+      "skip": []
+    },
+    {
+      "file": "recordings/rec-P2-motions-point-20261207-200934.npz",
+      "sha256": "c56a833bcc10d68b1f09ddaaf10c40501c04451babf6bbbf227bb5570f7f6f8a",
+      "session": "P2/20261207-201708",
+      "use": [
+        "motion",
+        "pose"
+      ],
+      "skip": []
+    },
+    {
+      "file": "recordings/rec-P1-motions-point-20261208-151124.npz",
+      "sha256": "a5f34af4d650d557f608452c9536678e6239c1ebf3021a131ba4395af5f3bb20",
+      "session": "P1/20261208-151849",
+      "use": [
+        "motion",
+        "pose"
+      ],
+      "skip": [
+        "swipe_left/idle4",
+        "swipe_left/idle5"
+      ]
+    },
+    {
+      "file": "recordings/rec-P1-motions-point-20261208-150748.npz",
+      "sha256": "cf0387835b4de70182aad6808800db3b1e35fccf56b25f1130827f8629b38513",
+      "session": "P1/20261208-150912",
+      "use": [
+        "motion",
+        "pose"
+      ],
+      "skip": [
+        "swipe_left/idle*"
+      ]
+    },
+    {
+      "file": "recordings/rec-P1-motions-point-slow-20261209-134214.npz",
+      "sha256": "c446e82ff06520d0e8bb0d57d9f69fcc205f7d331d88dafefe1966a388620fcc",
+      "session": "P1/20261209-134926",
+      "use": [
+        "motion",
+        "pose"
+      ],
+      "skip": [
+        "swipe_left/idle1"
+      ]
+    },
+    {
+      "file": "recordings/rec-P1-motions-point-slow-20261209-141154.npz",
+      "sha256": "fafb7c6312447aead54bf38da0e52f0864e5b64a3bb7aa86814bf4dd30d4a9c8",
+      "session": "P1/20261209-142008",
+      "use": [
+        "motion",
+        "pose"
+      ],
+      "skip": []
+    }
+  ],
+  "features_version": 2,
+  "motion_seconds": 1.6,
+  "motion_steps": 48,
+  "pose_classes": [
+    "open_palm",
+    "fist",
+    "point",
+    "two_fingers",
+    "pinch_index",
+    "pinch_middle",
+    "thumbs_up",
+    "thumbs_down",
+    "relaxed"
+  ],
+  "motion_classes": [
+    "none",
+    "swipe_left",
+    "swipe_right",
+    "swipe_up",
+    "swipe_down"
+  ],
+  "evaluation": {
+    "pose": {
+      "accuracy": 0.9403488866827401,
+      "macro_f1": 0.9264687876967357,
+      "precision": [
+        0.7610124917817226,
+        0.9360976995171826,
+        0.9901971462803616,
+        0.9796791443850268,
+        0.8695458593054319,
+        0.9823759791122716,
+        0.8845057034220533,
+        0.9782718544719555,
+        0.9853641933287951
+      ],
+      "recall": [
+        0.9558216350123865,
+        0.8966267682263329,
+        0.9982431096958384,
+        0.9042448173741362,
+        0.9264705882352942,
+        0.9566184649610678,
+        0.9231150793650794,
+        0.9579416130628402,
+        0.832374928119609
+      ],
+      "f1": [
+        0.8473645680819913,
+        0.9159371960539113,
+        0.9942038495188101,
+        0.9404517453798769,
+        0.897106109324759,
+        0.9693261412124627,
+        0.9033980582524272,
+        0.968,
+        0.902431421446384
+      ],
+      "confusion": [
+        [
+          2315,
+          29,
+          0,
+          9,
+          47,
+          1,
+          15,
+          0,
+          6
+        ],
+        [
+          0,
+          3296,
+          11,
+          2,
+          183,
+          0,
+          171,
+          12,
+          1
+        ],
+        [
+          0,
+          2,
+          9091,
+          8,
+          0,
+          6,
+          0,
+          0,
+          0
+        ],
+        [
+          150,
+          0,
+          0,
+          1832,
+          31,
+          1,
+          0,
+          0,
+          12
+        ],
+        [
+          137,
+          49,
+          14,
+          4,
+          3906,
+          75,
+          5,
+          11,
+          15
+        ],
+        [
+          24,
+          0,
+          65,
+          14,
+          160,
+          6020,
+          1,
+          0,
+          9
+        ],
+        [
+          0,
+          93,
+          0,
+          0,
+          42,
+          0,
+          1861,
+          20,
+          0
+        ],
+        [
+          0,
+          10,
+          0,
+          0,
+          24,
+          0,
+          51,
+          1936,
+          0
+        ],
+        [
+          416,
+          42,
+          0,
+          1,
+          99,
+          25,
+          0,
+          0,
+          2895
+        ]
+      ],
+      "folds": [
+        {
+          "name": "test on P1",
+          "held_out": [
+            "depth",
+            "idle1",
+            "idle2",
+            "idle3",
+            "idle4",
+            "idle5",
+            "idle6",
+            "idle7",
+            "idle8",
+            "move",
+            "turn"
+          ],
+          "accuracy": 0.9411981189940707,
+          "macro_f1": 0.9298432123196017
+        },
+        {
+          "name": "test on P2",
+          "held_out": [
+            "depth",
+            "idle1",
+            "idle2",
+            "idle3",
+            "idle4",
+            "idle5",
+            "idle6",
+            "idle7",
+            "idle8",
+            "move",
+            "turn"
+          ],
+          "accuracy": 0.9384259259259259,
+          "macro_f1": 0.9355099112245446
+        }
+      ]
+    },
+    "motion": {
+      "accuracy": 0.9780837157558059,
+      "macro_f1": 0.9045926040450276,
+      "precision": [
+        0.988732307881244,
+        0.8027149321266969,
+        0.9041450777202072,
+        0.93681652490887,
+        0.8874269005847953
+      ],
+      "recall": [
+        0.987095785440613,
+        0.9693989071038251,
+        0.830952380952381,
+        0.8407851690294439,
+        0.9224924012158054
+      ],
+      "f1": [
+        0.9879133689183386,
+        0.8782178217821782,
+        0.8660049627791563,
+        0.8862068965517242,
+        0.9046199701937406
+      ],
+      "confusion": [
+        [
+          32204,
+          218,
+          74,
+          52,
+          77
+        ],
+        [
+          28,
+          887,
+          0,
+          0,
+          0
+        ],
+        [
+          142,
+          0,
+          698,
+          0,
+          0
+        ],
+        [
+          146,
+          0,
+          0,
+          771,
+          0
+        ],
+        [
+          51,
+          0,
+          0,
+          0,
+          607
+        ]
+      ],
+      "folds": [
+        {
+          "name": "test on P1",
+          "held_out": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "cursor",
+            "depth",
+            "free",
+            "keyboard",
+            "lower",
+            "move",
+            "pause1",
+            "pause10",
+            "pause11",
+            "pause12",
+            "pause13",
+            "pause14",
+            "pause15",
+            "pause16",
+            "pause17",
+            "pause18",
+            "pause19",
+            "pause2",
+            "pause20",
+            "pause21",
+            "pause22",
+            "pause23",
+            "pause24",
+            "pause25",
+            "pause26",
+            "pause27",
+            "pause28",
+            "pause29",
+            "pause3",
+            "pause30",
+            "pause31",
+            "pause32",
+            "pause33",
+            "pause34",
+            "pause35",
+            "pause36",
+            "pause37",
+            "pause38",
+            "pause4",
+            "pause40",
+            "pause41",
+            "pause42",
+            "pause43",
+            "pause44",
+            "pause45",
+            "pause46",
+            "pause47",
+            "pause48",
+            "pause49",
+            "pause5",
+            "pause50",
+            "pause51",
+            "pause52",
+            "pause53",
+            "pause54",
+            "pause55",
+            "pause59",
+            "pause6",
+            "pause67",
+            "pause68",
+            "pause7",
+            "pause76",
+            "pause77",
+            "pause78",
+            "pause79",
+            "pause8",
+            "pause80",
+            "pause81",
+            "pause9",
+            "pinch_drag",
+            "point",
+            "reposition",
+            "row",
+            "talk",
+            "turn"
+          ],
+          "accuracy": 0.9734658735128365,
+          "macro_f1": 0.8858319702075642
+        },
+        {
+          "name": "test on P2",
+          "held_out": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "cursor",
+            "depth",
+            "free",
+            "keyboard",
+            "lower",
+            "move",
+            "pause1",
+            "pause10",
+            "pause17",
+            "pause19",
+            "pause2",
+            "pause20",
+            "pause24",
+            "pause28",
+            "pause29",
+            "pause3",
+            "pause30",
+            "pause34",
+            "pause37",
+            "pause38",
+            "pause39",
+            "pause4",
+            "pause40",
+            "pause41",
+            "pause42",
+            "pause43",
+            "pause44",
+            "pause45",
+            "pause46",
+            "pause47",
+            "pause48",
+            "pause49",
+            "pause5",
+            "pause6",
+            "pause7",
+            "pause8",
+            "pause9",
+            "pinch_drag",
+            "point",
+            "reposition",
+            "row",
+            "talk",
+            "turn"
+          ],
+          "accuracy": 0.9894261270787272,
+          "macro_f1": 0.9524321629018223
+        }
+      ]
+    }
+  },
+  "training": {
+    "epochs": {
+      "pose": 40,
+      "motion": 60
+    },
+    "batch": 64,
+    "augmented_copies": 4,
+    "seed": 42,
+    "ensemble": {
+      "pose": 5,
+      "motion": 10
+    }
+  },
+  "tensorflow": "2.21.0",
+  "keras": "3.13.2"
+}

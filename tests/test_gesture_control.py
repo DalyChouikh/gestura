@@ -1,0 +1,212 @@
+"""The modes and what each gesture does in them (gestura.application.gesture_control), with a pose classifier and a
+swipe source whose answers the test chooses."""
+
+import pytest
+
+from gestura.application.gesture_control import NOTCH, ControlState, GestureController
+from gestura.application.gesture_recognition import Recognition
+from gestura.core.settings import ControlSettings
+from gestura.domain.gestures import Pose
+from gestura.domain.hand import TrackingResult
+from gestura.domain.ports import SystemKey
+from handmaker import POINT, make_hand
+from test_mouse_control import RecordingKeys, RecordingPointer
+
+FRAME_MS = 33
+
+
+class ScriptedPoses:
+    """Names whatever pose the test set."""
+
+    def __init__(self):
+        self.pose = Pose.NONE
+
+    def classify(self, hand, features):
+        return self.pose
+
+
+class ScriptedSwipes:
+    """Returns the swipes the test queued, one per frame; counts resets."""
+
+    def __init__(self):
+        self.queue = []
+        self.resets = 0
+        self.frames = 0
+
+    def update(self, t_ms, hand):
+        self.frames += 1
+        return self.queue.pop(0) if self.queue else None
+
+    def reset(self):
+        self.resets += 1
+
+
+class Rig:
+    def __init__(self, **settings):
+        self.pointer, self.keys, self.poses, self.swipes = (
+            RecordingPointer(),
+            RecordingKeys(),
+            ScriptedPoses(),
+            ScriptedSwipes(),
+        )
+        defaults = {
+            "enabled_on_start": True,
+            "wake_hold_s": 0.5,
+            "switch_hold_s": 0.5,
+            "sleep_hold_s": 0.5,
+            "sleep_after_s": 1.0,
+        }
+        self.ctrl = GestureController(
+            ControlSettings(**(defaults | settings)), self.pointer, self.keys, self.poses, self.swipes, mirrored=True
+        )
+        self.t_ms = 0
+        self.y = 0.5
+
+    def hold(self, pose, seconds, *, dy=0.0, hand=True):
+        """``pose`` for ``seconds``; the hand moves ``dy`` (image heights) over that time."""
+        self.poses.pose = pose
+        frames = max(1, round(seconds * 1000 / FRAME_MS))
+        status = None
+        for _ in range(frames):
+            self.t_ms += FRAME_MS
+            self.y += dy / frames
+            hands = (make_hand(extended=POINT, image_xy=(0.5, self.y)),) if hand else ()
+            status = self.ctrl.update(TrackingResult(self.t_ms, hands, 5.0))
+        return status
+
+    def gone(self, seconds):
+        return self.hold(Pose.NONE, seconds, hand=False)
+
+    def to_mouse(self):
+        assert self.hold(Pose.OPEN_PALM, 0.6).state is ControlState.MOUSE
+        self.hold(Pose.POINT, 0.3)
+
+    def to_swipe(self):
+        self.to_mouse()
+        assert self.hold(Pose.OPEN_PALM, 0.6).state is ControlState.SWIPE
+        self.hold(Pose.POINT, 0.3)
+
+    def scrolls(self):
+        return [e[1] for e in self.pointer.events if e[0] == "scroll"]
+
+
+def test_an_open_palm_wakes_then_switches_between_mouse_and_swipe():
+    rig = Rig()
+    assert rig.hold(Pose.OPEN_PALM, 0.3).hold_goal is ControlState.MOUSE
+    assert rig.hold(Pose.OPEN_PALM, 0.3).state is ControlState.MOUSE
+    assert rig.hold(Pose.OPEN_PALM, 1.5).state is ControlState.MOUSE  # the same hold doesn't switch twice
+    rig.hold(Pose.POINT, 0.3)
+    status = rig.hold(Pose.OPEN_PALM, 0.3)
+    assert (status.state, status.hold_goal) == (ControlState.MOUSE, ControlState.SWIPE)
+    assert rig.hold(Pose.OPEN_PALM, 0.3).state is ControlState.SWIPE
+    rig.hold(Pose.POINT, 0.3)
+    assert rig.hold(Pose.OPEN_PALM, 0.6).state is ControlState.MOUSE
+
+
+def test_switching_needs_a_still_palm_and_a_longer_hold_than_waking():
+    rig = Rig(wake_hold_s=0.5, switch_hold_s=1.2, switch_max_speed=0.5)
+    assert rig.hold(Pose.OPEN_PALM, 0.6).state is ControlState.MOUSE  # waking: the short hold
+    rig.hold(Pose.POINT, 0.3)
+    assert rig.hold(Pose.OPEN_PALM, 0.9).state is ControlState.MOUSE
+    rig.hold(Pose.POINT, 0.3)
+    # An open hand moving (about 1.1 palm lengths per second here) never switches, however long it is held.
+    for _ in range(4):
+        assert rig.hold(Pose.OPEN_PALM, 0.5, dy=0.06).state is ControlState.MOUSE
+        assert rig.hold(Pose.OPEN_PALM, 0.5, dy=-0.06).state is ControlState.MOUSE
+    # Held still: the speed covers the last 0.3 s, so the hold starts about 0.3 s after the hand stops.
+    assert rig.hold(Pose.OPEN_PALM, 1.0).state is ControlState.MOUSE
+    assert rig.hold(Pose.OPEN_PALM, 0.6).state is ControlState.SWIPE
+
+
+def test_a_fist_puts_either_mode_to_sleep():
+    rig = Rig()
+    rig.to_mouse()
+    assert rig.hold(Pose.FIST, 0.6).state is ControlState.SLEEPING
+    rig.to_swipe()
+    status = rig.hold(Pose.FIST, 0.3)
+    assert (status.state, status.hold_goal) == (ControlState.SWIPE, ControlState.SLEEPING)
+    assert rig.hold(Pose.FIST, 0.3).state is ControlState.SLEEPING
+
+
+def test_one_odd_frame_does_not_break_a_hold():
+    rig = Rig()
+    rig.hold(Pose.OPEN_PALM, 0.25)
+    rig.hold(Pose.FIST, FRAME_MS / 1000)  # the model names one frame wrong
+    assert rig.hold(Pose.OPEN_PALM, 0.25).state is ControlState.MOUSE
+
+
+def test_swipe_mode_keeps_the_cursor_still_and_survives_the_hand_leaving():
+    rig = Rig()
+    rig.to_swipe()
+    before = list(rig.pointer.events)
+    rig.hold(Pose.POINT, 1.0, dy=0.2)
+    rig.hold(Pose.PINCH_INDEX, 0.3)
+    assert rig.pointer.events == before  # no cursor move, no click
+    assert rig.gone(3.0).state is ControlState.SWIPE
+    rig = Rig()
+    rig.to_mouse()
+    assert rig.gone(1.2).state is ControlState.SLEEPING  # mouse mode still sleeps without a hand
+
+
+def test_swipes_act_only_in_swipe_mode_like_a_phone():
+    rig = Rig()
+    rig.to_mouse()
+    frames_in_mouse_mode = rig.swipes.frames
+    rig.hold(Pose.POINT, 0.5)
+    assert rig.swipes.frames == frames_in_mouse_mode == 0  # the swipe model doesn't even run in mouse mode
+    rig.hold(Pose.POINT, 0.3)
+    assert rig.hold(Pose.OPEN_PALM, 0.6).state is ControlState.SWIPE
+    assert rig.swipes.resets == 1  # a fresh start: nothing seen in mouse mode counts
+    for label in ("swipe_up", "swipe_down", "swipe_left", "swipe_right"):
+        rig.swipes.queue.append(Recognition(label, 0.99))
+        status = rig.hold(Pose.POINT, 0.1)
+    assert rig.scrolls() == [-3 * NOTCH, 3 * NOTCH]  # swipe up = scroll down, as on a phone
+    assert rig.keys.taps == [SystemKey.PREVIOUS_TRACK, SystemKey.NEXT_TRACK]
+    assert status.action == "Next track"
+
+    scroll_bar = Rig(natural_scroll=False, swipe_notches=1)
+    scroll_bar.to_swipe()
+    scroll_bar.swipes.queue.append(Recognition("swipe_up", 0.99))
+    scroll_bar.hold(Pose.POINT, 0.1)
+    assert scroll_bar.scrolls() == [NOTCH]
+
+
+def test_thumbs_change_the_volume_while_held_in_both_modes():
+    rig = Rig(volume_hold_s=0.3, volume_repeat_s=0.25)
+    rig.hold(Pose.THUMBS_UP, 1.0)
+    assert rig.keys.taps == []  # asleep: nothing
+    rig.to_mouse()
+    rig.hold(Pose.THUMBS_UP, 0.25)
+    assert rig.keys.taps == []
+    rig.hold(Pose.THUMBS_UP, 0.6)  # 0.85 s held: steps at 0.3, 0.55, 0.8
+    assert rig.keys.taps == [SystemKey.VOLUME_UP] * 3
+    rig.hold(Pose.POINT, 0.3)
+    rig.hold(Pose.OPEN_PALM, 0.6)
+    rig.hold(Pose.THUMBS_DOWN, 0.4)
+    assert rig.keys.taps[3:] == [SystemKey.VOLUME_DOWN]
+
+
+def test_a_v_sign_scrolls_with_the_hand_and_holds_the_cursor():
+    rig = Rig(scroll_start_s=0.2, scroll_gain=1000.0)
+    rig.to_mouse()
+    moves = len([e for e in rig.pointer.events if e[0] == "move"])
+    rig.hold(Pose.TWO_FINGERS, 0.2)  # settling into the pose: no scroll
+    assert rig.scrolls() == []
+    rig.hold(Pose.TWO_FINGERS, 1.0, dy=-0.2)  # hand up 0.2 image heights
+    assert sum(rig.scrolls()) == pytest.approx(-200, abs=40)  # natural: scroll down; the filter lags a little
+    assert all(s < 0 for s in rig.scrolls())
+    assert len([e for e in rig.pointer.events if e[0] == "move"]) == moves  # the cursor didn't move
+    rig.hold(Pose.TWO_FINGERS, 1.0, dy=0.2)
+    assert rig.scrolls()[-1] > 0
+
+    scroll_bar = Rig(scroll_start_s=0.0, scroll_gain=1000.0, natural_scroll=False)
+    scroll_bar.to_mouse()
+    scroll_bar.hold(Pose.TWO_FINGERS, 1.0, dy=-0.2)
+    assert sum(scroll_bar.scrolls()) > 0
+
+
+def test_settings_reject_bad_gesture_values():
+    with pytest.raises(ValueError, match="volume_repeat_s"):
+        ControlSettings(volume_repeat_s=0)
+    with pytest.raises(ValueError, match="swipe_notches"):
+        ControlSettings(swipe_notches=0)

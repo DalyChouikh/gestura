@@ -14,10 +14,10 @@ The data used to train Gestura's gesture models (milestone 3). It is recorded by
 
 | Label | How to make it | Planned use |
 |---|---|---|
-| `open_palm` | Fingers spread wide apart, palm to the camera | Wake mouse control |
-| `fist` | All fingers closed, thumb folded over them or along the side (two variants) | Sleep, mute (media mode) |
+| `open_palm` | Fingers spread wide apart, palm to the camera | Wake into mouse mode; held still, switch between mouse and swipe mode |
+| `fist` | All fingers closed, thumb folded over them or along the side (two variants) | Sleep (from either mode) |
 | `point` | Only the index finger up, other fingers folded, the thumb over the middle finger but not on its tip; or loose, the middle finger half bent (two variants) | Held just before a swipe, which counts only then; the middle and index pinches count there too, because a held point drifts into them (the launcher needs another pose) |
-| `two_fingers` | V sign: index and middle up and apart, others folded | Scroll mode |
+| `two_fingers` | V sign: index and middle up and apart, others folded | Scroll, moving the hand up or down (mouse mode) |
 | `pinch_index` | Thumb touching the index fingertip, other fingers curled or open as in an OK sign (two variants, both count) | Left click, drag |
 | `pinch_middle` | Thumb touching the middle fingertip, index raised; ring and pinky curled or open, or the middle finger curled into the palm (three variants). Contact decides: the thumb on the middle tip is a middle pinch however bent the middle finger is (team decision, 2026-12-09). With the index down, the landmarks can't tell which tip the thumb touches | Right click |
 | `thumbs_up` | Fist, thumb pointing to the ceiling | Volume up |

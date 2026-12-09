@@ -19,9 +19,8 @@ from pathlib import Path
 
 import numpy as np
 
+from gestura.application.gesture_control import ControlState, GestureController
 from gestura.application.mouse_control import (
-    ControlState,
-    MouseController,
     knuckle_centre,
     map_to_region,
     view_region,
@@ -32,7 +31,7 @@ from gestura.domain.filters import OneEuroFilter
 from gestura.domain.geometry import HandFeatures, hand_features
 from gestura.domain.gestures import Pose, RulePoseClassifier
 from gestura.domain.hand import Hand, Landmark, TrackingResult
-from gestura.domain.ports import MouseButton
+from gestura.domain.ports import MouseButton, SystemKey
 from gestura.infrastructure.recordings import Recording, latest
 
 READY = -1
@@ -98,6 +97,12 @@ class Recorder:
     def release(self, button: MouseButton) -> None:
         pass
 
+    def scroll(self, units: int) -> None:
+        pass
+
+    def tap(self, key: SystemKey) -> None:
+        pass
+
 
 @dataclass(frozen=True)
 class Replay:
@@ -109,7 +114,7 @@ class Replay:
 def replay(cap: Capture, settings: ControlSettings, hands: list[Hand | None]) -> Replay:
     settings = dataclasses.replace(settings, enabled_on_start=True)
     pointer = Recorder()
-    ctrl = MouseController(settings, pointer, RulePoseClassifier(), mirrored=cap.mirrored)
+    ctrl = GestureController(settings, pointer, pointer, RulePoseClassifier(), None, mirrored=cap.mirrored)
     states = []
     for i, hand in enumerate(hands):
         pointer.frame = i
@@ -141,7 +146,7 @@ class PhaseReplay:
 
 
 def replay_phase(cap: Capture, settings: ControlSettings, hands: list[Hand | None], name: str) -> PhaseReplay | None:
-    """Replay one phase on its own, starting with mouse control awake (armed with the capture's first open palm)."""
+    """Replay one phase on its own, starting in mouse mode (woken by the capture's first open palm, held)."""
     classifier = RulePoseClassifier()
     wake = next(
         (
@@ -156,21 +161,26 @@ def replay_phase(cap: Capture, settings: ControlSettings, hands: list[Hand | Non
     if wake is None:
         return None
     pointer = Recorder()
-    ctrl = MouseController(
-        dataclasses.replace(settings, enabled_on_start=True, wake_hold_s=0.0),
+    ctrl = GestureController(
+        dataclasses.replace(settings, enabled_on_start=True),
+        pointer,
         pointer,
         classifier,
+        None,
         mirrored=cap.mirrored,
     )
     idx = np.flatnonzero(cap.mask(name))
     t0 = int(cap.t_ms[idx[0]])
-    ctrl.update(TrackingResult(t0 - 100, (wake,), 0.0))
-    sleeps, first_sleep, previous = 0, float("nan"), ControlState.ARMED
+    # Wake with a real hold just before the phase (a zero hold would let any open palm switch to swipe mode).
+    wake_ms = int(settings.wake_hold_s * 1000) + 100
+    for t in range(t0 - wake_ms - 100, t0 - 99, 33):
+        ctrl.update(TrackingResult(t, (wake,), 0.0))
+    sleeps, first_sleep, previous = 0, float("nan"), ControlState.MOUSE
     for i in idx:
         hand = hands[i]
         pointer.frame = int(i)
         state = ctrl.update(TrackingResult(int(cap.t_ms[i]), (hand,) if hand else (), 0.0)).state
-        if previous is ControlState.ARMED and state is ControlState.SLEEPING:
+        if previous is ControlState.MOUSE and state is ControlState.SLEEPING:
             sleeps += 1
             if sleeps == 1:
                 first_sleep = (int(cap.t_ms[i]) - t0) / 1000
@@ -279,7 +289,7 @@ def mouse_report(cap: Capture) -> None:  # noqa: PLR0915 - a linear report, clea
     rows.clear()
     for name in cap.segment_names:
         m = cap.mask(name)
-        armed = np.mean([st is ControlState.ARMED for st, ok in zip(current.states, m, strict=True) if ok])
+        armed = np.mean([st is ControlState.MOUSE for st, ok in zip(current.states, m, strict=True) if ok])
         frames = [int(i) for i in np.flatnonzero(m) if int(i) in current.cursor]
         pts = np.array([current.cursor[i] for i in frames]) * (sw, sh) if frames else np.empty((0, 2))
         cursor_jitter = jitter(pts) if len(pts) > SMOOTH_WINDOW else float("nan")

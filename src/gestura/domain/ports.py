@@ -79,3 +79,20 @@ class PointerOutput(Protocol):
     def press(self, button: MouseButton) -> None: ...
 
     def release(self, button: MouseButton) -> None: ...
+
+    def scroll(self, units: int) -> None:
+        """Turn the wheel where the cursor is: 120 units is one notch, positive scrolls up (away from the user)."""
+        ...
+
+
+class SystemKey(StrEnum):
+    VOLUME_UP = "volume_up"
+    VOLUME_DOWN = "volume_down"
+    NEXT_TRACK = "next_track"
+    PREVIOUS_TRACK = "previous_track"
+
+
+class KeyOutput(Protocol):
+    """Presses system keys (media and volume keys: they act on the whole system, whatever window is in front)."""
+
+    def tap(self, key: SystemKey) -> None: ...

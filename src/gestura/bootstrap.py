@@ -5,12 +5,13 @@ from __future__ import annotations
 import sys
 
 from gestura.application.engine import TrackingEngine
-from gestura.application.mouse_control import MouseController
+from gestura.application.gesture_control import GestureController
+from gestura.application.gesture_recognition import ModelPoseClassifier, PoseGate, PoseRecognizer, SwipeDetector
 from gestura.application.session import Session
 from gestura.core.paths import models_dir
 from gestura.core.settings import Settings
-from gestura.domain.gestures import RulePoseClassifier
-from gestura.domain.ports import PointerOutput
+from gestura.domain.ports import KeyOutput, PointerOutput
+from gestura.infrastructure.bundled_models import MOTION_MODEL, POSE_MODEL, load_bundled
 from gestura.infrastructure.model_store import HAND_LANDMARKER, ProgressCallback, ensure_model
 
 
@@ -34,6 +35,23 @@ def build_pointer() -> PointerOutput:
     return SendInputPointer() if sys.platform == "win32" else NullPointer()
 
 
+def build_keys() -> KeyOutput:
+    from gestura.infrastructure.win_input import NullKeys, SendInputKeys
+
+    return SendInputKeys() if sys.platform == "win32" else NullKeys()
+
+
+def build_controller(settings: Settings) -> GestureController:
+    """The trained models (shipped in the package) behind the gesture controller. The swipe rule is the one measured
+    on the test recordings: threshold 0.95, cooldown 800 ms, opposite 2 s, a swipe pose held first, no settle."""
+    mirrored = settings.camera.mirror
+    pose_model = load_bundled(POSE_MODEL)
+    swipes = SwipeDetector(
+        load_bundled(MOTION_MODEL), mirrored=mirrored, gate=PoseGate(PoseRecognizer(pose_model, mirrored=mirrored))
+    )
+    classifier = ModelPoseClassifier(PoseRecognizer(pose_model, mirrored=mirrored))
+    return GestureController(settings.control, build_pointer(), build_keys(), classifier, swipes, mirrored=mirrored)
+
+
 def build_session(settings: Settings, progress: ProgressCallback | None = None) -> Session:
-    mouse = MouseController(settings.control, build_pointer(), RulePoseClassifier(), mirrored=settings.camera.mirror)
-    return Session(build_engine(settings, progress), mouse)
+    return Session(build_engine(settings, progress), build_controller(settings))

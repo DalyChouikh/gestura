@@ -224,7 +224,7 @@ class MainWindow(QMainWindow):
         self._mouse_toggle.setText("Mouse on" if enabled else "Mouse off")
         if self._worker is not None:
             self._worker.set_control_enabled(enabled)
-        self.statusBar().showMessage("Mouse control on: hold an open palm to wake" if enabled else "Mouse control off")
+        self.statusBar().showMessage("Gestures on: hold an open palm to wake" if enabled else "Gestures off")
 
     # ------------------------------------------------------------------------------------------- tracking life
     @Slot()
