@@ -7,6 +7,7 @@ from record_gestures import (
     POSE_LABELS,
     ROW_SUFFIX,
     ROW_SWIPES,
+    SLOW_PACES,
     SWIPE_PACES,
     SWIPE_REPS,
     SWIPE_S,
@@ -53,6 +54,19 @@ def test_swipes_are_asked_at_several_paces() -> None:
     assert sum("slower" in s.instruction for s in swipes) == 2
     assert sum("fast" in s.instruction for s in swipes) == 2
     assert all(s.seconds > SWIPE_S for s in swipes if "slower" in s.instruction)  # a slower swipe isn't cut off
+
+
+def test_a_slow_session_asks_most_swipes_slower() -> None:
+    mixed, _ = build("motions", mirrored=True)
+    segments, steps = build("motions", mirrored=True, swipe_pace="slow")
+    assert [(s.name, s.label) for s in segments] == [(s.name, s.label) for s in mixed]  # same labels, same names
+    swipes = [s for s in segments if s.label == "swipe_up" and not s.name.endswith(ROW_SUFFIX)]
+    assert len(swipes) == len(SLOW_PACES) == SWIPE_REPS
+    assert sum("slower" in s.instruction for s in swipes) == 6
+    assert not any("fast" in s.instruction for s in swipes)
+    assert all(s.seconds > SWIPE_S for s in swipes if "slower" in s.instruction)  # a slow swipe isn't cut off
+    assert all("slower" in s.instruction for s in segments if s.name.endswith(ROW_SUFFIX))
+    assert {s.segment for s in steps if s.segment >= 0} == set(range(len(segments)))
 
 
 def test_each_direction_has_a_row_of_swipes() -> None:
