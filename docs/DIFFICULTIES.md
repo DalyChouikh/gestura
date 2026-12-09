@@ -810,3 +810,20 @@ Both sessions are kept for training: they are right examples, and P1's no-swipe 
 - Contact rule: one hold of P1's first slow session (`swipe_left/idle1`, thumb on the middle tip in 56% of frames) is left out.
 
 **Round 15 dataset** (`gestura-20261209-142438.npz`): the four sessions for training (P2 134007 and 141018 without `relaxed/loose`, P1 134214 and 141154). `relaxed` 3,478 samples (round 14: 2,365), `open_palm` 2,422 (2,031), `point` 9,107 (7,300, the holds before swipes); swipes 3,330 (2,442), no swipe 32,625 (27,634). Trained with the notebook's new seeding and 10 swipe networks, so round 15's swipe numbers differ from round 14's by the data and the network count together.
+
+## 2026-12-09 · Round 15: closer on all three checks, none at 95% yet
+
+Round 15 was trained on `gestura-20261209-142438.npz` with the notebook's new seeding and 10 swipe networks (5 pose networks, as before), then scored on the same test set with the app's rule unchanged (threshold 0.95, wide gate, opposite 2 s).
+
+| Check | Round 13 | Round 14 | Round 15 |
+|---|---|---|---|
+| Each pose named right (weakest) | 66.6% (point) | 86.2% (relaxed) | 93.9% (pinch_index) |
+| Cued swipes found | 94.6% (265/280) | 90.7% (254/280) | 93.9% (263/280) |
+| Detected swipes that were asked for | 92.7% (265/286) | 93.0% (254/273) | 94.3% (263/279) |
+| False swipes in normal use | 2 in 2.8 min | 2 in 2.8 min | 2 in 2.8 min |
+
+**Relaxed: 86.2% to 94.5%.** P2's first session (185138) 72.5% to 89.4% (498/557); P1's relaxed test is unchanged (99.5%). Other poses moved by less than a point: `open_palm` 96.8% to 96.5%, `pinch_middle` 96.8% to 96.5%, `two_fingers` 99.7% to 99.6%, `point` 97.4% unchanged.
+
+**Swipes:** all the change is P1's 143143 session, 49 to 58 of 67 found; the other sessions find the same swipes as round 14. Swipes nobody asked for 19 to 16. Since the swipe data and the network count changed together, and one run can't separate changes under about 4 points (round 14 entry), this isn't credited to either.
+
+**`pinch_index` is now the weakest pose, 93.9%, unchanged since round 13 (94.1%, 95.1%-ish per test).** Almost all of its misses are in P1's first session (203736), 288/352 in rounds 14 and 15 alike: `pinch_index/depth` 24 frames read as open palm, `pinch_index/turn` 30 as open palm and 5 as two fingers. Those frames come in unbroken stretches (the end of `depth`, the start and middle of `turn`), and in them the thumb and index tips are far apart: 0.59/0.85/0.96 and 0.69/0.88/1.12 palm lengths (10th/50th/90th percentile) in the image, against 0.21-0.41 in the frames named right, and farther in MediaPipe's world coordinates too (6.4-9.3 cm against 3.2-5.3). Only landmarks are saved, so whether the hand opened or the tracker lost the pinch can't be seen. Turned pinches in the training data have such frames as well: in 14 of the training pinch segments (mostly `turn`) 14-53% of frames have the thumb 0.45 palm lengths or more from the fingertip; over all training pinches, 6.0% of `pinch_index` frames and 8.0% of `pinch_middle` frames. Nothing was changed: whether a pinch segment whose fingers are apart still counts as a pinch is a decision about the labels, for the team, not something to settle by what passes the test.
