@@ -117,10 +117,24 @@ class ControlSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class InterfaceSettings:
+    """The on-screen overlay shown while the camera runs: a coloured edge around every screen and a status card."""
+
+    screen_overlay: bool = True
+    hint_seconds: float = 4.0  # the card lists the gestures this long after a mode change, then shrinks to a pill
+    edge_width: int = 3  # pixels
+
+    def __post_init__(self) -> None:
+        _require(self.hint_seconds >= 0, "hint_seconds must not be negative")
+        _require(1 <= self.edge_width <= 12, "edge_width must be 1..12")
+
+
+@dataclass(frozen=True, slots=True)
 class Settings:
     camera: CameraSettings = field(default_factory=CameraSettings)
     tracking: TrackingSettings = field(default_factory=TrackingSettings)
     control: ControlSettings = field(default_factory=ControlSettings)
+    interface: InterfaceSettings = field(default_factory=InterfaceSettings)
 
     @classmethod
     def load(cls, path: Path) -> Settings:

@@ -18,7 +18,7 @@ Everything runs locally. No video is stored or sent anywhere.
 - **Modes** (team decision, 2026-12-09): **mouse mode** and **swipe mode**. Moving the cursor quickly looks like a swipe (the swipe model found 2 swipes nobody made in 2.8 minutes of mouse use), so swipes only act in swipe mode. Holding an open palm **still** for 1.2 s switches between the two modes. A fist held for 1 s puts either mode to sleep. Mouse mode also sleeps when the hand is gone for 2.5 s; swipe mode doesn't (the hand rests between reels).
 - Why the switch is longer and still: with a 0.8 s palm, the recordings switched mode by accident about 2 times a minute (DIFFICULTIES.md, 2026-12-09).
 - **Global hotkey:** toggles Gestura on and off at any time.
-- **Status:** a small always-on-top indicator shows the state: sleeping, armed, or the current mode.
+- **Status on screen** (2026-12-09): while the camera runs, a thin coloured edge around every screen shows the mode (green mouse, blue swipe, amber while a mode-changing pose is held, dim grey asleep), and a click-through card at the bottom right shows Live, the mode and the last action; after a mode change it lists that mode's gestures for 4 s, then shrinks to a pill. It can be turned off in the settings.
 
 ### Mouse
 | Gesture | Action |

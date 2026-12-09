@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import override
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPaintEvent, QPen
+from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPaintEvent, QPen
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from gestura.application.gesture_control import ControlState, ControlStatus
@@ -14,24 +14,18 @@ from gestura.domain.gestures import Pose
 from gestura.domain.hand import FINGERTIPS, HAND_CONNECTIONS, Hand, Landmark
 from gestura.domain.ports import MouseButton
 from gestura.ui import theme
+from gestura.ui.gesture_guide import hold_title
 
 _FINGERTIPS = frozenset(FINGERTIPS)
+_RADIUS = 14.0
 _BASE_WIDTH = 640.0  # stroke sizes are designed for a 640 px wide preview and scaled from there
 
 Region = tuple[float, float, float, float]
 
 
-_HOLD_TITLES = {
-    (ControlState.SLEEPING, ControlState.MOUSE): "Waking up",
-    (ControlState.MOUSE, ControlState.SWIPE): "Switching to swipe mode",
-    (ControlState.SWIPE, ControlState.MOUSE): "Switching to mouse mode",
-    (ControlState.MOUSE, ControlState.SLEEPING): "Going to sleep",
-    (ControlState.SWIPE, ControlState.SLEEPING): "Going to sleep",
-}
-
-
-def _font(size: float, *, bold: bool = False) -> QFont:
-    font = QFont(theme.FONT_FAMILY.split(",")[0])
+def _font(size: float, *, bold: bool = False, family: str = theme.FONT_FAMILY) -> QFont:
+    font = QFont()
+    font.setFamilies([f.strip() for f in family.split(",")])
     font.setPointSizeF(size)
     font.setBold(bold)
     return font
@@ -67,15 +61,22 @@ class PreviewWidget(QWidget):
     def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)
         painter.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
-        painter.fillRect(self.rect(), QColor(theme.SURFACE))
+        painter.fillRect(self.rect(), QColor(theme.BG))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(theme.SURFACE_HI))
+        painter.drawRoundedRect(QRectF(self.rect()), _RADIUS, _RADIUS)
         if self._image is None:
             painter.setPen(QColor(theme.MUTED))
-            painter.setFont(_font(12))
+            painter.setFont(_font(14, family=theme.DISPLAY_FAMILY))
             painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self._placeholder)
             return
         target = self._fit(self._image.width(), self._image.height())
         unit = max(target.width() / _BASE_WIDTH, 0.75)
+        frame = QPainterPath()
+        frame.addRoundedRect(target, _RADIUS, _RADIUS)
+        painter.setClipPath(frame)
         painter.drawImage(target, self._image)
+        painter.setClipping(False)
         control = self._control
         if control is not None and control.state is not ControlState.DISABLED and self._region is not None:
             self._draw_region(painter, self._region, target, unit, armed=control.state is ControlState.MOUSE)
@@ -132,11 +133,12 @@ class PreviewWidget(QWidget):
         title, detail, color = self._hud_text(control)
         pad = 10 * unit
         box = QRectF(target.x() + pad, target.y() + pad, 250 * unit, (64 if detail else 40) * unit)
-        background = QColor(theme.BG)
-        background.setAlpha(205)
-        painter.setPen(Qt.PenStyle.NoPen)
+        background = QColor(theme.SURFACE)
+        background.setAlpha(240)
+        painter.setPen(QPen(QColor(theme.BORDER_STRONG), 1))
         painter.setBrush(background)
         painter.drawRoundedRect(box, 10 * unit, 10 * unit)
+        painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(color))
         painter.drawEllipse(QPointF(box.x() + 16 * unit, box.y() + 20 * unit), 5 * unit, 5 * unit)
         painter.setPen(QColor(theme.TEXT))
@@ -151,15 +153,15 @@ class PreviewWidget(QWidget):
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(theme.SURFACE_HI))
             painter.drawRoundedRect(bar, 2 * unit, 2 * unit)
-            painter.setBrush(QColor(theme.SUCCESS))
+            painter.setBrush(QColor(theme.WARNING))
             filled = QRectF(bar.x(), bar.y(), bar.width() * min(control.hold_progress, 1.0), bar.height())
             painter.drawRoundedRect(filled, 2 * unit, 2 * unit)
 
     def _hud_text(self, control: ControlStatus) -> tuple[str, str, str]:
         if control.state is ControlState.DISABLED:
-            return "Gestures off", f"Press {self._hotkey} or the Mouse button", theme.MUTED
+            return "Gestures off", f"Press {self._hotkey} or the Gestures button", theme.MUTED
         if control.hold_progress > 0 and control.hold_goal is not None:
-            return _HOLD_TITLES[control.state, control.hold_goal], "Keep holding", theme.WARNING
+            return hold_title(control.state, control.hold_goal), "Keep holding", theme.WARNING
         pose = control.pose.label if control.pose is not Pose.NONE else ""
         if control.state is ControlState.SLEEPING:
             return "Sleeping", "Hold an open palm to wake", theme.WARNING

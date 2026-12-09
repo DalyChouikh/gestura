@@ -28,7 +28,7 @@ version = { attr = "gestura.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-gestura = ["models/*.npz", "models/*.json"]  # the trained gesture models (gestura.infrastructure.bundled_models)
+gestura = ["models/*.npz", "models/*.json", "ui/assets/*.svg"]  # the trained gesture models (gestura.infrastructure.bundled_models)
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
