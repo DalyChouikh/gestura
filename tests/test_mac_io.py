@@ -1,0 +1,72 @@
+"""Mouse, keys and shortcut on a Mac."""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+if sys.platform != "darwin":
+    pytest.skip("Mac only", allow_module_level=True)
+
+from gestura.domain.ports import MouseButton
+from gestura.infrastructure.mac import Clicks
+
+LEFT, RIGHT = MouseButton.LEFT, MouseButton.RIGHT
+
+
+def test_clicks_in_a_row_are_counted():
+    clicks = Clicks()
+    assert [clicks.press(LEFT, 10, 10, t) for t in (0.0, 0.3, 0.6, 0.9)] == [1, 2, 3, 1]
+    assert clicks.press(LEFT, 10, 10, 2.0) == 1, "too late"
+    assert clicks.press(LEFT, 30, 10, 2.1) == 1, "somewhere else"
+    assert clicks.press(RIGHT, 30, 10, 2.2) == 1, "the other button"
+
+
+@pytest.fixture(scope="module")
+def desktop(tmp_path_factory):
+    if not os.environ.get("GESTURA_DESKTOP_TESTS"):
+        pytest.skip("moves the mouse; set GESTURA_DESKTOP_TESTS=1 to run it")
+    env = {k: v for k, v in os.environ.items() if k not in {"QT_QPA_PLATFORM", "QT_QUICK_BACKEND"}}
+    script = Path(__file__).with_name("mac_desktop.py")
+    pictures = os.environ.get("GESTURA_PICTURES") or str(tmp_path_factory.mktemp("pictures"))
+    ended = subprocess.run(  # noqa: S603
+        [sys.executable, str(script), pictures], capture_output=True, text=True, env=env, timeout=90, check=False
+    )
+    print(ended.stdout, ended.stderr[-3000:])
+    assert ended.returncode == 0
+    said = json.loads(ended.stdout.splitlines()[-1])
+    if "refused" in said:
+        pytest.skip(f"this Mac doesn't let the tests move the mouse: {said['refused']}")
+    return said
+
+
+def test_the_cursor_reaches_every_corner(desktop):
+    for wanted, reached in desktop["places"]:
+        assert reached == pytest.approx(wanted, abs=1.5)
+
+
+def test_clicks_reach_the_program(desktop):
+    assert [e[0] for e in desktop["double click"]] == ["press", "release", "double", "release"]
+    assert [e[:2] for e in desktop["right click"]] == [["press", "RightButton"], ["release", "RightButton"]]
+    kinds = [e[0] for e in desktop["drag"]]
+    assert kinds[0], kinds[-1] == ("press", "release")
+    assert "drag" in kinds
+
+
+def test_the_wheel_turns_the_right_way(desktop):
+    turns = [e[1] for e in desktop["wheel"]]
+    assert sum(t for t in turns if t > 0) == pytest.approx(100, abs=2)
+    assert sum(t for t in turns if t < 0) == pytest.approx(-200, abs=2)
+
+
+def test_the_keys_and_the_shortcut(desktop):
+    assert desktop["pages"] == [["key", "Key_PageDown"], ["key", "Key_PageUp"]]
+    assert desktop["shortcut registered"]
+    assert desktop["shortcut"] == 1
+
+
+def test_the_overlay_floats_above_everything(desktop):
+    assert set(desktop["overlay levels"]) == {25}

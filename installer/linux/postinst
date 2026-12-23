@@ -1,0 +1,8 @@
+#!/bin/sh
+# Lets whoever sits at this computer use /dev/uinput, now and not only after the next start.
+set -e
+if [ "$1" = configure ] && command -v udevadm >/dev/null; then
+    modprobe uinput 2>/dev/null || true
+    udevadm control --reload-rules 2>/dev/null || true
+    udevadm trigger --action=add --name-match=uinput 2>/dev/null || true
+fi
