@@ -8,7 +8,7 @@
 AppId={{6A0C5D5E-3B0E-4C36-9A55-7D1B8F2E4C11}
 AppName=Gestura
 AppVersion={#Version}
-AppPublisher=Mohamed Ali CHOUIKH, Younes CHOUIKH
+AppPublisher=Mohamed Ali CHOUIKH
 AppPublisherURL=https://github.com/DalyChouikh/gestura
 AppSupportURL=https://github.com/DalyChouikh/gestura/issues
 DefaultDirName={autopf}\Gestura

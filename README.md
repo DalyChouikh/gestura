@@ -30,7 +30,7 @@ Gestura starts asleep. Holding up an open hand wakes it.
 ## Who it is for
 
 - **Presenters and teachers.** Turn slides from anywhere in the room, with nothing to hold.
-- **People for whom a mouse is hard to hold.** Moving the arm and pinching replaces gripping and pressing. It takes one hand that can point and pinch. We haven't yet tested it with people who have a disability, so if you try it, [tell us](https://github.com/DalyChouikh/gestura/issues) what got in the way.
+- **People for whom a mouse is hard to hold.** Moving the arm and pinching replaces gripping and pressing. It takes one hand that can point and pinch. I haven't yet tested it with people who have a disability, so if you try it, [tell me](https://github.com/DalyChouikh/gestura/issues) what got in the way.
 - **Busy, wet or dirty hands.** A recipe while you knead, a manual while you repair, a protocol while you work in the lab.
 - **The sofa and the bed.** The computer plays a film over there, and you are over here.
 - **Musicians.** Turn the page of a score with a flick, without reaching for a key.
@@ -65,16 +65,16 @@ The camera's picture is read in memory and thrown away. Nothing is recorded, not
 | Swipes counted that were really meant | 96.1% | The same |
 | Time to find the hand in a picture | 11 ms, at 30 pictures a second | A 4-core laptop without a graphics card |
 
-Those recordings come from two people, the two of us. Other hands, cameras and rooms may do worse. The swipe rule has changed since this measurement, and has yet to be measured the same way.
+Those recordings come from only two people. Other hands, cameras and rooms may do worse. The swipe rule has changed since this measurement, and has yet to be measured the same way.
 
 **What it can't do yet:** control apps that run as administrator (Windows forbids it), work without light, or tell a deliberate open hand from one that happens to rest in view. The cursor suits buttons and links better than pixel-precise drawing.
 
 ## How it works
 
-The webcam's picture goes to Google's [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker), which finds 21 points on the hand. Two small neural networks that we trained on our own recordings read those points: one names the hand's shape, one recognises swipes. Ordinary geometry and filters turn them into a steady cursor and clicks that land where you aimed.
+The webcam's picture goes to Google's [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker), which finds 21 points on the hand. Two small neural networks that I trained on recordings made for this project read those points: one names the hand's shape, one recognises swipes. Ordinary geometry and filters turn them into a steady cursor and clicks that land where you aimed.
 
 Every decision came from a measurement, including the ones that failed: read the [project log](docs/DIFFICULTIES.md), the [specification](docs/SPEC.md), how the [dataset](docs/DATASET.md) was made, or how to [run and change the code](docs/DEVELOPMENT.md).
 
 ## Made by
 
-Mohamed Ali CHOUIKH and Younes CHOUIKH, first as a computer vision project at university (ING-A3-04). Built on [MediaPipe](https://github.com/google-ai-edge/mediapipe), [Qt for Python](https://doc.qt.io/qtforpython-6/), [OpenCV](https://opencv.org/), [NumPy](https://numpy.org/) and the [Inter](https://rsms.me/inter/) typeface. The hands in the pictures of the app are MediaPipe's sample photos.
+Mohamed Ali CHOUIKH, first as a computer vision project at university (ING-A3-04). Built on [MediaPipe](https://github.com/google-ai-edge/mediapipe), [Qt for Python](https://doc.qt.io/qtforpython-6/), [OpenCV](https://opencv.org/), [NumPy](https://numpy.org/) and the [Inter](https://rsms.me/inter/) typeface. The hands in the pictures of the app are MediaPipe's sample photos.

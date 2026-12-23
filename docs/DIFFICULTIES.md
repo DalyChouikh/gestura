@@ -499,7 +499,7 @@ P2 also recorded the thumbs up and the index pinches again: the thumb now stands
 
 ## 2026-12-07 · Switch: swipes are made pointing
 
-**Decision (team).** After both trial sessions passed, swipes are made pointing, and a swipe counts only if the hand held the point just before it (`PoseGate` in `gestura.application.gesture_recognition`: within 1.5 s, a 0.3 s span where the pose model named `point` in 80% of the frames). The app and `tools/evaluate_models.py` use the same class.
+**Decision.** After both trial sessions passed, swipes are made pointing, and a swipe counts only if the hand held the point just before it (`PoseGate` in `gestura.application.gesture_recognition`: within 1.5 s, a 0.3 s span where the pose model named `point` in 80% of the frames). The app and `tools/evaluate_models.py` use the same class.
 
 **Test set.** The two pointing sessions are now the swipe tests. The open-hand test sessions keep their poses only, and P1's open-hand swipe session is no longer a test: their swipes were made under the older definition. Open-hand swipes are still trained on for now; whether they help or hurt pointing swipes is to be measured once pointing sessions are trained on. The recorder asks for pointing swipes by default and adds a no-swipe step where a pointing hand moves around without swiping: pointing arms the gate, so the swipe model alone has to tell that from a swipe.
 
@@ -557,7 +557,7 @@ On these tests, the wider gate is worth as much as no gate on P2's session and k
 
 **Even without the gate the swipe model is short of 95%** on P2's test: of its 9 misses, the best probability of the asked direction was 0.13 and 0.28 (left 1 and 4), 0.83-0.85 (three, just under the threshold), 0.00 (up 5, hand found in 38% of the frames), and the rest were in the row or went the wrong way. Its 6 unasked swipes: 4 between steps (2 the opposite of the swipe just made), 1 in the idle step, 1 in the no-swipe step.
 
-**Decision (team): the gate takes any index-up pose** (`SWIPE_POSES`: point, middle pinch, index pinch), in the app and the evaluator. The hand held before pointing swipes is now scored as its own class, `held to swipe`, right when the pose model names one of those poses. Training still labels it `point`: in the two sessions trained on it was measured to be one (middle finger folded, median reach 0.77 and 0.84). The recorder adds a no-swipe step, `no_swipe/pinch_drag` (20 s of quick drags while pinching with the index, then the middle finger), because pinches now arm the gate; no test has measured that risk yet.
+**Decision: the gate takes any index-up pose** (`SWIPE_POSES`: point, middle pinch, index pinch), in the app and the evaluator. The hand held before pointing swipes is now scored as its own class, `held to swipe`, right when the pose model names one of those poses. Training still labels it `point`: in the two sessions trained on it was measured to be one (middle finger folded, median reach 0.77 and 0.84). The recorder adds a no-swipe step, `no_swipe/pinch_drag` (20 s of quick drags while pinching with the index, then the middle finger), because pinches now arm the gate; no test has measured that risk yet.
 
 Round 10 with the wider gate, threshold 0.9, the whole test set:
 
@@ -580,7 +580,7 @@ Round 10 with the wider gate, threshold 0.9, the whole test set:
 
 **Round 11 dataset** (`gestura-20261207-202249.npz`, P2's third pointing session added): `point` 4,694 samples; swipe windows 550 left, 533 right, 591 up, 395 down (179 from rows); `none` 21,253.
 
-**Decision (team): swipes after a row, going its way, are not scored.** In the pause right after a row, a swipe found in the row's direction is neither found nor unasked, like a swipe in a dropped attempt; one found the other way still counts as unasked (it is the hand coming back). Round 10 on the test set: 4 detections move out of the score (2 in each pointing test), and detected swipes that were asked for go from 90.9% (130/143) to 93.5% (130/139). Cued swipes found (92.9%) and the weakest pose (relaxed, 90.5%) don't change.
+**Decision: swipes after a row, going its way, are not scored.** In the pause right after a row, a swipe found in the row's direction is neither found nor unasked, like a swipe in a dropped attempt; one found the other way still counts as unasked (it is the hand coming back). Round 10 on the test set: 4 detections move out of the score (2 in each pointing test), and detected swipes that were asked for go from 90.9% (130/143) to 93.5% (130/139). Cued swipes found (92.9%) and the weakest pose (relaxed, 90.5%) don't change.
 
 ## 2026-12-07 · Round 11: more swipes found, more false ones
 
@@ -660,7 +660,7 @@ Round 12's slow-sweep false swipes have probability 0.90-0.93 (round 11's were 0
 
 **A design conflict behind the false swipes.** The app moves the cursor with the hand in any shape, and the index pinch clicks and drags; swipes are made pointing, and the gate takes point and both pinches. So every cursor movement with the index up arms swipes, and the gate can't separate the two. The remaining false swipes are all movements of a pointing hand.
 
-**Decision (team): threshold 0.95 and the 2 s opposite rule become the defaults** (`SWIPE_THRESHOLD`, `OPPOSITE_MS` in `gesture_recognition`, used by the detector and the evaluator), fixed before the confirming test sessions are evaluated. One new pointing motions session from each participant, never trained on, will check them; nothing is tuned on those sessions.
+**Decision: threshold 0.95 and the 2 s opposite rule become the defaults** (`SWIPE_THRESHOLD`, `OPPOSITE_MS` in `gesture_recognition`, used by the detector and the evaluator), fixed before the confirming test sessions are evaluated. One new pointing motions session from each participant, never trained on, will check them; nothing is tuned on those sessions.
 
 ## 2026-12-08 · The confirming test fails on P1
 
@@ -755,7 +755,7 @@ The failure is the one named before running it: P2's 173718 session, the loose s
 - P1's first session (`rec-P1-all-20261205-203736`, a test): its points have the thumb tip on the middle fingertip, the middle finger curled (thumb to middle tip median 0.18; trained points 0.26-0.47, with the thumb on the middle finger's middle joint instead, 0.09-0.35 from it). The app's right-click rule (thumb to middle tip under 0.20) fires on 36% of those point frames. Round 13 names half of them middle pinch.
 - P2's loose point (test 173718, the holds before swipes): the middle finger half open (reach 0.92, against 0.55-0.61 in P2's other pointing sessions), the thumb near its tip without touching it (app's measure 0.28-0.57, right click in 0% of frames). Round 13 names 63% of those frames middle pinch. Every trained middle pinch has the middle finger half open (reach 1.0-1.3), so the model seems to have learned "middle finger half open" for middle pinch, while the recorder's point instruction never said where the thumb goes.
 
-**Decision (team): contact decides.** The thumb on the middle fingertip is a middle pinch however bent the middle finger is, as the app's right click already reads it; anything else with only the index up is a point.
+**Decision: contact decides.** The thumb on the middle fingertip is a middle pinch however bent the middle finger is, as the app's right click already reads it; anything else with only the index up is a point.
 
 **Contact is not cleanly measurable from the landmarks.** Deliberate middle pinches measure 0.20-0.50 in many segments, mostly turned or moved in depth: the palm looks shorter, so the ratio grows. A low value is still a strong sign of contact. So the rule already used for the OK sign applies: a point segment with the thumb on the middle tip (under 0.20) in 30% of its frames or more is left out. Middle pinch segments with high values are kept, because high values are not evidence the thumb was off the tip. Left out:
 - training: P1's tight-point holds `swipe_left/idle4` and `idle5` (100% and 67%), and all 7 holds of the first try at 15:07 (100%, 0.09-0.17);
@@ -806,7 +806,7 @@ Both sessions are kept for training: they are right examples, and P1's no-swipe 
 
 **Recorded again (14:10-14:20).** Both complete. P1's session found the hand in 84.6% of frames, all of the loss where the hand is meant to leave the image (reaching for the keyboard 49.5%, lowering it 64.1%, between steps); every swipe and hold 100%.
 - **P1's half-speed swipes (141154) are slower:** out-stroke 0.43 s (median), peak 3.1 palm lengths/s, distance 0.75. Of the 24, 11 peak at 3.0 or less and 9 take 0.45 s or more, but only 1 does both, as the missed ones on 143143 do (0.56 s at 2.3). Round 14 already finds all 24 single slow swipes (it misses 4 of the 10 in the right-swipe row). **So slowness alone doesn't make round 14 miss a swipe:** what else the 143143 misses share isn't known yet.
-- **P2's relaxed (141018):** the ordinary relaxed is closer to the failing test hand than the 13:40 one (index 1.52-1.59, middle 1.56-1.57, ring 1.35-1.36, pinky 0.92-0.98; failing hand 1.61-1.68, 1.63-1.76, 1.41-1.60, 1.05-1.26). The new `relaxed/loose` has the index and middle right (1.56-1.74) but curls the ring and pinky like a V sign (pinky 0.63-0.72; P2's V signs 0.57-0.81), and turned, round 14 reads 19 of its frames as `two_fingers`. **Decision (team): `relaxed/loose` is left out of training**, so the V sign isn't pulled towards relaxed.
+- **P2's relaxed (141018):** the ordinary relaxed is closer to the failing test hand than the 13:40 one (index 1.52-1.59, middle 1.56-1.57, ring 1.35-1.36, pinky 0.92-0.98; failing hand 1.61-1.68, 1.63-1.76, 1.41-1.60, 1.05-1.26). The new `relaxed/loose` has the index and middle right (1.56-1.74) but curls the ring and pinky like a V sign (pinky 0.63-0.72; P2's V signs 0.57-0.81), and turned, round 14 reads 19 of its frames as `two_fingers`. **Decision: `relaxed/loose` is left out of training**, so the V sign isn't pulled towards relaxed.
 - Contact rule: one hold of P1's first slow session (`swipe_left/idle1`, thumb on the middle tip in 56% of frames) is left out.
 
 **Round 15 dataset** (`gestura-20261209-142438.npz`): the four sessions for training (P2 134007 and 141018 without `relaxed/loose`, P1 134214 and 141154). `relaxed` 3,478 samples (round 14: 2,365), `open_palm` 2,422 (2,031), `point` 9,107 (7,300, the holds before swipes); swipes 3,330 (2,442), no swipe 32,625 (27,634). Trained with the notebook's new seeding and 10 swipe networks, so round 15's swipe numbers differ from round 14's by the data and the network count together.
@@ -895,7 +895,7 @@ The app's controller reproduces both numbers exactly. On test, 34 of the 45 rema
 
 ## 2026-12-23 · The cursor, the clicks and the swipes: what made them feel bad
 
-The complaint: the cursor isn't smooth, left and right clicks often fail, swipes are unreliable. The team's recordings stay on the team's computers, so this round was measured on what the repository holds (the check samples inside the shipped models: 9 real pinches and 32 real motion windows), on real photos of hands moved along known paths through the real tracker, and on a simulated user with a trembling hand. **None of it replaces a test on the recordings**; what still needs one is listed at the end.
+The complaint: the cursor isn't smooth, left and right clicks often fail, swipes are unreliable. The recordings stay on the computers they were made on, so this round was measured on what the repository holds (the check samples inside the shipped models: 9 real pinches and 32 real motion windows), on real photos of hands moved along known paths through the real tracker, and on a simulated user with a trembling hand. **None of it replaces a test on the recordings**; what still needs one is listed at the end.
 
 **Would LiteRT predict better than NumPy? No.** The same weights give the same answers: the NumPy runner matches Keras within 1e-4. It isn't slow either (pose 0.05 ms, motion 3.8 ms per frame), and MediaPipe already runs LiteRT inside for the hand model. Going back would add about 43 MB and the Visual C++ runtime for nothing. What limits recognition is the rules around the models and the number of people they were trained on.
 

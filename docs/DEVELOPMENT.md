@@ -113,4 +113,5 @@ python tools/evaluate_models.py --models D:/Downloads --rule model
 python tools/build_icon.py                          # the app's icon
 python tools/draw_hands.py                          # the README's hands
 python tools/make_demo.py demo.mp4 --size 1920x1080 # the demo film (needs ffmpeg)
+python tools/make_trailer.py --help                  # the trailer: its three steps are at the top of the file
 ```

@@ -1,6 +1,6 @@
 # Gestura — control your Windows PC with hand gestures
 
-**Computer Vision project · ING-A3-04 · Mohamed Ali CHOUIKH & Younes CHOUIKH**
+**Computer Vision project · ING-A3-04 · Mohamed Ali CHOUIKH**
 Status: topic approved by the teacher. Milestones 1, 2 and 3 are done, 4, 6 and 7 partly (see section 6).
 
 ## 1. Goal
@@ -15,7 +15,7 @@ Everything runs locally. No video is stored or sent anywhere.
 
 ### Activation and modes (avoids accidental triggers)
 - **Wake gesture:** hold an open palm for 0.8 s to wake Gestura into mouse mode.
-- **Modes** (team decision, 2026-12-09): **mouse mode** and **swipe mode**. Moving the cursor quickly looks like a swipe (the swipe model found 2 swipes nobody made in 2.8 minutes of mouse use), so swipes only act in swipe mode. Holding an open palm **still** for 1.2 s switches between the two modes. A fist held for 1 s puts either mode to sleep. Mouse mode also sleeps when the hand is gone for 2.5 s; swipe mode doesn't (the hand rests between reels).
+- **Modes** (decided 2026-12-09): **mouse mode** and **swipe mode**. Moving the cursor quickly looks like a swipe (the swipe model found 2 swipes nobody made in 2.8 minutes of mouse use), so swipes only act in swipe mode. Holding an open palm **still** for 1.2 s switches between the two modes. A fist held for 1 s puts either mode to sleep. Mouse mode also sleeps when the hand is gone for 2.5 s; swipe mode doesn't (the hand rests between reels).
 - Why the switch is longer and still: with a 0.8 s palm, the recordings switched mode by accident about 2 times a minute (DIFFICULTIES.md, 2026-12-09).
 - **Global hotkey:** toggles Gestura on and off at any time.
 - **Status on screen** (2026-12-09): while the camera runs, a thin coloured edge around every screen shows the mode (green mouse, blue swipe, amber while a mode-changing pose is held, dim grey asleep), and a click-through capsule at the bottom right shows the mode and the last action; after a mode change it opens into that mode's gestures for 4 s. It stays away while Gestura's own window is in use. It can be turned off in the settings.
@@ -72,14 +72,14 @@ webcam ─► MediaPipe Hand Landmarker ─► 21 points × (x,y,z) per hand
                   action layer (Windows SendInput: mouse, keys, scroll; volume; launch app)
 ```
 
-- **Our models**, trained by us with TensorFlow/Keras and the categorical cross-entropy loss:
+- **Our models**, trained with TensorFlow/Keras and the categorical cross-entropy loss:
   - **Static:** 63 → Dense 128 → Dense 64 → softmax K, on normalised landmarks.
   - **Dynamic:** (30, 63) → Conv1D/GRU → softmax M.
 - **Continuous controls** (cursor position, scroll speed, pinch distance) are computed geometrically from the landmarks, not classified.
 
 ## 4. Data and training
 
-- **Our own recordings:** a recorder tool saves landmarks only (no images), labelled per gesture, from both of us under several lighting conditions.
+- **Our own recordings:** a recorder tool saves landmarks only (no images), labelled per gesture, from two people under several lighting conditions.
 - **Public data:** HaGRID (static gestures). ⚠️ Check the licence file in the official repo before use: the original is listed as CC BY-SA 4.0, and v2 as non-commercial research.
 - **Training:** extracting landmarks from dataset images and training run on **Kaggle or Colab** in a notebook kept in the repo. The laptop only runs inference.
 

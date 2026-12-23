@@ -1,6 +1,6 @@
 # Gestura gesture dataset
 
-The data used to train Gestura's gesture models (milestone 3). It is recorded by us with `tools/record_gestures.py`.
+The data used to train Gestura's gesture models (milestone 3). It is recorded with `tools/record_gestures.py`.
 
 ## Privacy
 
