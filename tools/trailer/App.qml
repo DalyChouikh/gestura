@@ -119,7 +119,7 @@ Window {
             opacity: film.lin(film.card, film.card + 0.12)
         }
         Say { from: film.card + 0.3; y: 284 * film.u; size: 118 * film.u; text: "Yeddin" }
-        Say { from: film.card + 0.8; y: 444 * film.u; size: 46 * film.u; text: "Free for Windows" }
+        Say { from: film.card + 0.8; y: 444 * film.u; size: 46 * film.u; text: "Free for Windows, macOS and Linux" }
         Say { from: film.card + 1.3; y: 530 * film.u; size: 36 * film.u; weight: Font.Medium; color: Theme.soft; font.letterSpacing: 0; text: "github.com/DalyChouikh/yeddin" }
     }
     Rectangle { anchors.fill: parent; color: "black"; opacity: film.last ? film.lin(film.line.end - 0.35, film.line.end - 0.03) : 0 }
