@@ -49,7 +49,7 @@ Gestura starts asleep. Holding up an open hand wakes it.
 3. Hold up an **open hand** until the ring closes. A green light runs along the edge of your screen.
 4. **Point**, and move your whole hand.
 
-The app isn't signed with a paid certificate, so Windows may say *Windows protected your PC*. Choose **More info**, then **Run anyway**. To check first that the file was built by this repository, run `gh attestation verify Gestura-1.0.1-setup.exe --repo DalyChouikh/gestura`.
+The app isn't signed with a paid certificate, so Windows may say *Windows protected your PC*. Choose **More info**, then **Run anyway**. To check first that the file was built by this repository, run `gh attestation verify Gestura-1.1.0-setup.exe --repo DalyChouikh/gestura`.
 
 **Ctrl+Alt+G** switches control off and on from any app. **Closing the window** leaves Gestura running beside the clock: click its icon to open it, right-click it to quit. If you'd rather have the X quit, choose that in the settings, under Close button.
 
@@ -60,7 +60,7 @@ The app isn't signed with a paid certificate, so Windows may say *Windows protec
 
 ## Linux and macOS
 
-Both are new and still being tested. If something doesn't work, [tell me](https://github.com/DalyChouikh/gestura/issues). The files are on the [releases page](https://github.com/DalyChouikh/gestura/releases).
+Both are new in 1.1.0. If something doesn't work, [tell me](https://github.com/DalyChouikh/gestura/issues). The files are on the [release page](https://github.com/DalyChouikh/gestura/releases/latest).
 
 **Macs with an Apple chip, macOS 15 or newer.** Open the `.dmg` and drag Gestura into Applications. The app isn't signed with a paid certificate, so macOS refuses to open it at first: go to System Settings, **Privacy & Security**, scroll down and choose **Open Anyway**. When you press Start, macOS asks for the camera, then for **Accessibility**, which is what lets an app move the mouse.
 
