@@ -16,8 +16,13 @@ QtObject {
     readonly property color rest: "#e4e8ec"
     readonly property color bad: "#ff8f7d"
 
-    readonly property string text: textFont.status === FontLoader.Ready ? textFont.name : "Segoe UI"
-    property FontLoader textFont: FontLoader { source: "../assets/fonts/InterVariable.ttf" }
+    // Inter in four weights, under a name of its own so that an Inter installed on the computer isn't mixed in.
+    // TrueType, because Windows doesn't open web fonts (.woff2).
+    readonly property string text: regular.status === FontLoader.Ready ? regular.name : "Segoe UI"
+    property FontLoader regular: FontLoader { source: "../assets/fonts/Inter-Regular.ttf" }
+    property FontLoader medium: FontLoader { source: "../assets/fonts/Inter-Medium.ttf" }
+    property FontLoader semibold: FontLoader { source: "../assets/fonts/Inter-SemiBold.ttf" }
+    property FontLoader bold: FontLoader { source: "../assets/fonts/Inter-Bold.ttf" }
 
     // The accent of a mode; while a pose is held to leave it, the colour of waiting.
     function accent(mode, hold) {

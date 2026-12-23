@@ -935,6 +935,8 @@ Simulated strokes were also tried (0% found by the first rule, 7-43% by the new 
 
 **The window froze.** Drawing the new interface with Qt's render thread could stop the app: items painted in Python made that thread wait for Python's lock while the main thread, holding it, waited for the frame. Reproduced with a screenshot, gone with drawing on the main thread.
 
+**Two mistakes only Windows showed.** The bundled font was a web font (WOFF2) with a `.ttf` name. Linux opens those, Windows doesn't, so the interface fell back to another typeface. It is now four TrueType files. And the packaged app's self-test never ended: reporting a problem counted as a new problem. A debugger attached to the stuck process on GitHub's Windows machine showed the loop. The self-test now also runs from source on every push, with the real windows.
+
 **Still to do on the recordings.** `python tools/evaluate_models.py` against `--rule model`: the new rule has to find at least the 395 of 419 cued swipes of the first one without more false ones. Until then `control.swipe_rule: "model"` brings the first rule back.
 
 **Training.** Kaggle's free GPU is enough; a paid cloud would only make the same result arrive sooner. Round 15's 4.5 hours come from small batches (64), 60 epochs, ten networks and `enable_op_determinism`; batches of 512 or more with a falling learning rate and fewer epochs should cut most of it (not measured). What would raise the scores is more people: every recording so far is from the same two.

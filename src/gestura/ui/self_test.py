@@ -13,7 +13,7 @@ from typing import override
 
 import numpy as np
 from PySide6.QtCore import QEventLoop, QTimer
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QFont, QFontDatabase, QFontMetricsF, QGuiApplication
 
 from gestura.application.engine import FrameResult
 from gestura.application.gesture_control import ControlState, ControlStatus
@@ -27,6 +27,7 @@ from gestura.ui.worker import FramePacket, to_qimage
 
 log = logging.getLogger(__name__)
 
+FONT = "Gestura Text"  # Inter, see Theme.qml
 PATIENCE_S = 60  # the whole test takes about 10 s
 
 
@@ -66,6 +67,18 @@ def _track(settings: Settings) -> FramePacket:
     )
 
 
+def _check_fonts() -> None:
+    """The interface's own font has to be there, in weights that differ."""
+    widths = []
+    for weight in (QFont.Weight.Normal, QFont.Weight.Medium, QFont.Weight.DemiBold, QFont.Weight.Bold):
+        font = QFont(FONT)
+        font.setPixelSize(40)
+        font.setWeight(weight)
+        widths.append(QFontMetricsF(font).horizontalAdvance("Open your hand to begin"))
+    if FONT not in QFontDatabase.families() or widths != sorted(set(widths)):
+        log.warning("the font %s isn't right: widths %s", FONT, widths)
+
+
 def run_self_test(folder: Path) -> int:
     folder.mkdir(parents=True, exist_ok=True)
     stuck = (folder / "stuck.txt").open("w", encoding="utf-8")
@@ -91,6 +104,7 @@ def run_self_test(folder: Path) -> int:
         step(name)
 
     _wait(1500)
+    _check_fonts()
     picture("start")
     window.setProperty("sheet", "settings")
     _wait(1200)

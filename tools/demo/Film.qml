@@ -207,7 +207,7 @@ Window {
                             Repeater { model: 26; Rectangle { required property int index; x: 40 + (index * 137) % 480; y: 30 + (index * 211) % 300; width: 26 + index % 4 * 9; height: width; radius: width / 2; color: index % 3 ? "#f3c27c" : "#8a9a4e" } } }
                     }
                     component Line: Text { color: "#3a3128"; font.family: Theme.text; font.pixelSize: 27; lineHeight: 1.35; wrapMode: Text.WordWrap; width: 820; x: 90 }
-                    Text { x: 88; y: 362; text: "Focaccia"; color: "#2a2119"; font.family: Theme.text; font.pixelSize: 74; font.variableAxes: ({ "wght": 700 }); font.letterSpacing: -2.4 }
+                    Text { x: 88; y: 362; text: "Focaccia"; color: "#2a2119"; font.family: Theme.text; font.pixelSize: 74; font.weight: 700; font.letterSpacing: -2.4 }
                     Line { y: 466; text: "500 g flour, 400 g water, 10 g salt, 3 g yeast, olive oil"; color: "#8a6a3c" }
                     Line { y: 540; text: "Mix everything until no dry flour is left. Cover the bowl and wait half an hour." }
                     Line { y: 650; text: "Wet your hands. Fold the dough over itself four times, then let it rest again. Do this three times." }
@@ -225,9 +225,9 @@ Window {
                 opacity: film.lin(film.talk[0] - 0.1, film.talk[0] + 0.3)
                 width: 1000; height: 625
                 Rectangle { y: -625 * film.slide; width: 1000; height: 626; color: "#f2f4f5"
-                    Text { x: 80; y: 190; width: 860; text: "A hand has\n27 bones."; color: "#14181b"; font.family: Theme.text; font.pixelSize: 118; font.variableAxes: ({ "wght": 700 }); font.letterSpacing: -4.6; lineHeight: 0.98 } }
+                    Text { x: 80; y: 190; width: 860; text: "A hand has\n27 bones."; color: "#14181b"; font.family: Theme.text; font.pixelSize: 118; font.weight: 700; font.letterSpacing: -4.6; lineHeight: 0.98 } }
                 Rectangle { y: 625 - 625 * film.slide; width: 1000; height: 626; color: "#10241f"
-                    Text { x: 80; y: 190; width: 560; text: "21 points\nread it."; color: "#eafff7"; font.family: Theme.text; font.pixelSize: 104; font.variableAxes: ({ "wght": 700 }); font.letterSpacing: -4; lineHeight: 0.98 }
+                    Text { x: 80; y: 190; width: 560; text: "21 points\nread it."; color: "#eafff7"; font.family: Theme.text; font.pixelSize: 104; font.weight: 700; font.letterSpacing: -4; lineHeight: 0.98 }
                     Item { x: 552; y: 110; width: 330; height: 420
                         Repeater { model: film.points
                             Rectangle { required property var modelData; required property int index
@@ -304,7 +304,7 @@ Window {
         color: Theme.ink
         font.family: Theme.text
         property int weight: Font.DemiBold
-        font.variableAxes: ({ "wght": weight })
+        font.weight: weight
         font.pixelSize: size
         font.letterSpacing: -0.032 * size
         lineHeight: 1.04

@@ -310,3 +310,9 @@ def test_the_self_test_reports_a_problem_and_ends(app, tmp_path, monkeypatch):
     monkeypatch.setattr(self_test, "QGuiApplication", lambda _: app)
     assert self_test.run_self_test(tmp_path) == 1
     assert (tmp_path / "result.txt").read_text(encoding="utf-8") == "a font is missing"
+
+
+def test_the_fonts_are_files_windows_can_open():
+    fonts = sorted((Path(backend_module.__file__).parent / "assets" / "fonts").glob("*.ttf"))
+    assert len(fonts) == 4
+    assert {f.read_bytes()[:4] for f in fonts} == {b"\x00\x01\x00\x00"}, "TrueType, not a renamed web font"

@@ -29,6 +29,8 @@ jobs:
       - run: ruff check .
       - run: mypy
       - run: python -m pytest
+      # The tests draw without a screen; this opens the real windows, with Windows' own fonts and graphics.
+      - run: python -m gestura --self-test self-test
 
   package:
     name: Build the app
