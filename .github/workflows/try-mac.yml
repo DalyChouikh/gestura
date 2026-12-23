@@ -16,6 +16,30 @@ jobs:
       - uses: actions/setup-python@v7
         with: { python-version: "3.13", cache: pip, cache-dependency-path: requirements*.txt }
       - run: pip install -r requirements-build.txt && pip install --no-deps -e .
+      - name: These machines have no camera, so this one app gets an empty picture for one
+        shell: python
+        run: |
+          import pathlib
+          f = pathlib.Path("src/gestura/infrastructure/camera.py"); s = f.read_text()
+          a = "cv2.VideoCapture(index, _BACKENDS[s.backend])"; assert s.count(a) == 1
+          s = s.replace(a, "_Fake()").replace("class OpenCVCamera:", """class _Fake:
+              def isOpened(self): return True
+              def set(self, *a): return True
+              def get(self, p): return {3: 640, 4: 480}.get(p, 30)
+              def getBackendName(self): return "FAKE"
+              def release(self): pass
+              def read(self):
+                  import time, numpy
+                  time.sleep(1 / 30)
+                  return True, numpy.full((480, 640, 3), 90, numpy.uint8)
+
+
+          class OpenCVCamera:""")
+          f.write_text(s)
+          pathlib.Path("allow.sh").write_text("""csrutil status
+          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier, flags) VALUES ('kTCCServiceAccessibility', 'io.github.dalychouikh.gestura', 0, 2, 4, 1, 'UNUSED', 0);" 2>&1
+          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "SELECT service, client, auth_value FROM access WHERE client LIKE '%gestura%';" 2>&1
+          """.replace("\n          ", "\n"))
       - run: python installer/build.py --package
       - run: python installer/mac/try.py pictures
       - run: cat ~/Library/Application\ Support/Gestura/logs/gestura.log; ls dist

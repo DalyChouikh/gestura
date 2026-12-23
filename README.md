@@ -2,9 +2,10 @@
   <img src="src/gestura/ui/assets/icon.png" width="112" alt="">
 </p>
 <h1 align="center">Gestura</h1>
-<p align="center">Control your Windows PC with your hand. All it needs is a webcam.</p>
+<p align="center">Control your computer with your hand. All it needs is a webcam.</p>
 <p align="center">
   <a href="https://github.com/DalyChouikh/gestura/releases/latest"><b>Download for Windows</b></a>
+  &nbsp;·&nbsp; <a href="#linux-and-macos">Linux and macOS</a>
   &nbsp;·&nbsp; <a href="#your-first-minute">Your first minute</a>
   &nbsp;·&nbsp; <a href="#how-well-it-works">How well it works</a>
 </p>
@@ -50,12 +51,24 @@ Gestura starts asleep. Holding up an open hand wakes it.
 
 The app isn't signed with a paid certificate, so Windows may say *Windows protected your PC*. Choose **More info**, then **Run anyway**. To check first that the file was built by this repository, run `gh attestation verify Gestura-1.0.1-setup.exe --repo DalyChouikh/gestura`.
 
-**Ctrl+Alt+G** switches control off and on from any app.
+**Ctrl+Alt+G** switches control off and on from any app. **Closing the window** leaves Gestura running beside the clock: click its icon to open it, right-click it to quit. If you'd rather have the X quit, choose that in the settings, under Close button.
 
 **It works best** with light on your hand rather than behind it, and your whole hand in the picture. Sitting far from the camera? Raise **Zoom** in the settings. Does your arm get tired? Lower **Reach**, and smaller movements will cross the screen.
 
 | ![The start screen: a hand of glass over the ridges of a palm print](docs/images/start.jpg) | ![The camera view with the list of gestures open](docs/images/live4.jpg) |
 |---|---|
+
+## Linux and macOS
+
+Both are new and still being tested. If something doesn't work, [tell me](https://github.com/DalyChouikh/gestura/issues). The files are on the [releases page](https://github.com/DalyChouikh/gestura/releases).
+
+**Macs with an Apple chip, macOS 15 or newer.** Open the `.dmg` and drag Gestura into Applications. The app isn't signed with a paid certificate, so macOS refuses to open it at first: go to System Settings, **Privacy & Security**, scroll down and choose **Open Anyway**. When you press Start, macOS asks for the camera, then for **Accessibility**, which is what lets an app move the mouse.
+
+**Ubuntu, Debian, Mint.** Install the `.deb` with a double click, or with `sudo apt install ./Gestura-*.deb`.
+
+**Other Linux systems (x64).** Unpack the `.tar.gz` and start `Gestura` in it. On a Wayland desktop it asks for an administrator's password once, so that it may move the mouse.
+
+On Linux, Ctrl+Alt+G works on X11 only, and where the desktop has no place for the icon (GNOME without its AppIndicator extension), closing the window quits.
 
 ## Private by design
 

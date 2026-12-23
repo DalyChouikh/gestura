@@ -140,6 +140,7 @@ def run_gui(settings: Settings, settings_path: Path) -> int:
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(__version__)
     app.setWindowIcon(QIcon(str(ICON)))
+    app.styleHints().setColorScheme(Qt.ColorScheme.Dark)  # the title's letters and buttons lie on our dark window
     app.setQuitOnLastWindowClosed(False)  # the overlay's windows don't keep the app alive, nor end it
     only = OnlyOne()
     if not only.claim():

@@ -38,7 +38,7 @@ def windows() -> str:
     )
 
 
-def main() -> None:
+def main() -> None:  # noqa: PLR0915
     from gestura.domain.ports import MouseButton
     from gestura.infrastructure.mac import QuartzPointer, cocoa_class, display_under_cursor
 
@@ -71,9 +71,57 @@ def main() -> None:
     time.sleep(4)
     print(windows())
     picture("mac-2-after-start")
-    print(script('tell application "System Events" to get name of every process whose background only is false'))
-    for process in ("UserNotificationCenter", "universalAccessAuthWarn", "tccd", "Gestura"):
-        print(process, script(f'tell application "System Events" to tell process "{process}" to get entire contents'))
+    print("allow the camera:", press("UserNotificationCenter", "Allow"))
+    time.sleep(12)
+    picture("mac-3-camera-allowed")
+    print(texts())
+    click(left + width / 2, top + height - 58)  # whatever button the message offers
+    click(left + width / 2 - 55, top + height - 58)
+    time.sleep(6)
+    picture("mac-4-asked-for-control")
+    print(texts())
+    for process in ("universalAccessAuthWarn", "System Settings"):
+        print(
+            process,
+            script(f'tell application "System Events" to tell process "{process}" to get entire contents')[:600],
+        )
+    print(run("bash", "-c", "ps -axo pid,command | grep '[A]pplications/Gestura'"))
+    print("allowed by hand:", run("bash", str(ROOT / "allow.sh")))
+    print(run("open", str(APP)))
+    time.sleep(8)
+    picture("mac-5-back-in-gestura")
+    print(texts())
+    click(left + width / 2 - 55, top + height - 58)
+    time.sleep(6)
+    picture("mac-6-start-again")
+    print(texts())
+
+    def gestura() -> str:
+        return run("bash", "-c", "ps -axo pid,command | grep '[A]pplications/Gestura.app/Contents/MacOS'")
+
+    click(left + 13, top + 14)  # the red button
+    time.sleep(3)
+    picture("mac-7-closed")
+    print("after closing:", gestura(), "| windows:", windows())
+    print(run("open", str(APP)))
+    time.sleep(3)
+    picture("mac-8-opened-again")
+    print("after opening again:", gestura(), "| windows:", windows())
+    print(script('tell application "Gestura" to quit'))
+    time.sleep(4)
+    print("after quitting:", gestura() or "nothing left")
+
+
+def press(process: str, button: str) -> str:
+    return script(
+        f'tell application "System Events" to tell process "{process}" to click button "{button}" of window 1'
+    )
+
+
+def texts() -> str:
+    return script(
+        'tell application "System Events" to tell process "Gestura" to get {role, name} of every UI element of window 1'
+    )
 
 
 if __name__ == "__main__":

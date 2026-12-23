@@ -1,0 +1,37 @@
+name: TEMPORARY update over a 1.0.1 that never ended
+
+on:
+  push:
+    paths: [".github/workflows/try-old.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          $ErrorActionPreference = "Stop"
+          $old = "https://github.com/DalyChouikh/gestura/releases/download/v1.0.1/Gestura-1.0.1-setup.exe"
+          Invoke-WebRequest $old -OutFile old.exe
+          $quiet = "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER"
+          "first setup: " + (Start-Process ./old.exe $quiet -Wait -PassThru).ExitCode
+          $p = Start-Process "$env:LOCALAPPDATA\Programs\Gestura\Gestura.exe" -PassThru
+          foreach ($i in 1..60) { $p.Refresh(); if ($p.MainWindowHandle -ne 0) { break }; Start-Sleep 1 }
+          Start-Sleep 2
+          "window: " + $p.MainWindowHandle
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $im = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($im).CopyFromScreen(0, 0, 0, 0, $im.Size)
+          $im.Save("$pwd\old.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
+          "PICTURE old.png " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd\old.jpg"))
+          [void]$p.CloseMainWindow()
+          Start-Sleep 12
+          $p.Refresh()
+          "12 s after the X: ended " + $p.HasExited + ", window " + $(if ($p.HasExited) { "-" } else { $p.MainWindowHandle })
+          "setup over it: " + (Start-Process ./old.exe $quiet -Wait -PassThru).ExitCode
+          "the old one ended: " + $p.WaitForExit(5000)
+          Get-Process Gestura -ErrorAction SilentlyContinue | Format-Table Id, StartTime, MainWindowHandle

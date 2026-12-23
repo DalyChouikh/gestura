@@ -40,7 +40,7 @@ udevadm control --reload-rules
 udevadm trigger --action=add --name-match=uinput --settle
 """
 _ASK = "Your desktop asks for permission before an app may move the mouse. Gestura needs it once."
-_BY_HAND = "Gestura may not move the mouse yet. Install the .deb package, or see Linux in the guide on GitHub."
+_BY_HAND = "Gestura may not move the mouse yet. Install the .deb package, or see Linux in the README on GitHub."
 
 # linux/input-event-codes.h
 EV_SYN, EV_KEY, EV_REL, EV_ABS = 0, 1, 2, 3
