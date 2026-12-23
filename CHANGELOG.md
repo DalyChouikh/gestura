@@ -2,6 +2,12 @@
 
 What changed in each version, for the people who use Gestura. The section of a version becomes its release page.
 
+## 1.0.1
+
+The setup and the app's details in Windows now show the publisher correctly: Mohamed Ali CHOUIKH. The app itself works exactly like 1.0.0, and the setup replaces it in place.
+
+First time here? See [what your hand can do](https://github.com/DalyChouikh/gestura#what-your-hand-can-do).
+
 ## 1.0.0
 
 The first version to download.

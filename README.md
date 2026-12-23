@@ -47,7 +47,7 @@ Gestura starts asleep. Holding up an open hand wakes it.
 3. Hold up an **open hand** until the ring closes. A green light runs along the edge of your screen.
 4. **Point**, and move your whole hand.
 
-The app isn't signed with a paid certificate, so Windows may say *Windows protected your PC*. Choose **More info**, then **Run anyway**. To check first that the file was built by this repository, run `gh attestation verify Gestura-1.0.0-setup.exe --repo DalyChouikh/gestura`.
+The app isn't signed with a paid certificate, so Windows may say *Windows protected your PC*. Choose **More info**, then **Run anyway**. To check first that the file was built by this repository, run `gh attestation verify Gestura-1.0.1-setup.exe --repo DalyChouikh/gestura`.
 
 **Ctrl+Alt+G** switches control off and on from any app.
 
