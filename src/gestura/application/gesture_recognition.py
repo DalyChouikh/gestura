@@ -27,7 +27,7 @@ import numpy as np
 
 from gestura.domain.features import MOTION_SECONDS, MOTION_STEPS, POSE_SIZE, motion_window, pose_vector, view_points
 from gestura.domain.geometry import HandFeatures
-from gestura.domain.gestures import Pose
+from gestura.domain.gestures import Pose, PoseReading
 from gestura.domain.hand import NUM_LANDMARKS, FloatArray, Hand
 from gestura.domain.ports import GestureClassifier
 
@@ -82,9 +82,17 @@ class PoseRecognizer:
         self._model = model
         self._mirrored = mirrored
 
-    def recognize(self, hand: Hand) -> Recognition:
+    @property
+    def classes(self) -> tuple[str, ...]:
+        return self._model.classes
+
+    def probabilities(self, hand: Hand) -> FloatArray:
+        """One probability per class, in the order of ``classes``."""
         x = pose_vector(hand.landmarks, hand.aspect, hand.handedness, mirrored=self._mirrored)
-        probs = self._model.predict(x[None])[0]
+        return np.asarray(self._model.predict(x[None])[0], np.float32)
+
+    def recognize(self, hand: Hand) -> Recognition:
+        probs = self.probabilities(hand)
         best = int(probs.argmax())
         return Recognition(self._model.classes[best], float(probs[best]))
 
@@ -99,18 +107,17 @@ class PoseRecognizer:
 
 
 class ModelPoseClassifier:
-    """The pose model behind the ``PoseClassifier`` port: the pose it names, or ``Pose.NONE`` for a class the app
-    doesn't know."""
+    """The pose model behind the ``PoseClassifier`` port: the pose it names (``Pose.NONE`` for a class the app doesn't
+    know) and the probability of each pose."""
 
     def __init__(self, recognizer: PoseRecognizer) -> None:
         self._recognizer = recognizer
+        known = {p.value for p in Pose}
+        self._poses = [Pose(c) if c in known else Pose.NONE for c in recognizer.classes]
 
-    def classify(self, hand: Hand, features: HandFeatures) -> Pose:
-        label = self._recognizer.recognize(hand).label
-        return Pose(label) if label in _POSES else Pose.NONE
-
-
-_POSES = frozenset(p.value for p in Pose)
+    def read(self, hand: Hand, features: HandFeatures) -> PoseReading:
+        probs = self._recognizer.probabilities(hand)
+        return PoseReading(self._poses[int(probs.argmax())], dict(zip(self._poses, probs.tolist(), strict=True)))
 
 
 class PoseGate:

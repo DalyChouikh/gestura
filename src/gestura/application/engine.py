@@ -35,6 +35,16 @@ def to_rgb(frame_bgr: ImageArray, *, mirror: bool) -> ImageArray:
     return np.ascontiguousarray(view)
 
 
+def zoomed(frame: ImageArray, zoom: float) -> ImageArray:
+    """The middle of the frame, ``zoom`` times closer: 2 keeps half of the width and half of the height."""
+    if zoom <= 1.0:
+        return frame
+    height, width = frame.shape[:2]
+    h, w = round(height / zoom), round(width / zoom)
+    top, left = (height - h) // 2, (width - w) // 2
+    return frame[top : top + h, left : left + w]
+
+
 class TrackingEngine:
     """Owns a frame source and a tracker. Not thread-safe: create, step and close it from one thread."""
 
@@ -44,11 +54,15 @@ class TrackingEngine:
         tracker: HandTracker,
         *,
         mirror: bool = True,
-        clock_ms: Callable[[], int] = lambda: time.monotonic_ns() // 1_000_000,
+        zoom: float = 1.0,
+        # perf_counter, not monotonic: before Python 3.13, monotonic moves in steps of 15.6 ms on Windows, half a
+        # camera frame, which reads as the hand speeding up and slowing down on every frame.
+        clock_ms: Callable[[], int] = lambda: time.perf_counter_ns() // 1_000_000,
     ) -> None:
         self._source = source
         self._tracker = tracker
         self._mirror = mirror
+        self._zoom = zoom
         self._clock_ms = clock_ms
         self._rate = RateMeter(alpha=0.1)
         self._latency = Ema(alpha=0.1)
@@ -74,7 +88,7 @@ class TrackingEngine:
             return None
         self._misses = 0
 
-        rgb = to_rgb(frame, mirror=self._mirror)
+        rgb = to_rgb(zoomed(frame, self._zoom), mirror=self._mirror)
         timestamp = self._clock_ms()
         started = time.perf_counter()
         hands = self._tracker.detect(rgb, timestamp)

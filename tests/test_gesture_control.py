@@ -6,7 +6,7 @@ import pytest
 from gestura.application.gesture_control import NOTCH, ControlState, GestureController
 from gestura.application.gesture_recognition import Recognition
 from gestura.core.settings import ControlSettings
-from gestura.domain.gestures import Pose
+from gestura.domain.gestures import Pose, PoseReading
 from gestura.domain.hand import TrackingResult
 from gestura.domain.ports import SystemKey
 from handmaker import POINT, make_hand
@@ -21,8 +21,8 @@ class ScriptedPoses:
     def __init__(self):
         self.pose = Pose.NONE
 
-    def classify(self, hand, features):
-        return self.pose
+    def read(self, hand, features):
+        return PoseReading(self.pose)
 
 
 class ScriptedSwipes:
@@ -60,17 +60,18 @@ class Rig:
             ControlSettings(**(defaults | settings)), self.pointer, self.keys, self.poses, self.swipes, mirrored=True
         )
         self.t_ms = 0
-        self.y = 0.5
+        self.x = self.y = 0.5
 
-    def hold(self, pose, seconds, *, dy=0.0, hand=True):
-        """``pose`` for ``seconds``; the hand moves ``dy`` (image heights) over that time."""
+    def hold(self, pose, seconds, *, dy=0.0, dx=0.0, hand=True, pinch=None):
+        """``pose`` for ``seconds``; the hand moves (``dx``, ``dy``) (image heights) over that time."""
         self.poses.pose = pose
         frames = max(1, round(seconds * 1000 / FRAME_MS))
         status = None
         for _ in range(frames):
             self.t_ms += FRAME_MS
+            self.x += dx / frames
             self.y += dy / frames
-            hands = (make_hand(extended=POINT, image_xy=(0.5, self.y)),) if hand else ()
+            hands = (make_hand(extended=POINT, pinch=pinch, image_xy=(self.x, self.y)),) if hand else ()
             status = self.ctrl.update(TrackingResult(self.t_ms, hands, 5.0))
         return status
 
@@ -203,6 +204,57 @@ def test_a_v_sign_scrolls_with_the_hand_and_holds_the_cursor():
     scroll_bar.to_mouse()
     scroll_bar.hold(Pose.TWO_FINGERS, 1.0, dy=-0.2)
     assert sum(scroll_bar.scrolls()) > 0
+
+
+def test_the_cursor_goes_on_from_where_it_was_after_a_scroll():
+    rig = Rig()
+    rig.to_mouse()
+    rig.hold(Pose.POINT, 1.0)
+    before = rig.pointer.cursor()
+    rig.hold(Pose.TWO_FINGERS, 1.0, dy=-0.2)
+    rig.hold(Pose.POINT, 0.3)
+    assert rig.pointer.cursor() == pytest.approx(before, abs=5e-3), "scrolling moved the hand, not the cursor"
+
+
+def test_in_swipe_mode_a_pinch_drags_the_page_and_swipes_wait():
+    rig = Rig(scroll_gain=1000.0)
+    rig.to_swipe()
+    rig.hold(Pose.PINCH_INDEX, 0.2, pinch="index")
+    rig.swipes.queue.append(Recognition("swipe_up", 0.99))  # the same movement also looks like a swipe
+    status = rig.hold(Pose.PINCH_INDEX, 1.0, dy=-0.2, pinch="index")
+    dragged = sum(rig.scrolls())
+    assert dragged == pytest.approx(-190, abs=50)
+    assert status.action == "Scrolling"
+    rig.hold(Pose.PINCH_INDEX, 0.3, pinch="index")  # it rests before letting go: the page stays there
+    at_rest = sum(rig.scrolls())
+    rig.hold(Pose.POINT, 0.3, dy=0.2)  # the hand comes back with the fingers open: nothing scrolls
+    rig.swipes.queue.append(Recognition("swipe_down", 0.99))
+    rig.hold(Pose.POINT, 0.1)
+    assert sum(rig.scrolls()) == at_rest
+    assert rig.pointer.events == [e for e in rig.pointer.events if e[0] != "press"], "it never clicks"
+    rig.hold(Pose.POINT, 1.0)
+    rig.swipes.queue.append(Recognition("swipe_up", 0.99))
+    rig.hold(Pose.POINT, 0.1)
+    assert rig.scrolls()[-1] == -3 * NOTCH, "swipes count again after a moment"
+
+
+def test_in_swipe_mode_a_pinch_flicked_sideways_changes_track():
+    for dx, key in ((0.15, SystemKey.NEXT_TRACK), (-0.15, SystemKey.PREVIOUS_TRACK)):
+        rig = Rig()
+        rig.to_swipe()
+        rig.hold(Pose.PINCH_INDEX, 0.4, dx=dx, dy=0.02, pinch="index")
+        assert rig.keys.taps == []
+        rig.hold(Pose.POINT, 0.2)
+        assert rig.keys.taps == [key]
+        assert rig.scrolls() == []
+
+
+def test_losing_the_hand_for_a_moment_keeps_a_drag_but_not_for_long():
+    rig = Rig(sleep_after_s=5.0)
+    rig.to_mouse()
+    rig.hold(Pose.PINCH_INDEX, 0.2, pinch="index")
+    assert rig.gone(0.3).button is not None
+    assert rig.gone(0.4).button is None
 
 
 def test_settings_reject_bad_gesture_values():

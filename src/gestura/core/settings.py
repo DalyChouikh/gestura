@@ -40,8 +40,12 @@ class CameraSettings:
     fps: int = 30
     backend: CameraBackend = CameraBackend.AUTO
     mirror: bool = True
+    #: How much closer the middle of the image is brought, for a hand far away (the tracker finds a hand only when it
+    #: covers enough of the image). Above 1, the camera is asked for 1280x720, so the enlarged part keeps its detail.
+    zoom: float = 1.0
 
     def __post_init__(self) -> None:
+        _require(1.0 <= self.zoom <= 4.0, "camera.zoom must be in [1, 4]")
         _require(self.index >= 0, "camera.index must be >= 0")
         _require(self.width > 0 and self.height > 0, "camera resolution must be positive")
         _require(1 <= self.fps <= 240, "camera.fps must be in [1, 240]")
@@ -75,15 +79,17 @@ class ControlSettings:
     wake_hold_s: float = 0.8
     sleep_after_s: float = 2.5
     sleep_hold_s: float = 1.0  # holding a fist this long puts mouse control to sleep
-    pinch_on: float = 0.20
-    pinch_off: float = 0.32
+    pinch_on: float = 0.20  # used alone only without a pose model; with one, see gestura.application.pinch
+    pinch_off: float = 0.32  # letting go takes pinch_off - pinch_on more than touching
     click_rollback_s: float = 0.2  # a click lands where the cursor was before the fingers started closing
     region_left: float = 0.45
     region_right: float = 0.90
     region_top: float = 0.28
     region_bottom: float = 0.60
-    smoothing_min_cutoff: float = 1.0
-    smoothing_beta: float = 10.0
+    smoothing_min_cutoff: float = 0.8
+    smoothing_beta: float = 12.0
+    precision: float = 0.7  # a slow hand moves the cursor by this share of its movement; 1 turns precision off
+    drag_start: float = 0.025  # a pinch that moves the hand less than this (screen heights) is a click, not a drag
     # Gestures (gestura.application.gesture_control). First values, to be tuned in real use.
     hold_grace_s: float = 0.15  # a held pose survives other poses named this long (the model's odd wrong frame)
     # Open palm between mouse and swipe mode: held longer than to wake, and still. Chosen on the training recordings
@@ -103,6 +109,8 @@ class ControlSettings:
             "control timings must be positive",
         )
         _require(0 < self.pinch_on < self.pinch_off, "control.pinch_on must be > 0 and < pinch_off")
+        _require(0 < self.precision <= 1, "control.precision must be in (0, 1]")
+        _require(self.drag_start >= 0, "control.drag_start must not be negative")
         _require(self.click_rollback_s >= 0, "control.click_rollback_s must not be negative")
         _require(0 <= self.region_left < self.region_right <= 1, "control region x must satisfy 0 <= left < right <= 1")
         _require(0 <= self.region_top < self.region_bottom <= 1, "control region y must satisfy 0 <= top < bottom <= 1")

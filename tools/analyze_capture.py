@@ -83,12 +83,14 @@ def jitter(points: np.ndarray) -> float:
 
 
 class Recorder:
+    aspect = 16 / 9
+
     def __init__(self) -> None:
         self.frame = 0
         self.moves: dict[int, tuple[float, float]] = {}
         self.presses: list[tuple[int, MouseButton]] = []
 
-    def move_to(self, x: float, y: float) -> None:
+    def move_to(self, x: float, y: float, velocity: tuple[float, float] = (0.0, 0.0)) -> None:
         self.moves[self.frame] = (x, y)
 
     def press(self, button: MouseButton) -> None:
@@ -98,6 +100,9 @@ class Recorder:
         pass
 
     def scroll(self, units: int) -> None:
+        pass
+
+    def close(self) -> None:
         pass
 
     def tap(self, key: SystemKey) -> None:

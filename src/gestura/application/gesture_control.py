@@ -6,13 +6,18 @@ States
 - MOUSE: the hand moves the cursor, pinches click and drag (``CursorControl``). A V sign moved up or down scrolls.
   Holding an open palm still for ``switch_hold_s`` goes to swipe mode. The hand gone for ``sleep_after_s`` puts
   Gestura to sleep.
-- SWIPE: the cursor stays where it is. A swipe made pointing scrolls (up/down, ``swipe_notches`` wheel notches) or
-  changes track (left/right). Holding an open palm still goes back to mouse mode. The hand leaving the image doesn't
-  put it to sleep: watching reels, the hand rests between swipes.
+- SWIPE: the cursor stays where it is. Pinching takes hold of the page, as a finger on a phone: it follows the hand,
+  a flick keeps it going, and a pinch flicked sideways changes track. A swipe made pointing scrolls (up/down,
+  ``swipe_notches`` wheel notches) or changes track (left/right). Holding an open palm still goes back to mouse mode.
+  The hand leaving the image doesn't put it to sleep: watching reels, the hand rests between swipes.
 In both modes, thumbs up or down held changes the volume, and a fist held for ``sleep_hold_s`` puts Gestura to sleep.
 
 Why two modes: moving the cursor quickly across the screen is the same movement as a swipe. During mouse use, the
 swipe detector found 2 swipes nobody made in 2.8 minutes (docs/DIFFICULTIES.md), so swipes only act in swipe mode.
+
+Why a pinch as well as swipes: a swipe has to be told apart from the hand coming back and from moving about, by its
+shape alone. With a pinch, the user says when the movement starts and ends, and brings the hand back with the fingers
+open. It is how headsets scroll, and it needs no swipe model.
 
 Holds: the pose model names the right pose in about 97% of the frames, so a strict 0.8 s hold (about 24 frames)
 would often be broken by one wrong frame. A held pose survives other poses for up to ``hold_grace_s``, and a
@@ -36,17 +41,24 @@ from typing import Protocol
 
 from gestura.application.gesture_recognition import Recognition
 from gestura.application.mouse_control import CursorControl, Point, knuckle_centre
+from gestura.application.pinch import PinchDetector
+from gestura.application.scrolling import NOTCH, DragScroll
 from gestura.core.settings import ControlSettings
-from gestura.domain.filters import OneEuroFilter
 from gestura.domain.geometry import HandFeatures, hand_features
-from gestura.domain.gestures import Pose
+from gestura.domain.gestures import Pose, PoseReading
 from gestura.domain.hand import Hand, Landmark, TrackingResult
 from gestura.domain.ports import KeyOutput, MouseButton, PointerOutput, PoseClassifier, SystemKey
 
 #: How long the last action stays in the status (for the preview).
 ACTION_SHOWN_S = 1.0
-NOTCH = 120  # wheel units per notch (Windows)
-_MIN_SCROLL = 10  # wheel units: smaller amounts wait, so a still hand doesn't send a trickle of tiny scrolls
+#: The hand gone this long lets go of a held button, and the cursor picks the hand up again where it comes back.
+_LOST_S = 0.5
+_LOST_CURSOR_S = 0.15
+#: After a pinch in swipe mode, swipes don't count for this long: the same movement is still in the swipe model's view.
+_AFTER_TOUCH_S = 0.8
+#: A pinch flicked sideways: at least this far (palm lengths), and this much more sideways than up or down.
+_FLICK_TRAVEL, _FLICK_SIDEWAYS = 0.6, 1.5
+_TOUCH_SLOP = 0.12  # palm lengths a pinch moves before the page follows, so a sideways flick doesn't scroll
 _SPEED_WINDOW_S = 0.3
 _SPEED_MIN_FRAMES = 4  # fewer frames in the window: speed unknown, so not still
 
@@ -126,6 +138,25 @@ class _Hold:
         return now - self.since
 
 
+@dataclass(slots=True)
+class _Touch:
+    """A pinch holding the page in swipe mode: where it began and is now, in the user's view (image heights)."""
+
+    start: Point
+    palm: float
+    now: Point
+    scrolling: bool = False
+
+    def travel(self) -> tuple[float, float]:
+        return (self.now[0] - self.start[0]) / self.palm, (self.now[1] - self.start[1]) / self.palm
+
+
+def _palm(hand: Hand) -> float:
+    """The palm's length in the image (image heights): wrist to middle knuckle."""
+    wrist, knuckle = hand.landmarks[Landmark.WRIST], hand.landmarks[Landmark.MIDDLE_MCP]
+    return max(math.hypot(float(knuckle[0] - wrist[0]) * hand.aspect, float(knuckle[1] - wrist[1])), 1e-3)
+
+
 class _Speed:
     """How fast the hand moves: knuckle centre over the last ``_SPEED_WINDOW_S``, in palm lengths per second
     (wrist to middle knuckle in the image), so it doesn't depend on the distance to the camera."""
@@ -142,10 +173,8 @@ class _Speed:
             self._points.popleft()
         if len(self._points) < _SPEED_MIN_FRAMES:
             return math.inf
-        wrist, knuckle = hand.landmarks[Landmark.WRIST], hand.landmarks[Landmark.MIDDLE_MCP]
-        palm = max(math.hypot(float(knuckle[0] - wrist[0]) * hand.aspect, float(knuckle[1] - wrist[1])), 1e-3)
         (_, x0, y0), (_, x1, y1) = self._points[0], self._points[-1]
-        return math.hypot(x1 - x0, y1 - y0) / palm / _SPEED_WINDOW_S
+        return math.hypot(x1 - x0, y1 - y0) / _palm(hand) / _SPEED_WINDOW_S
 
 
 class GestureController:
@@ -166,7 +195,11 @@ class GestureController:
         self._keys = keys
         self._classifier = classifier
         self._swipes = swipes
+        self._mirrored = mirrored
         self._cursor = CursorControl(settings, pointer, mirrored=mirrored)
+        self._pinch = PinchDetector(settings)  # swipe mode's; mouse mode has its own
+        self._touch: _Touch | None = None
+        self._touched_at = -math.inf
         self._requested_enabled = threading.Event()
         if settings.enabled_on_start:
             self._requested_enabled.set()
@@ -175,9 +208,7 @@ class GestureController:
         self._speed = _Speed()
         self._last_seen = 0.0
         self._volume_at: tuple[SystemKey, float] | None = None  # the key the thumbs hold and when it next steps
-        self._scroll_filter = OneEuroFilter(settings.smoothing_min_cutoff, settings.smoothing_beta)
-        self._scroll_y: float | None = None
-        self._scroll_left = 0.0  # wheel units not sent yet
+        self._scroll = DragScroll(pointer, settings.scroll_gain, natural=settings.natural_scroll)
         self._action = ""
         self._action_at = -math.inf
 
@@ -203,20 +234,21 @@ class GestureController:
             self._enter(ControlState.SLEEPING)
 
         hand = self._dominant(tracking.hands)
+        if self._scroll.coast(now):
+            self._show("Scrolling", now)
         if self._state is ControlState.SWIPE and self._swipes is not None:
-            self._on_swipe(now, self._swipes.update(tracking.timestamp_ms, hand))
+            swipe = self._swipes.update(tracking.timestamp_ms, hand)
+            if self._touch is None and now - self._touched_at > _AFTER_TOUCH_S:
+                self._on_swipe(now, swipe)
         if hand is None:
-            self._hold.clear()
-            self._speed.clear()
-            self._end_scroll()
-            self._volume_at = None
-            if self._state is ControlState.MOUSE and now - self._last_seen > self._s.sleep_after_s:
-                self._enter(ControlState.SLEEPING)
-            return self._status(now)
+            return self._no_hand(now)
 
+        if now - self._last_seen > _LOST_CURSOR_S:
+            self._cursor.pause()
         self._last_seen = now
         features = hand_features(hand)
-        seen = self._classifier.classify(hand, features)
+        reading = self._classifier.read(hand, features)
+        seen = reading.pose
         anchor = knuckle_centre(hand)
         speed = self._speed.update(now, hand, anchor)
         awake = self._state in (ControlState.MOUSE, ControlState.SWIPE)
@@ -230,15 +262,18 @@ class GestureController:
             self._enter(goal)
             return self._status(now, pose=pose, features=features, anchor=anchor)
         if self._state is ControlState.MOUSE:
-            self._mouse(now, pose, held, seen=seen, features=features, anchor=anchor)
+            self._mouse(now, pose, held, reading=reading, features=features, anchor=anchor)
+        elif self._state is ControlState.SWIPE:
+            self._hold_page(now, hand, anchor, features, reading)
         if awake:
             self._volume(now, pose)
         progress = min(held / needed, 1.0) if goal is not None and needed > 0 else 0.0
         return self._status(now, pose=pose, progress=progress, goal=goal, features=features, anchor=anchor)
 
     def close(self) -> None:
-        """Release any held button (called when tracking stops)."""
+        """Release any held button and let go of the mouse (called when tracking stops)."""
         self._cursor.release_button()
+        self._pointer.close()
 
     # -------------------------------------------------------------------------------------------- internals
     def _goal(self, pose: Pose) -> tuple[ControlState | None, float]:
@@ -252,34 +287,70 @@ class GestureController:
             return ControlState.SLEEPING, self._s.sleep_hold_s
         return None, 0.0
 
-    def _mouse(self, now: float, pose: Pose, held: float, *, seen: Pose, features: HandFeatures, anchor: Point) -> None:
+    def _no_hand(self, now: float) -> ControlStatus:
+        self._hold.clear()
+        self._speed.clear()
+        self._volume_at = None
+        self._let_go(now)
+        gone = now - self._last_seen
+        if gone > _LOST_S:
+            self._cursor.release_button()
+        if self._state is ControlState.MOUSE and gone > self._s.sleep_after_s:
+            self._enter(ControlState.SLEEPING)
+        return self._status(now)
+
+    def _mouse(
+        self, now: float, pose: Pose, held: float, *, reading: PoseReading, features: HandFeatures, anchor: Point
+    ) -> None:
+        seen = reading.pose
         if pose in _STILL and seen in _STILL:
-            self._cursor.hold_still(features)  # a fist ends a drag; no click until the fingers open again
+            self._cursor.hold_still(features, reading)  # a fist ends a drag; no click until the fingers open again
         if pose is Pose.TWO_FINGERS:
-            self._scroll(now, held, anchor)
+            # V sign: the page follows the hand's height, after ``scroll_start_s`` (the hand settling into the pose)
+            if seen is pose and held >= self._s.scroll_start_s and self._scroll.drag(now, anchor[1]):
+                self._show("Scrolling", now)
             return
-        self._end_scroll()
+        self._let_go(now)
         if seen in _STILL:
             return  # one frame named a still pose only pauses the cursor: no move, no click, the button stays
-        self._cursor.update(now, features, anchor)
+        self._cursor.update(now, features, anchor, reading)
+        if self._cursor.button is not None:
+            self._scroll.stop()  # a click stops a page still scrolling, as a touch does
 
-    def _scroll(self, now: float, held: float, anchor: Point) -> None:
-        """V sign: the wheel follows the hand's height, after ``scroll_start_s`` (the hand settling into the pose)."""
-        y = self._scroll_filter(anchor[1], now)
-        if held >= self._s.scroll_start_s and self._scroll_y is not None:
-            direction = 1.0 if self._s.natural_scroll else -1.0  # natural: hand up (y falls) = scroll down (< 0)
-            self._scroll_left += (y - self._scroll_y) * self._s.scroll_gain * direction
-            units = int(self._scroll_left)
-            if abs(units) >= _MIN_SCROLL:
-                self._pointer.scroll(units)
-                self._scroll_left -= units
-                self._show("Scrolling", now)
-        self._scroll_y = y
+    def _hold_page(self, now: float, hand: Hand, anchor: Point, features: HandFeatures, reading: PoseReading) -> None:
+        """Swipe mode: an index pinch takes hold of the page and moves it; let go in a flick, it keeps scrolling, or
+        changes track when flicked sideways."""
+        if reading.pose in _STILL:
+            self._pinch.watch(features, reading)
+            self._let_go(now)
+            return
+        if self._pinch.update(features, reading) is not MouseButton.LEFT:
+            self._let_go(now)
+            return
+        x = anchor[0] if self._mirrored else 1.0 - anchor[0]
+        where = (x * hand.aspect, anchor[1])
+        if self._touch is None:
+            self._scroll.stop()
+            self._touch = _Touch(where, _palm(hand), where)
+        touch = self._touch
+        touch.now = where
+        sideways, up_down = touch.travel()
+        if not touch.scrolling and abs(up_down) > max(_TOUCH_SLOP, abs(sideways)):
+            touch.scrolling = True
+        if touch.scrolling and self._scroll.drag(now, anchor[1]):
+            self._show("Scrolling", now)
 
-    def _end_scroll(self) -> None:
-        self._scroll_filter.reset()
-        self._scroll_y = None
-        self._scroll_left = 0.0
+    def _let_go(self, now: float) -> None:
+        """The V sign or the pinch that held the page ended."""
+        if self._scroll.dragging:
+            self._scroll.release(now)
+        if self._touch is None:
+            return
+        touch, self._touch = self._touch, None
+        self._touched_at = now
+        sideways, up_down = touch.travel()
+        if not touch.scrolling and abs(sideways) > max(_FLICK_TRAVEL, _FLICK_SIDEWAYS * abs(up_down)):
+            self._change_track(now, SystemKey.NEXT_TRACK if sideways > 0 else SystemKey.PREVIOUS_TRACK)
 
     def _volume(self, now: float, pose: Pose) -> None:
         """Thumbs up or down held: one volume step after ``volume_hold_s``, then one every ``volume_repeat_s``."""
@@ -298,13 +369,15 @@ class GestureController:
         if swipe is None:
             return
         if swipe.label in _TRACKS:
-            key = _TRACKS[swipe.label]
-            self._keys.tap(key)
-            self._show(_ACTION_NAMES[key], now)
+            self._change_track(now, _TRACKS[swipe.label])
         elif swipe.label in ("swipe_up", "swipe_down"):
             down = (swipe.label == "swipe_up") == self._s.natural_scroll  # natural: swipe up = scroll down
             self._pointer.scroll((-1 if down else 1) * self._s.swipe_notches * NOTCH)
             self._show("Scroll down" if down else "Scroll up", now)
+
+    def _change_track(self, now: float, key: SystemKey) -> None:
+        self._keys.tap(key)
+        self._show(_ACTION_NAMES[key], now)
 
     def _show(self, action: str, now: float) -> None:
         self._action, self._action_at = action, now
@@ -330,7 +403,10 @@ class GestureController:
         if state is self._state:
             return
         self._cursor.reset()
-        self._end_scroll()
+        self._pinch.reset()
+        self._touch = None
+        self._touched_at = -math.inf
+        self._scroll.stop()
         self._volume_at = None
         self._speed.clear()
         if state is ControlState.SWIPE and self._swipes is not None:

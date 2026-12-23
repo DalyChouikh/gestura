@@ -13,7 +13,7 @@ import numpy as np
 import numpy.typing as npt
 
 from gestura.domain.geometry import HandFeatures
-from gestura.domain.gestures import Pose
+from gestura.domain.gestures import PoseReading
 from gestura.domain.hand import FloatArray, Hand
 
 ImageArray = npt.NDArray[np.uint8]
@@ -47,9 +47,9 @@ class HandTracker(Protocol):
 
 
 class PoseClassifier(Protocol):
-    """Names the static hand pose in one frame (rule-based today, a trained model later)."""
+    """Names the static hand pose in one frame."""
 
-    def classify(self, hand: Hand, features: HandFeatures) -> Pose: ...
+    def read(self, hand: Hand, features: HandFeatures) -> PoseReading: ...
 
 
 class GestureClassifier(Protocol):
@@ -72,9 +72,17 @@ class MouseButton(StrEnum):
 
 
 class PointerOutput(Protocol):
-    """Drives the system mouse. Coordinates are normalised to [0, 1] across the whole desktop."""
+    """Drives the system mouse. Coordinates are normalised to [0, 1] across the display the hand controls."""
 
-    def move_to(self, x: float, y: float) -> None: ...
+    @property
+    def aspect(self) -> float:
+        """Width / height of that display."""
+        ...
+
+    def move_to(self, x: float, y: float, velocity: tuple[float, float] = (0.0, 0.0)) -> None:
+        """Go to (x, y). ``velocity`` (per second, same units) says how the position is changing, for an output that
+        keeps the cursor moving between two camera frames."""
+        ...
 
     def press(self, button: MouseButton) -> None: ...
 
@@ -82,6 +90,10 @@ class PointerOutput(Protocol):
 
     def scroll(self, units: int) -> None:
         """Turn the wheel where the cursor is: 120 units is one notch, positive scrolls up (away from the user)."""
+        ...
+
+    def close(self) -> None:
+        """Tracking stopped: nothing more will be sent."""
         ...
 
 

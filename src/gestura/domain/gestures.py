@@ -3,6 +3,8 @@ kept for the tools that compare against them and for tests with drawn hands."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 from gestura.domain.geometry import HandFeatures
@@ -31,6 +33,18 @@ class Pose(StrEnum):
 _LABELS = {Pose.TWO_FINGERS: "V sign", Pose.PINCH_INDEX: "Index pinch", Pose.PINCH_MIDDLE: "Middle pinch"}
 
 
+@dataclass(frozen=True, slots=True)
+class PoseReading:
+    """What a classifier says about one frame: the pose it names and, from a trained model, how likely each pose is."""
+
+    pose: Pose
+    probabilities: Mapping[Pose, float] = field(default_factory=dict)
+
+    def chance(self, pose: Pose) -> float | None:
+        """The probability of ``pose``, or None from a classifier that only names a pose (the rules)."""
+        return self.probabilities.get(pose, 0.0) if self.probabilities else None
+
+
 #: Thumb-index distance (palm lengths) above which an open hand is not a half-closed pinch. Same value as the default
 #: pinch release threshold. Measured: a relaxed open hand with the thumb near the index gave 0.56 (MediaPipe sample
 #: photo), so 0.6 was too strict.
@@ -44,6 +58,9 @@ FIST_MAX_REACH = 1.1
 
 class RulePoseClassifier:
     """Finger-extension rules on scale-invariant features. Implements the ``PoseClassifier`` port."""
+
+    def read(self, hand: Hand, features: HandFeatures) -> PoseReading:
+        return PoseReading(self.classify(hand, features))
 
     def classify(self, hand: Hand, features: HandFeatures) -> Pose:
         _thumb, index, middle, ring, pinky = features.extended

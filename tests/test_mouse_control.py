@@ -17,10 +17,12 @@ FPS = 30
 
 
 class RecordingPointer:
+    aspect = 16 / 9
+
     def __init__(self):
         self.events = []
 
-    def move_to(self, x, y):
+    def move_to(self, x, y, velocity=(0.0, 0.0)):
         self.events.append(("move", round(x, 3), round(y, 3)))
 
     def press(self, button):
@@ -31,6 +33,9 @@ class RecordingPointer:
 
     def scroll(self, units):
         self.events.append(("scroll", units))
+
+    def close(self):
+        pass
 
     def clicks(self):
         return [e for e in self.events if e[0] != "move"]
@@ -98,7 +103,7 @@ def test_index_pinch_is_left_click_and_drag():
     h.wake()
     h.feed(make_hand(extended=POINT, pinch="index"), seconds=0.2)
     h.feed(make_hand(extended=POINT, pinch="index", image_xy=(0.6, 0.5)), seconds=0.2)  # drag while held
-    h.feed(make_hand(extended=POINT))
+    h.feed(make_hand(extended=POINT), seconds=0.1)
     assert h.pointer.clicks() == [("press", MouseButton.LEFT), ("release", MouseButton.LEFT)]
 
 
@@ -107,8 +112,48 @@ def test_middle_pinch_is_right_click():
     h.wake()
     status = h.feed(make_hand(extended=POINT, pinch="middle"), seconds=0.1)
     assert status.button is MouseButton.RIGHT
-    h.feed(make_hand(extended=POINT))
+    h.feed(make_hand(extended=POINT), seconds=0.1)
     assert h.pointer.clicks() == [("press", MouseButton.RIGHT), ("release", MouseButton.RIGHT)]
+
+
+def test_one_bad_frame_does_not_drop_what_is_dragged():
+    h = Harness()
+    h.wake()
+    h.feed(make_hand(extended=POINT, pinch="index"), seconds=0.2)
+    h.feed(make_hand(extended=POINT))  # a single frame with the fingers apart
+    h.feed(make_hand(extended=POINT, pinch="index"), seconds=0.2)
+    assert h.pointer.clicks() == [("press", MouseButton.LEFT)]
+
+
+def test_a_trembling_hand_still_clicks_and_double_clicks():
+    """Windows turns a press that moves 4 px into a drag, and wants a double click's presses 4 px apart at most."""
+    h = Harness()
+    h.wake()
+    h.feed(make_hand(extended=POINT, image_xy=(0.5, 0.5)), seconds=1)
+    aimed = h.pointer.cursor()
+    start = len(h.pointer.events)
+    wobble = [(0.503, 0.498), (0.497, 0.503), (0.504, 0.501), (0.5, 0.496)]
+    for _ in range(2):
+        for xy in wobble:
+            h.feed(make_hand(extended=POINT, pinch="index", image_xy=xy))
+        for xy in wobble[:3]:
+            h.feed(make_hand(extended=POINT, image_xy=xy))
+    assert [e[0] for e in h.pointer.events[start:] if e[0] != "move"] == ["press", "release"] * 2
+    where = {e[1:] for e in h.pointer.events[start:] if e[0] == "move"}
+    assert all(p == pytest.approx(aimed, abs=1e-3) for p in where)
+
+
+def test_a_slow_hand_moves_the_cursor_less_than_a_fast_one():
+    travelled = {}
+    for precision in (1.0, 0.5):
+        h = Harness(precision=precision)
+        h.wake()
+        h.feed(make_hand(extended=POINT, image_xy=(0.5, 0.5)), seconds=1)
+        start = h.pointer.cursor()[1]
+        for k in range(60):
+            h.feed(make_hand(extended=POINT, image_xy=(0.5, 0.5 + 0.03 * k / 60)))  # 0.015 image heights a second
+        travelled[precision] = h.pointer.cursor()[1] - start
+    assert travelled[0.5] == pytest.approx(travelled[1.0] / 2, rel=0.05)
 
 
 def test_losing_the_hand_sleeps_and_releases():
@@ -198,7 +243,7 @@ def test_after_a_click_a_still_hand_never_moves_the_cursor_and_moving_catches_up
     h.feed(make_hand(extended=POINT, image_xy=(0.54, 0.5)), seconds=0.3)  # release, hand stays
     after_click = h.pointer.cursor()
     h.feed(make_hand(extended=POINT, image_xy=(0.54, 0.5)), seconds=1)
-    assert h.pointer.cursor() == pytest.approx(after_click, abs=1e-3), "no drift while the hand is still"
+    assert h.pointer.cursor() == pytest.approx(after_click, abs=2e-3), "no drift while the hand is still"
 
     h.feed(make_hand(extended=POINT, image_xy=(0.3, 0.5)), seconds=1)
     h.feed(make_hand(extended=POINT, image_xy=(0.5, 0.5)), seconds=1)

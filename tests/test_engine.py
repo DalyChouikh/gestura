@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from gestura.application.engine import MAX_CONSECUTIVE_MISSES, TrackingEngine, to_rgb
+from gestura.application.engine import MAX_CONSECUTIVE_MISSES, TrackingEngine, to_rgb, zoomed
 from gestura.domain.hand import NUM_LANDMARKS, Hand, Handedness
 from gestura.domain.ports import FrameSourceError
 
@@ -52,6 +52,12 @@ def test_to_rgb_converts_and_mirrors():
     mirrored = to_rgb(frame, mirror=True)
     assert tuple(mirrored[0, -1]) == (0, 0, 255)
     assert mirrored.flags["C_CONTIGUOUS"]
+
+
+def test_zoomed_keeps_the_middle():
+    frame = np.arange(8 * 12 * 3, dtype=np.uint8).reshape(8, 12, 3)
+    assert zoomed(frame, 1.0) is frame
+    assert (zoomed(frame, 2.0) == frame[2:6, 3:9]).all()
 
 
 def test_step_runs_tracker_and_lifecycle():

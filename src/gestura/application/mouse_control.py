@@ -1,19 +1,28 @@
 """Mouse mode's cursor and buttons: the hand moves the cursor, a thumb-index pinch holds the left button (click, or
 drag while held), a thumb-middle pinch holds the right button. The modes, and when the cursor is driven at all, are
-decided by ``gestura.application.gesture_control``.
+decided by ``gestura.application.gesture_control``; whether the fingers touch, by ``gestura.application.pinch``.
 
 When the hand makes a pose that doesn't drive the cursor (a fist, a V sign…), ``hold_still`` releases any button and
 a new click needs the fingers to open first: a fist folds the thumb over the index, which also looks like a pinch.
 
-Design choices, each measured on a real recording (``tools/analyze_capture.py``, see docs/DIFFICULTIES.md):
-- The cursor follows the centre of the four knuckles. During a pinch it moved ~14 screen px, against ~29 px for
-  the index knuckle alone and ~155 px for the index fingertip, which is the finger doing the pinch.
+Where the cursor goes
+- It follows the centre of the four knuckles. During a pinch that point moved ~14 screen px, against ~29 px for the
+  index knuckle and ~155 px for the index fingertip, which is the finger doing the pinch.
+- The hand's place in the active region is the cursor's place on the screen, smoothed (``PointFilter``). On top of it
+  there is an offset, which makes the four behaviours below possible. It is paid back at ``CATCH_UP_RATE`` of the
+  hand's own movement, only while the hand moves at a normal speed: a still hand never sees the cursor drift.
+- Precision: a slow hand moves the cursor by less than a fast one (``precision``), as the pointer settings of a mouse
+  do. One camera pixel is about 7 screen pixels. In a simulation of a trembling hand this helped on 16 px targets and
+  cost time on larger ones, so the default is mild.
+- No teleporting: after a pose that paused the cursor (scrolling moves the hand a long way), it goes on from where it
+  was.
+
+Where a click lands
 - Click rollback: the hand still moves a little while the fingers close. When a button is pressed, the cursor goes
-  back to where it was just before the fingers started closing (the highest pinch distance within
-  ``click_rollback_s``), so the click lands on what the user was pointing at.
-- Catch-up: after a rollback the cursor is offset from the hand. The offset shrinks only while the hand moves
-  (``CATCH_UP_RATE`` of the hand's movement), so a still hand never sees the cursor drift on its own, and a
-  double click stays in place.
+  back to where it was just before they started closing (the widest pinch within ``click_rollback_s``).
+- A click stays a click: from the press until ``DOUBLE_CLICK_S`` after the release, the cursor is pinned there until
+  the hand has moved ``drag_start``. Windows takes a press that moves 4 px for a drag, and a second press more than
+  4 px away for a new click, so a trembling hand could neither click nor double-click reliably.
 """
 
 from __future__ import annotations
@@ -22,17 +31,24 @@ import math
 from collections import deque
 from dataclasses import dataclass
 
+from gestura.application.pinch import PinchDetector
 from gestura.core.settings import ControlSettings
-from gestura.domain.filters import Hysteresis, OneEuroFilter
+from gestura.domain.filters import PointFilter
 from gestura.domain.geometry import HandFeatures
+from gestura.domain.gestures import PoseReading
 from gestura.domain.hand import Hand, Handedness, Landmark
 from gestura.domain.ports import MouseButton, PointerOutput
 
 Point = tuple[float, float]
 Region = tuple[float, float, float, float]  # left, top, right, bottom
 
-#: After a click rollback, the cursor closes the gap to the hand at this fraction of the hand's own movement.
+#: The cursor closes the gap to the hand at this fraction of the hand's own movement.
 CATCH_UP_RATE = 0.5
+#: Hand speeds (screen heights per second) between which precision fades out: slow and careful, normal.
+SLOW, NORMAL = 0.10, 0.80
+#: After a release the cursor stays pinned this long at most, so the second press of a double click lands on the first
+#: (Windows allows 500 ms between the two by default).
+DOUBLE_CLICK_S = 0.5
 _KNUCKLES = (Landmark.INDEX_MCP, Landmark.MIDDLE_MCP, Landmark.RING_MCP, Landmark.PINKY_MCP)
 _HISTORY = 64  # frames kept for click rollback (~2 s at 30 fps, more than any sensible rollback window)
 
@@ -41,11 +57,11 @@ _HISTORY = 64  # frames kept for click rollback (~2 s at 30 fps, more than any s
 class _Sample:
     t: float
     cursor: Point
-    pinch_index: float
-    pinch_middle: float
+    touch_index: float
+    touch_middle: float
 
-    def pinch(self, button: MouseButton) -> float:
-        return self.pinch_index if button is MouseButton.LEFT else self.pinch_middle
+    def touch(self, button: MouseButton) -> float:
+        return self.touch_index if button is MouseButton.LEFT else self.touch_middle
 
 
 def knuckle_centre(hand: Hand) -> Point:
@@ -73,29 +89,30 @@ def map_to_region(x: float, y: float, region: Region) -> Point:
     return _clamp((x - left) / (right - left)), _clamp((y - top) / (bottom - top))
 
 
-def _clamp(v: float) -> float:
-    return min(max(v, 0.0), 1.0)
+def _clamp(v: float, top: float = 1.0) -> float:
+    return min(max(v, 0.0), top)
 
 
 class CursorControl:
-    """Not thread-safe: call it from the tracking thread only."""
+    """Not thread-safe: call it from the tracking thread only.
+
+    Inside, positions are in screen heights (x from 0 to the screen's aspect), so a distance or a speed means the same
+    in every direction. ``cursor`` and the pointer output use 0..1 on both axes."""
 
     def __init__(self, settings: ControlSettings, pointer: PointerOutput, *, mirrored: bool) -> None:
         self._s = settings
         self._pointer = pointer
         self._mirrored = mirrored
         self._region = view_region(settings)
-        self._filters = tuple(OneEuroFilter(settings.smoothing_min_cutoff, settings.smoothing_beta) for _ in "xy")
-        self._pinch = {
-            MouseButton.LEFT: Hysteresis(settings.pinch_on, settings.pinch_off),
-            MouseButton.RIGHT: Hysteresis(settings.pinch_on, settings.pinch_off),
-        }
+        self._aspect = pointer.aspect
+        self._filter = PointFilter(settings.smoothing_min_cutoff, settings.smoothing_beta)
+        self._pinch = PinchDetector(settings)
         self._button: MouseButton | None = None
         self._history: deque[_Sample] = deque(maxlen=_HISTORY)
-        self._hand_point: Point | None = None  # last filtered hand position, in screen units
-        self._offset: Point = (0.0, 0.0)  # cursor minus hand position, left by a click rollback
-        self._await_release = False  # after hold_still: no click until both pinches have opened
+        self._hand: Point | None = None  # last filtered hand position; None when it must be picked up again
         self._cursor: Point | None = None
+        self._pinned_from: Point | None = None  # where the hand was when a click pinned the cursor
+        self._released_at = -math.inf
 
     @property
     def button(self) -> MouseButton | None:
@@ -103,85 +120,107 @@ class CursorControl:
 
     @property
     def cursor(self) -> Point | None:
-        return self._cursor
+        return None if self._cursor is None else self._normalised(self._cursor)
 
-    def update(self, now: float, features: HandFeatures, anchor: Point) -> Point:
+    def update(self, now: float, features: HandFeatures, anchor: Point, reading: PoseReading) -> Point:
         """Move the cursor with the hand and press or release buttons; returns the cursor position."""
-        cursor = self._follow(now, anchor)
-        self._history.append(_Sample(now, cursor, features.pinch_index, features.pinch_middle))
-        press, release = self._button_changes(features)
-        if press is not None:
-            cursor = self._rollback(now, press, cursor)
-        self._pointer.move_to(*cursor)
+        cursor, velocity = self._follow(now, anchor)
+        self._history.append(_Sample(now, cursor, features.touch_index, features.touch_middle))
+        held = self._pinch.update(features, reading)
+        pressed = held is not None and self._button is None
+        if held is not None and pressed:
+            cursor, velocity = self._rollback(now, held, cursor), (0.0, 0.0)
+            self._pinned_from = self._hand
         self._cursor = cursor
-        if release:
+        x, y = self._normalised(cursor)
+        self._pointer.move_to(x, y, (velocity[0] / self._aspect, velocity[1]))
+        if self._button is not None and held is not self._button:
             self.release_button()
-        if press is not None:
-            self._press(press)
-        return cursor
+            self._released_at = now
+            if self._pinned_from is not None:
+                self._pinned_from = self._hand  # it was a click: leave room for a second one
+        elif held is not None and pressed:
+            self._pointer.press(held)
+            self._button = held
+        return x, y
 
-    def hold_still(self, features: HandFeatures) -> None:
+    def hold_still(self, features: HandFeatures, reading: PoseReading) -> None:
         """The hand makes a pose that doesn't drive the cursor: release any button, and if the thumb touches a
         fingertip (a fist folds it over the index), no click until it has left it."""
         self.release_button()
-        left = self._pinch[MouseButton.LEFT].update(features.pinch_index)
-        right = self._pinch[MouseButton.RIGHT].update(features.pinch_middle)
-        self._await_release = left or right
+        self._pinch.watch(features, reading)
+        self.pause()
+
+    def pause(self) -> None:
+        """The hand does something else for now: the cursor stays, and later goes on from there."""
+        self._hand = None
+        self._pinned_from = None
 
     def reset(self) -> None:
         """Forget the hand (a change of mode): release any button and start over."""
         self.release_button()
-        self._await_release = False
+        self._pinch.reset()
         self._history.clear()
-        self._hand_point = None
-        self._offset = (0.0, 0.0)
-        self._cursor = None
-        for f in self._filters:
-            f.reset()
-        for h in self._pinch.values():
-            h.reset()
+        self._filter.reset()
+        self._hand = self._cursor = self._pinned_from = None
+        self._released_at = -math.inf
 
     def release_button(self) -> None:
         if self._button is not None:
             self._pointer.release(self._button)
             self._button = None
 
-    def _follow(self, now: float, anchor: Point) -> Point:
-        """Smoothed hand position on screen, plus what is left of a click rollback offset."""
+    # ------------------------------------------------------------------------------------------- the cursor
+    def _normalised(self, p: Point) -> Point:
+        return _clamp(p[0] / self._aspect), _clamp(p[1])
+
+    def _follow(self, now: float, anchor: Point) -> tuple[Point, Point]:
+        """The cursor for the hand's new place, and its velocity."""
         x = anchor[0] if self._mirrored else 1.0 - anchor[0]  # moving the hand right always moves the cursor right
-        tx, ty = map_to_region(x, anchor[1], self._region)
-        hand = (self._filters[0](tx, now), self._filters[1](ty, now))
-        if self._button is None and self._hand_point is not None and self._offset != (0.0, 0.0):
-            moved = math.dist(hand, self._hand_point)
-            size = math.hypot(*self._offset)
-            scale = max(size - CATCH_UP_RATE * moved, 0.0) / size
-            self._offset = (self._offset[0] * scale, self._offset[1] * scale)
-        self._hand_point = hand
-        return _clamp(hand[0] + self._offset[0]), _clamp(hand[1] + self._offset[1])
+        left, top, right, bottom = self._region
+        where = ((x - left) / (right - left) * self._aspect, (anchor[1] - top) / (bottom - top))
+        if self._hand is None:
+            self._filter.reset()
+        hand, velocity = self._filter(where, now)
+        before, self._hand = self._hand, hand
+        if self._cursor is None:
+            return (_clamp(hand[0], self._aspect), _clamp(hand[1])), (0.0, 0.0)
+        if before is None or self._is_pinned(now, hand):
+            return self._cursor, (0.0, 0.0)
+        gain = self._gain(math.hypot(*velocity))
+        moved = (hand[0] - before[0], hand[1] - before[1])
+        cursor = (self._cursor[0] + gain * moved[0], self._cursor[1] + gain * moved[1])
+        if self._button is None:
+            cursor = self._catch_up(cursor, hand, math.hypot(*moved), gain)
+        cursor = (_clamp(cursor[0], self._aspect), _clamp(cursor[1]))
+        return cursor, (gain * velocity[0], gain * velocity[1])
+
+    def _gain(self, speed: float) -> float:
+        """How far the cursor moves for the hand's movement: ``precision`` when slow, 1 at normal speed."""
+        k = _clamp((speed - SLOW) / (NORMAL - SLOW))
+        return self._s.precision + (1.0 - self._s.precision) * k * k * (3 - 2 * k)
+
+    def _catch_up(self, cursor: Point, hand: Point, moved: float, gain: float) -> Point:
+        """Bring the cursor nearer to the hand's own place on the screen, out of sight in the hand's movement."""
+        dx, dy = _clamp(hand[0], self._aspect) - cursor[0], _clamp(hand[1]) - cursor[1]
+        gap = math.hypot(dx, dy)
+        if gap < 1e-9:
+            return cursor
+        full = 1.0 - self._s.precision
+        share = min(CATCH_UP_RATE * moved * ((gain - self._s.precision) / full if full > 0 else 1.0) / gap, 1.0)
+        return cursor[0] + dx * share, cursor[1] + dy * share
+
+    def _is_pinned(self, now: float, hand: Point) -> bool:
+        """After a press or a release, the cursor waits for the hand to really move."""
+        if self._pinned_from is None:
+            return False
+        waited = self._button is None and now - self._released_at > DOUBLE_CLICK_S
+        if waited or math.dist(hand, self._pinned_from) > self._s.drag_start:
+            self._pinned_from = None
+            return False
+        return True
 
     def _rollback(self, now: float, button: MouseButton, cursor: Point) -> Point:
         """Where the user pointed just before the fingers started closing."""
         recent = [s for s in self._history if now - s.t <= self._s.click_rollback_s]
-        if not recent:
-            return cursor
-        target = max(recent, key=lambda s: s.pinch(button)).cursor
-        self._offset = (self._offset[0] + target[0] - cursor[0], self._offset[1] + target[1] - cursor[1])
-        return target
-
-    def _button_changes(self, f: HandFeatures) -> tuple[MouseButton | None, bool]:
-        """(button to press, whether to release the held one) for this frame."""
-        left = self._pinch[MouseButton.LEFT].update(f.pinch_index)
-        right = self._pinch[MouseButton.RIGHT].update(f.pinch_middle)
-        if self._await_release:
-            self._await_release = left or right
-            return None, False
-        if self._button is None:
-            # Both may be "on" when the fingers bunch together; the tighter pinch wins.
-            if left and (not right or f.pinch_index <= f.pinch_middle):
-                return MouseButton.LEFT, False
-            return (MouseButton.RIGHT if right else None), False
-        return None, not (left if self._button is MouseButton.LEFT else right)
-
-    def _press(self, button: MouseButton) -> None:
-        self._pointer.press(button)
-        self._button = button
+        return max(recent, key=lambda s: s.touch(button)).cursor if recent else cursor

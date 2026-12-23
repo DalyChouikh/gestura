@@ -3,9 +3,11 @@
 Every distance is divided by the palm length (wrist -> middle-finger knuckle) measured the same way, so the values
 don't change with the hand's distance from the camera or the user's hand size.
 
-- Pinches use the image landmarks (x, y and the model's relative depth, in true image proportions). Measured on a
-  real recording: while the thumb touched the index, the image distance was 0.12-0.20 palm lengths and 0.8-1.0 once
-  released, but the 3-D world landmarks still said 0.3-0.6, overlapping with a relaxed hand. See docs/DIFFICULTIES.md.
+- Pinches use the image landmarks. Measured on a real recording: while the thumb touched the index, the image
+  distance was 0.12-0.20 palm lengths and 0.8-1.0 once released, but the 3-D world landmarks still said 0.3-0.6,
+  overlapping with a relaxed hand. ``touch_*`` leaves the depth out as well: in four real index pinches the flat
+  distance was 0.06-0.12 while the depth, a guess of the model, brought it to 0.11, 0.15, 0.23 and 0.46, two of them
+  past the click limit (docs/DIFFICULTIES.md, 2026-12-23). ``pinch_*`` keeps the depth, for the tools and the rules.
 - Fingertip reach (tip-to-wrist distance, image landmarks) tells a fist from a pinch: in a fist all four
   fingertips curl into the palm, while in a pinch the index reaches out to meet the thumb.
 - Finger extension uses the world landmarks: comparing a fingertip's and a middle joint's distance to the wrist is
@@ -40,6 +42,8 @@ class HandFeatures:
     pinch_middle: float  # thumb tip <-> middle tip, in palm lengths
     extended: tuple[bool, bool, bool, bool, bool]  # thumb, index, middle, ring, pinky
     reach: tuple[float, float, float, float] = (2.0, 2.0, 2.0, 2.0)  # index..pinky tip to wrist, in palm lengths
+    touch_index: float = 1.0  # thumb tip <-> index tip as seen in the image, without depth, in palm lengths
+    touch_middle: float = 1.0  # the same for the middle tip
 
     @property
     def extended_count(self) -> int:
@@ -48,6 +52,10 @@ class HandFeatures:
 
 def _dist(points: FloatArray, a: int, b: int) -> float:
     return float(np.linalg.norm(points[a] - points[b]))
+
+
+def _flat(points: FloatArray, a: int, b: int) -> float:
+    return float(np.linalg.norm(points[a, :2] - points[b, :2]))
 
 
 def palm_length(points: FloatArray) -> float:
@@ -66,4 +74,6 @@ def hand_features(hand: Hand) -> HandFeatures:
         pinch_middle=_dist(image, L.THUMB_TIP, L.MIDDLE_TIP) / palm,
         extended=(thumb, *fingers),  # type: ignore[arg-type]
         reach=tuple(_dist(image, tip, L.WRIST) / palm for tip, _ in _FINGERS),  # type: ignore[arg-type]
+        touch_index=_flat(image, L.THUMB_TIP, L.INDEX_TIP) / palm,
+        touch_middle=_flat(image, L.THUMB_TIP, L.MIDDLE_TIP) / palm,
     )

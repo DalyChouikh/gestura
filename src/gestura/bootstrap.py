@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from dataclasses import replace
 
 from gestura.application.engine import TrackingEngine
 from gestura.application.gesture_control import GestureController
@@ -24,15 +25,18 @@ def build_engine(settings: Settings, progress: ProgressCallback | None = None) -
     from gestura.infrastructure.mediapipe_tracker import MediaPipeHandTracker
 
     model_path = ensure_model(HAND_LANDMARKER, models_dir(), progress)
-    mirror = settings.camera.mirror
-    tracker = MediaPipeHandTracker(model_path, settings.tracking, mirrored=mirror)
-    return TrackingEngine(OpenCVCamera(settings.camera), tracker, mirror=mirror)
+    camera = settings.camera
+    if camera.zoom > 1.0:
+        camera = replace(camera, width=max(camera.width, 1280), height=max(camera.height, 720))
+    tracker = MediaPipeHandTracker(model_path, settings.tracking, mirrored=camera.mirror)
+    return TrackingEngine(OpenCVCamera(camera), tracker, mirror=camera.mirror, zoom=camera.zoom)
 
 
 def build_pointer() -> PointerOutput:
+    from gestura.infrastructure.smooth_pointer import SmoothPointer
     from gestura.infrastructure.win_input import NullPointer, SendInputPointer
 
-    return SendInputPointer() if sys.platform == "win32" else NullPointer()
+    return SmoothPointer(SendInputPointer()) if sys.platform == "win32" else NullPointer()
 
 
 def build_keys() -> KeyOutput:
