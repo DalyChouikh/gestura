@@ -30,6 +30,12 @@ class Session:
     def set_control_enabled(self, enabled: bool) -> None:
         self._control.set_enabled(enabled)
 
+    def replace_control(self, control: GestureController) -> None:
+        """Go on with another controller (changed settings), in the mode the user chose: on or off."""
+        control.set_enabled(self._control.enabled)
+        self._control.close()
+        self._control = control
+
     def step(self) -> SessionFrame | None:
         frame = self._engine.step()
         if frame is None:

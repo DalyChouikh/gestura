@@ -12,7 +12,7 @@ authors = [{ name = "Mohamed Ali CHOUIKH" }, { name = "Younes CHOUIKH" }]
 dependencies = [
     "mediapipe>=1.3,<2",
     "numpy>=2.5,<3",
-    "PySide6>=6.12,<7",
+    "PySide6-Essentials>=6.12,<7",
 ]
 
 [project.optional-dependencies]
@@ -28,7 +28,10 @@ version = { attr = "gestura.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-gestura = ["models/*.npz", "models/*.json", "ui/assets/*.svg"]  # the trained gesture models (gestura.infrastructure.bundled_models)
+gestura = [
+    "models/*.npz", "models/*.json",  # the trained gesture models (gestura.infrastructure.bundled_models)
+    "ui/assets/*", "ui/assets/fonts/*", "ui/qml/*", "ui/qml/shaders/*.qsb",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -47,6 +50,7 @@ ignore = ["PLR2004", "PLR0913", "PLC0415"]  # PLC0415: heavy imports are deferre
 allowed-confusables = ["×", "–"]  # deliberate typography in UI strings
 
 [tool.ruff.lint.per-file-ignores]
+"src/gestura/ui/*" = ["N802", "N815"]  # Qt and QML names: camelCase
 "tests/*" = ["S101", "PLR2004", "N", "PT011"]
 "notebooks/*" = ["S101", "S108"]  # asserts stop a notebook run early; /tmp is the Colab VM's own
 

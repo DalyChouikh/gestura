@@ -1,0 +1,264 @@
+"""The app behind the interface: starts and stops the camera, keeps the settings, feeds the frames to the window."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from dataclasses import replace
+from enum import StrEnum
+from typing import Any
+
+from PySide6.QtCore import Property, QObject, QThread, QTimer, Signal, Slot
+from PySide6.QtGui import QImage
+
+from gestura import __version__
+from gestura.application.gesture_control import ControlState
+from gestura.application.mouse_control import region_in_image
+from gestura.core.settings import ControlSettings, Settings
+from gestura.domain.hand import Hand, Handedness
+from gestura.ui.gesture_guide import hints
+from gestura.ui.status import StatusModel
+from gestura.ui.worker import FramePacket, TrackingWorker
+
+log = logging.getLogger(__name__)
+
+STATS_REFRESH_MS = 500
+STOP_TIMEOUT_MS = 3000
+#: The slider "Reach" scales the active region around its centre: a small region crosses the screen with a small move.
+REACH_MIN, REACH_MAX = 0.6, 1.8
+_BASE = ControlSettings()
+
+
+class Phase(StrEnum):
+    IDLE = "idle"
+    STARTING = "starting"
+    LIVE = "live"
+    STOPPING = "stopping"
+    ERROR = "error"
+
+
+def with_reach(control: ControlSettings, reach: float) -> ControlSettings:
+    """The default region ``reach`` times as large, kept inside the image."""
+
+    def span(low: float, high: float) -> tuple[float, float]:
+        half = min((high - low) * reach / 2, 0.48)
+        centre = min(max((low + high) / 2, half + 0.02), 0.98 - half)
+        return round(centre - half, 3), round(centre + half, 3)
+
+    left, right = span(_BASE.region_left, _BASE.region_right)
+    top, bottom = span(_BASE.region_top, _BASE.region_bottom)
+    return replace(control, region_left=left, region_right=right, region_top=top, region_bottom=bottom)
+
+
+def reach_of(control: ControlSettings) -> float:
+    reach = (control.region_bottom - control.region_top) / (_BASE.region_bottom - _BASE.region_top)
+    return min(max(reach, REACH_MIN), REACH_MAX)
+
+
+class Backend(QObject):
+    phaseChanged = Signal()
+    messageChanged = Signal()
+    enabledChanged = Signal()
+    optionsChanged = Signal()
+    frameChanged = Signal()
+    statsChanged = Signal()
+
+    def __init__(
+        self, settings: Settings, save_settings: Callable[[Settings], None], parent: QObject | None = None
+    ) -> None:
+        super().__init__(parent)
+        self._settings = settings
+        self._save_settings = save_settings
+        self._phase = Phase.IDLE
+        self._message = ""
+        self._enabled = settings.control.enabled_on_start
+        self._thread: QThread | None = None
+        self._worker: TrackingWorker | None = None
+        self._restart = False
+        self._fps = self._latency = 0.0
+        self.image: QImage | None = None
+        self.hands: tuple[Hand, ...] = ()
+        self.doing = StatusModel(settings.interface.hint_seconds, self)
+        self.doing.natural = settings.control.natural_scroll
+        self._stats = QTimer(self, interval=STATS_REFRESH_MS)
+        self._stats.timeout.connect(self.statsChanged)
+
+    # ------------------------------------------------------------------------------------------- properties
+    phase = Property(str, lambda self: self._phase.value, notify=phaseChanged)
+    message = Property(str, lambda self: self._message, notify=messageChanged)
+    fps = Property(float, lambda self: self._fps, notify=statsChanged)
+    latency = Property(float, lambda self: self._latency, notify=statsChanged)
+    hotkey = Property(str, lambda self: self._settings.control.hotkey, constant=True)
+    status = Property(QObject, lambda self: self.doing, constant=True)
+    version = Property(str, lambda _: __version__, constant=True)
+
+    def _get_enabled(self) -> bool:
+        return self._enabled
+
+    def _set_enabled(self, enabled: bool) -> None:
+        if enabled == self._enabled:
+            return
+        self._enabled = enabled
+        if self._worker is not None:
+            self._worker.set_control_enabled(enabled)
+        self.enabledChanged.emit()
+
+    enabled = Property(bool, _get_enabled, _set_enabled, notify=enabledChanged)
+
+    @property
+    def live(self) -> bool:
+        return self._phase is Phase.LIVE
+
+    def toggle_control(self) -> None:
+        self._set_enabled(not self._enabled)
+
+    @property
+    def settings(self) -> Settings:
+        return self._settings
+
+    def _options(self) -> dict[str, Any]:
+        s = self._settings
+        left, top, right, bottom = region_in_image(s.control, mirrored=s.camera.mirror)
+        return {
+            "camera": s.camera.index,
+            "zoom": s.camera.zoom,
+            "mirror": s.camera.mirror,
+            "leftHand": s.control.dominant_hand is Handedness.LEFT,
+            "reach": reach_of(s.control),
+            "scroll": s.control.scroll_gain / _BASE.scroll_gain,
+            "natural": s.control.natural_scroll,
+            "overlay": s.interface.screen_overlay,
+            "region": [left, top, right, bottom],
+        }
+
+    options = Property(dict, _options, notify=optionsChanged)
+
+    @Slot(str, "QVariant")
+    def setOption(self, name: str, value: Any) -> None:
+        s = self._settings
+        match name:
+            case "camera":
+                s = replace(s, camera=replace(s.camera, index=int(value)))
+            case "zoom":
+                s = replace(s, camera=replace(s.camera, zoom=round(float(value), 1)))
+            case "mirror":
+                s = replace(s, camera=replace(s.camera, mirror=bool(value)))
+            case "leftHand":
+                hand = Handedness.LEFT if value else Handedness.RIGHT
+                s = replace(s, control=replace(s.control, dominant_hand=hand))
+            case "reach":
+                s = replace(s, control=with_reach(s.control, float(value)))
+            case "scroll":
+                s = replace(s, control=replace(s.control, scroll_gain=round(float(value) * _BASE.scroll_gain)))
+            case "natural":
+                s = replace(s, control=replace(s.control, natural_scroll=bool(value)))
+            case "overlay":
+                s = replace(s, interface=replace(s.interface, screen_overlay=bool(value)))
+            case _:
+                raise ValueError(f"unknown option {name!r}")
+        self._apply(s)
+
+    @Slot(str, result="QVariantList")
+    def hintsFor(self, mode: str) -> list[dict[str, str]]:
+        return hints(ControlState(mode), natural=self._settings.control.natural_scroll)
+
+    def _apply(self, settings: Settings) -> None:
+        before, self._settings = self._settings, settings
+        if settings == before:
+            return
+        try:
+            self._save_settings(settings)
+        except OSError as exc:
+            log.error("Could not save settings: %s", exc)
+        if self._worker is not None and settings.camera != before.camera:
+            self._restart = True  # another image: the camera has to be opened again
+            self._stop()
+        elif self._worker is not None and settings.control != before.control:
+            self._worker.set_control(settings)
+        self.doing.natural = settings.control.natural_scroll
+        self.optionsChanged.emit()
+
+    # ------------------------------------------------------------------------------------------- the camera
+    @Slot()
+    def toggle(self) -> None:
+        if self._thread is None:
+            self._start()
+        else:
+            self._restart = False
+            self._stop()
+
+    def _set_phase(self, phase: Phase, message: str = "") -> None:
+        if message != self._message:
+            self._message = message
+            self.messageChanged.emit()
+        if phase is not self._phase:
+            self._phase = phase
+            self.phaseChanged.emit()
+
+    def _start(self) -> None:
+        self._thread = QThread(self)
+        self._worker = TrackingWorker(self._settings, self._enabled)
+        self._worker.moveToThread(self._thread)
+        self._thread.started.connect(self._worker.run)
+        self._worker.frame_ready.connect(self._on_frame)
+        self._worker.status_changed.connect(self._on_status)
+        self._worker.failed.connect(self._on_failed)
+        self._worker.finished.connect(self._thread.quit)
+        self._worker.finished.connect(self._worker.deleteLater)
+        self._thread.finished.connect(self._on_thread_finished)
+        self._set_phase(Phase.STARTING)
+        self._thread.start()
+        self._stats.start()
+
+    def _stop(self) -> None:
+        if self._worker is not None and self._phase is not Phase.STOPPING:
+            self._set_phase(Phase.STOPPING)
+            self._worker.stop()
+
+    @Slot(object)
+    def _on_frame(self, packet: FramePacket) -> None:
+        self.show(packet)
+        if self._worker is not None:
+            self._worker.frame_consumed()
+
+    def show(self, packet: FramePacket) -> None:
+        frame = packet.frame.frame
+        self.image, self.hands = packet.image, frame.tracking.hands
+        self._fps, self._latency = frame.fps, frame.inference_ms
+        if self._phase is Phase.STARTING:
+            self._set_phase(Phase.LIVE)
+        self.doing.show(packet.frame.control)
+        self.frameChanged.emit()
+
+    @Slot(str)
+    def _on_status(self, text: str) -> None:
+        if self._phase is Phase.STARTING:
+            self._set_phase(Phase.STARTING, text)
+
+    @Slot(str)
+    def _on_failed(self, message: str) -> None:
+        self._restart = False
+        self._set_phase(Phase.ERROR, message)
+
+    @Slot()
+    def _on_thread_finished(self) -> None:
+        if self._thread is not None:
+            self._thread.deleteLater()
+        self._thread = self._worker = None
+        self._stats.stop()
+        self.hands = ()
+        self.doing.clear()
+        if self._restart:
+            self._restart = False
+            self._start()
+        elif self._phase is not Phase.ERROR:
+            self._set_phase(Phase.IDLE)
+
+    def close(self) -> None:
+        if self._thread is None:
+            return
+        self._restart = False
+        if self._worker is not None:
+            self._worker.stop()
+        if not self._thread.wait(STOP_TIMEOUT_MS):
+            log.warning("The tracking thread did not stop within %d ms", STOP_TIMEOUT_MS)

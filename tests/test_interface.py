@@ -1,0 +1,287 @@
+"""The interface without a camera or a graphics card: what the QML binds to, and that every window loads cleanly."""
+
+import json
+import logging
+import os
+import sys
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+os.environ["QT_QUICK_BACKEND"] = "software"
+
+import build_shaders
+from PySide6.QtCore import QEventLoop, QRectF, QTimer
+from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter
+
+from gestura.application.engine import FrameResult
+from gestura.application.gesture_control import ControlState, ControlStatus
+from gestura.application.session import SessionFrame
+from gestura.core.settings import ControlSettings, Settings
+from gestura.domain.gestures import Pose
+from gestura.domain.hand import Handedness, TrackingResult
+from gestura.domain.ports import MouseButton
+from gestura.ui import backend as backend_module
+from gestura.ui.app import Interface, prepare
+from gestura.ui.backend import REACH_MAX, REACH_MIN, Backend, Phase, reach_of, with_reach
+from gestura.ui.gesture_guide import HINTS, hints, hold_title
+from gestura.ui.hand_shape import draw_hand
+from gestura.ui.items import hand_shapes
+from gestura.ui.status import StatusModel
+from gestura.ui.worker import FramePacket, to_qimage
+
+MOUSE, SWIPE, SLEEPING, OFF = ControlState.MOUSE, ControlState.SWIPE, ControlState.SLEEPING, ControlState.DISABLED
+
+
+@pytest.fixture(scope="module")
+def app():
+    prepare()
+    return QGuiApplication.instance() or QGuiApplication(sys.argv[:1])
+
+
+def wait(ms):
+    loop = QEventLoop()
+    QTimer.singleShot(ms, loop.quit)
+    loop.exec()
+
+
+class FakeWorkers:
+    """Stands in for the tracking thread."""
+
+    def __init__(self, backend, monkeypatch):
+        self.controls, self.starts, self.stops, self.enabled = [], 0, 0, []
+        self.backend = backend
+        monkeypatch.setattr(backend, "_start", self._start)
+
+    def _start(self):
+        self.starts += 1
+        self.backend._thread = self.backend._worker = self
+        self.backend._set_phase(Phase.STARTING)
+
+    def stop(self):
+        self.stops += 1
+
+    def set_control(self, settings):
+        self.controls.append(settings.control)
+
+    def set_control_enabled(self, enabled):
+        self.enabled.append(enabled)
+
+    def frame_consumed(self): ...
+
+    def deleteLater(self): ...
+
+    def wait(self, _):
+        return True
+
+
+@pytest.fixture
+def saved():
+    return []
+
+
+@pytest.fixture
+def backend(app, saved):
+    return Backend(Settings(), saved.append)
+
+
+def packet(status, *, size=(64, 48)):
+    rgb = np.zeros((size[1], size[0], 3), np.uint8)
+    frame = FrameResult(rgb, TrackingResult(0, (), 12.0), 30.0, 12.0)
+    return FramePacket(to_qimage(rgb), SessionFrame(frame, status))
+
+
+# --------------------------------------------------------------------------------------------------- the status
+def test_hints_open_after_a_mode_change_and_close_again(app):
+    status = StatusModel(hint_seconds=0.05)
+    status.show(ControlStatus(MOUSE))
+    assert status.expanded
+    assert [h["action"] for h in status.hints][:2] == ["Move", "Click, drag"]
+    wait(120)
+    assert not status.expanded
+    status.show(ControlStatus(SWIPE))
+    assert status.expanded
+    status.show(ControlStatus(OFF))
+    assert not status.expanded
+
+
+def test_a_held_pose_says_what_it_leads_to(app):
+    status = StatusModel(4)
+    status.show(ControlStatus(MOUSE, Pose.OPEN_PALM, 0.5, SWIPE))
+    assert (status.title, status.goal, status.hold) == ("Swipe", "swipe", 0.5)
+    status.show(ControlStatus(SLEEPING, Pose.OPEN_PALM, 0.5, MOUSE))
+    assert status.title == "Waking up"
+    assert hold_title(MOUSE, SLEEPING) == "Going to sleep"
+
+
+def test_a_click_shows_once_and_stays_readable(app, monkeypatch):
+    now = [10.0]
+    monkeypatch.setattr("gestura.ui.status.time.monotonic", lambda: now[0])
+    status, clicks = StatusModel(0), []
+    status.pressed.connect(lambda: clicks.append(1))
+    status.show(ControlStatus(MOUSE, button=MouseButton.LEFT))
+    status.show(ControlStatus(MOUSE, button=MouseButton.LEFT))
+    status.show(ControlStatus(MOUSE))
+    assert (clicks, status.detail) == ([1], "Click")  # a click takes 0.1 s: too short to read
+    now[0] += 1
+    status.show(ControlStatus(MOUSE))
+    assert status.detail == ""
+    status.show(ControlStatus(MOUSE, button=MouseButton.LEFT))
+    now[0] += 1
+    status.show(ControlStatus(MOUSE, button=MouseButton.LEFT))
+    assert status.detail == "Drag"
+
+
+def test_frames_that_change_nothing_repaint_nothing(app):
+    status, changes = StatusModel(0), []
+    status.changed.connect(lambda: changes.append(1))
+    for _ in range(5):
+        status.show(ControlStatus(MOUSE, Pose.POINT, anchor=(0.5, 0.5)))
+    assert len(changes) == 1
+
+
+# ---------------------------------------------------------------------------------------------------- the guide
+def test_every_awake_mode_shows_how_to_sleep_and_the_volume():
+    for state in (MOUSE, SWIPE):
+        assert {"Sleep", "Volume", "Switch mode"} <= {h.action for h in HINTS[state]}
+    assert [h.action for h in HINTS[SLEEPING]] == ["Wake"]
+
+
+def test_a_flick_up_is_next_only_when_the_page_follows_the_hand():
+    assert "Next, previous" in [h["action"] for h in hints(SWIPE)]
+    assert "Previous, next" in [h["action"] for h in hints(SWIPE, natural=False)]
+
+
+def test_every_pose_has_a_hand_that_can_be_drawn(app):
+    assert set(hand_shapes()) == {p.value for p in Pose if p is not Pose.NONE}
+    for shape in hand_shapes().values():
+        image = QImage(64, 64, QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(0)
+        painter = QPainter(image)
+        draw_hand(painter, shape, QRectF(0, 0, 64, 64), QColor("white"))
+        painter.end()
+        alpha = np.frombuffer(image.constBits(), np.uint8).reshape(64, 64, 4)[..., 3]
+        assert 0.15 < (alpha > 128).mean() < 0.75
+
+
+# --------------------------------------------------------------------------------------------------- the backend
+def test_reach_keeps_the_region_in_the_image_and_reads_back():
+    base = ControlSettings()
+    assert with_reach(base, 1.0) == base
+    for reach in (REACH_MIN, 0.8, 1.3):
+        c = with_reach(base, reach)
+        assert reach_of(c) == pytest.approx(reach, abs=0.02)
+    widest = with_reach(base, REACH_MAX)
+    assert widest.region_left >= 0
+    assert widest.region_right <= 1
+    assert widest.region_bottom - widest.region_top > base.region_bottom - base.region_top
+
+
+def test_settings_are_saved_and_reach_the_running_camera(backend, saved, monkeypatch):
+    workers = FakeWorkers(backend, monkeypatch)
+    backend.toggle()
+    backend.show(packet(ControlStatus(MOUSE)))
+    assert backend.phase == "live"
+    backend.setOption("leftHand", True)
+    assert saved[-1].control.dominant_hand is Handedness.LEFT
+    assert workers.controls[-1] == saved[-1].control  # applied without stopping the camera
+    assert workers.stops == 0
+    backend.setOption("zoom", 2.0)  # another image: the camera has to be opened again
+    assert workers.stops == 1
+    backend._on_thread_finished()
+    assert workers.starts == 2
+    with pytest.raises(ValueError, match="unknown option"):
+        backend.setOption("colour", 1)
+
+
+def test_an_unchanged_option_is_not_saved(backend, saved):
+    backend.setOption("natural", backend.options["natural"])
+    assert saved == []
+
+
+def test_control_can_be_switched_off_while_the_camera_runs(backend, monkeypatch):
+    workers = FakeWorkers(backend, monkeypatch)
+    backend.toggle()
+    backend.enabled = not backend.enabled
+    assert workers.enabled == [backend.enabled]
+
+
+def test_an_error_stays_on_screen_after_the_thread_ended(backend, monkeypatch):
+    FakeWorkers(backend, monkeypatch)
+    backend.toggle()
+    backend._on_failed("No camera")
+    backend._on_thread_finished()
+    assert (backend.phase, backend.message) == ("error", "No camera")
+
+
+# --------------------------------------------------------------------------------------------------- the windows
+@pytest.fixture
+def interface(app, caplog):
+    with caplog.at_level(logging.WARNING):
+        i = Interface(Settings(), lambda _: None)
+        yield i
+        i.close()
+    assert [r.message for r in caplog.records if "QML" in r.message] == []
+
+
+def test_every_screen_loads_without_a_qml_warning(interface):
+    window, b = interface.window, interface.backend
+    for sheet in ("settings", "guide", ""):
+        window.setProperty("sheet", sheet)
+        wait(40)
+    b._set_phase(Phase.STARTING, "Opening the camera")
+    for status in (
+        ControlStatus(OFF), ControlStatus(SLEEPING), ControlStatus(SLEEPING, Pose.OPEN_PALM, 0.4, MOUSE),
+        ControlStatus(MOUSE, Pose.POINT, anchor=(0.4, 0.4), button=MouseButton.LEFT),
+        ControlStatus(SWIPE, action="Next track"),
+    ):  # fmt: skip
+        b.show(packet(status))
+        wait(40)
+    assert b.phase == "live"
+    b._set_phase(Phase.ERROR, "The camera stopped sending frames")
+    wait(40)
+
+
+def test_the_edges_follow_the_mode_and_the_capsule_makes_way_for_the_window(interface):
+    b, overlay, island = interface.backend, interface.overlay, interface.island
+    b._set_phase(Phase.STARTING)
+    b.show(packet(ControlStatus(MOUSE)))
+    interface.window.hide()
+    wait(450)
+    color, opacity = overlay.edges.shown
+    assert (color.name(), opacity) == ("#7ee6bd", 1.0)
+    assert island.property("wanted")
+    b.show(packet(ControlStatus(MOUSE, Pose.OPEN_PALM, 0.5, SWIPE)))
+    wait(450)
+    assert overlay.edges.shown[0].name() == "#ffc979"
+    b.show(packet(ControlStatus(SLEEPING)))
+    wait(450)
+    assert overlay.edges.shown[1] == pytest.approx(0.45)
+    b.setOption("overlay", False)
+    assert overlay.edges.shown is None
+    assert not island.property("wanted")
+    b.setOption("overlay", True)
+    b.show(packet(ControlStatus(OFF)))
+    wait(450)
+    assert overlay.edges.shown is None
+
+
+# ---------------------------------------------------------------------------------------------------- the files
+def test_the_compiled_shaders_match_their_sources():
+    assert build_shaders.SUMS.read_text(encoding="utf-8") == build_shaders.digest()
+    for source in build_shaders.sources():
+        assert source.with_name(source.name + ".qsb").stat().st_size > 0
+
+
+def test_the_bundled_hands_are_whole():
+    path = Path(backend_module.__file__).parent / "assets" / "hands.json"
+    for points in json.loads(path.read_text(encoding="utf-8")).values():
+        assert np.array(points).shape == (21, 3)
+
+
+def test_the_zoom_setting_survives(backend, saved):
+    backend.setOption("zoom", 2.5)
+    assert replace(saved[-1]).camera.zoom == 2.5
