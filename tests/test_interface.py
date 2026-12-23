@@ -358,7 +358,8 @@ def test_the_self_test_reports_a_problem_and_ends(app, tmp_path, monkeypatch):
                 grabWindow=lambda: QImage(4, 4, QImage.Format.Format_RGB32), setProperty=lambda *_: None,
                 showMinimized=lambda: None, resize=lambda *_: None,
             )  # fmt: skip
-            self.backend = SimpleNamespace(_set_phase=lambda *_: None, show=lambda _: None)
+            signal = SimpleNamespace(emit=lambda: None)
+            self.backend = SimpleNamespace(_set_phase=lambda *_: None, show=lambda _: None, optionsChanged=signal)
 
         def close(self) -> None:
             pass
