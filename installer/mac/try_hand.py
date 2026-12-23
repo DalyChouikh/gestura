@@ -100,7 +100,14 @@ def main() -> None:  # noqa: PLR0915
     query = "SELECT service, client, auth_value FROM access WHERE client LIKE '%gestura%'"
     click(825, 249)  # the switch beside Gestura
     time.sleep(3)
+    click(455 / 900 * 1024, 354 / 900 * 1024 - 7)  # the name in the question for a password
+    time.sleep(0.5)
+    print(script('tell application "System Events" to keystroke "a" using command down'))
+    print(script('tell application "System Events" to keystroke "helper"'))
+    print(script('tell application "System Events" to key code 48'))
+    time.sleep(0.5)
     print(script('tell application "System Events" to keystroke "gestura"'))
+    picture("mac-5a-password")
     time.sleep(1)
     print(script('tell application "System Events" to key code 36'))
     time.sleep(3)

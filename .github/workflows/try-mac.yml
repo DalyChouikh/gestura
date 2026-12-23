@@ -60,7 +60,7 @@ jobs:
           """)
       - run: python installer/build.py --package
       - name: On this computer that is nobody's, a password that the switch can be given
-        run: sudo dscl . -passwd "/Users/$USER" gestura
+        run: sudo sysadminctl -addUser helper -fullName Helper -password gestura -admin; dscl . -read /Groups/admin GroupMembership
       - run: python installer/mac/try_hand.py pictures
       - run: cat ~/Library/Application\ Support/Gestura/logs/gestura.log; ls dist
         if: always()
