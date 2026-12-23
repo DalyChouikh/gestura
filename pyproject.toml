@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "gestura"
 dynamic = ["version"]
-description = "Control your Windows PC with hand gestures from a webcam."
+description = "Control your computer with hand gestures from a webcam."
 readme = "README.md"
 requires-python = ">=3.12"
 authors = [{ name = "Mohamed Ali CHOUIKH" }]

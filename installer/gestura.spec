@@ -21,7 +21,7 @@ a = Analysis(
     hiddenimports=["mediapipe.tasks.c"],
     runtime_hooks=[str(ROOT / "installer" / "without_matplotlib.py")],
     excludes=[
-        "matplotlib", "PIL", "tkinter", "unittest", "pydoc", "PySide6.QtWidgets", "PySide6.QtOpenGLWidgets",
+        "matplotlib", "PIL", "tkinter", "unittest", "pydoc", "PySide6.QtOpenGLWidgets", "PySide6.QtQuickWidgets",
         "PySide6.QtSql", "PySide6.QtTest", "PySide6.QtDesigner", "PySide6.QtPrintSupport",
     ],
 )  # fmt: skip
@@ -30,7 +30,7 @@ a = Analysis(
 # FFmpeg plays files, and Gestura only opens cameras.
 _UNUSED = re.compile(
     r"opencv_videoio_ffmpeg|opengl32sw|Qt6?(Quick(Controls2|Dialogs|Templates|Layouts|Particles|Effects|Timeline"
-    r"|VectorImage|LocalStorage|Test)|QmlLocalStorage|LabsAnimation|Labs|Sql|Test|Widgets|Designer|PrintSupport|Pdf|VirtualKeyboard)"
+    r"|VectorImage|LocalStorage|Test)|QmlLocalStorage|LabsAnimation|Labs|Sql|Test|(OpenGL|Quick|Svg)Widgets|Designer|PrintSupport|Pdf|VirtualKeyboard)"
     r"|qml[/\\](Qt[/\\]|QtTest|QtNetwork|Assets|QtQuick[/\\](?!Shapes|Window|qmldir|plugins|libqtquick2|qtquick2))"
     r"|PySide6[/\\](Qt[/\\])?translations|plugins[/\\](sqldrivers|qmltooling|platforminputcontexts|designer|printsupport)",
     re.IGNORECASE,

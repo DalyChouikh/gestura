@@ -111,8 +111,9 @@ def main():  # noqa: PLR0915 - one desktop, one visit
     pointer.release(MouseButton.LEFT)
     found["drag"] = heard()
     pointer.scroll(120)
+    found["wheel up"] = heard()
     pointer.scroll(-240)
-    found["wheel"] = heard()
+    found["wheel down"] = heard()
 
     keys = mac.QuartzKeys()
     keys.tap(SystemKey.NEXT_PAGE)
@@ -166,6 +167,8 @@ def main():  # noqa: PLR0915 - one desktop, one visit
     found["under the capsule"] = [type(w).__name__ for w in [app.topLevelAt(at.center())] if w]
     interface.close()
     print(json.dumps(found))
+    if len(sys.argv) > 1:
+        (Path(sys.argv[1]) / "desktop.json").write_text(json.dumps(found), encoding="utf-8")
 
 
 if __name__ == "__main__":

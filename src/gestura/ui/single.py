@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import sys
 
 from PySide6.QtCore import QObject, Signal, Slot
@@ -20,11 +21,11 @@ _ANSWER_MS = 1000
 
 
 def _address() -> str:
-    """The user's own: a file in Gestura's folder, or on Windows a pipe named after it."""
-    folder = data_dir()
-    if sys.platform == "win32":
-        return f"gestura-{hashlib.sha256(str(folder).encode()).hexdigest()[:16]}"
-    return str(folder / "running")
+    """The user's own, so named after Gestura's folder. Not in that folder: a socket's path may only have about 100
+    letters."""
+    name = f"gestura-{hashlib.sha256(str(data_dir()).encode()).hexdigest()[:16]}"
+    private = os.environ.get("XDG_RUNTIME_DIR") if sys.platform == "linux" else None
+    return f"{private}/{name}" if private else name  # else Qt's choice: a pipe, or the folder for temporary files
 
 
 class OnlyOne(QObject):

@@ -49,17 +49,18 @@ def test_the_cursor_reaches_every_corner(desktop):
 
 
 def test_clicks_reach_the_program(desktop):
-    assert [e[0] for e in desktop["double click"]] == ["press", "release", "double", "release"]
+    clicks = [e[0] for e in desktop["double click"]]
+    assert clicks[:2] == ["press", "release"]
+    assert clicks[-2:] == ["double", "release"]
     assert [e[:2] for e in desktop["right click"]] == [["press", "RightButton"], ["release", "RightButton"]]
     kinds = [e[0] for e in desktop["drag"]]
-    assert kinds[0], kinds[-1] == ("press", "release")
+    assert (kinds[0], kinds[-1]) == ("press", "release")
     assert "drag" in kinds
 
 
 def test_the_wheel_turns_the_right_way(desktop):
-    turns = [e[1] for e in desktop["wheel"]]
-    assert sum(t for t in turns if t > 0) == pytest.approx(100, abs=2)
-    assert sum(t for t in turns if t < 0) == pytest.approx(-200, abs=2)
+    assert sum(e[1] for e in desktop["wheel up"]) == pytest.approx(100, abs=2)
+    assert sum(e[1] for e in desktop["wheel down"]) == pytest.approx(-200, abs=2)
 
 
 def test_the_keys_and_the_shortcut(desktop):

@@ -2,11 +2,11 @@
 
 ## From source
 
-Windows 10/11, Python 3.12 or newer and a webcam.
+Windows 10/11, a Mac with an Apple chip and macOS 15 or newer, or Linux (x64); Python 3.12 or newer and a webcam.
 
 ```powershell
 python -m venv .venv
-.venv\Scripts\activate
+.venv\Scripts\activate      # macOS and Linux: source .venv/bin/activate
 pip install -r requirements.txt
 pip install -e . --no-deps
 gestura
@@ -20,7 +20,7 @@ python -m gestura --benchmark 10       # measure FPS and latency for 10 s, print
 python -m gestura --self-test pictures # start without a camera and write pictures of the windows
 ```
 
-Settings and logs live in `%LOCALAPPDATA%\Gestura\`. `settings.json` keeps only what differs from the defaults in `src/gestura/core/settings.py`, where every setting is explained. Some that the app doesn't show, for its `control` section:
+Settings and logs live in `%LOCALAPPDATA%\Gestura\`, on a Mac in `~/Library/Application Support/Gestura/`, on Linux in `~/.local/share/Gestura/`. `settings.json` keeps only what differs from the defaults in `src/gestura/core/settings.py`, where every setting is explained. Some that the app doesn't show, for its `control` section:
 
 - `pinch_on` / `pinch_off`: thumb-to-fingertip distance, in palm lengths, that starts and ends a click;
 - `drag_start`: how far a pinched hand moves before a click becomes a drag;
@@ -40,7 +40,7 @@ Dependencies only point inwards, and only `bootstrap.py` knows which concrete ad
 src/gestura/
   domain/          Hand model, scale-invariant features, poses, filters, ports. NumPy only.
   application/     Tracking engine, pinches, scrolling, mouse and gesture control (state machine), swipes, session.
-  infrastructure/  Adapters: camera, MediaPipe, the trained models in NumPy, Windows SendInput, the gliding pointer.
+  infrastructure/  Adapters: camera, MediaPipe, the trained models in NumPy, each system's mouse and keys, the gliding pointer.
   core/            Settings (typed, validated, saved atomically), paths, logging, performance meters.
   ui/              Qt Quick interface: backend.py and status.py are what the QML in qml/ binds to.
   bootstrap.py     Composition root.
@@ -53,6 +53,19 @@ src/gestura/
 - **Glass.** `GlassStage` keeps a sharp and a blurred picture of what lies behind; `glass.frag` bends them at the rim by Snell's law. After changing a shader, run `python tools/build_shaders.py` and commit the `.qsb` files.
 - **Qt draws from the main thread** (`ui/app.py`, `prepare`): items painted in Python can deadlock with a render thread.
 
+## The three systems
+
+| | Windows | macOS | Linux, X11 | Linux, Wayland |
+|---|---|---|---|---|
+| Mouse and keys | `win_input.py` (SendInput) | `mac.py` (Quartz events) | `x11.py` (XTEST) | `uinput.py` (a virtual mouse and keyboard in the kernel) |
+| Permission | none | Accessibility, and the camera | none | `/dev/uinput`, by a udev rule |
+| Global shortcut | yes | yes | yes | no: a program only hears the keys meant for it |
+
+- **Permission.** The mouse adapters raise `ControlNotAllowedError` when the system says no, and the Start button becomes Allow. On Wayland that asks for an administrator's password once and writes `70-gestura.rules`; the `.deb` brings the same file along.
+- **Wayland** lets no window place itself or stay on top, so the windows go through its X server (`ui/app.py`, `prepare`).
+- **Closing the window** is decided in `Backend.windowClosing`: hide behind the icon (`ui/tray.py`) or quit. The handler is in QML, because PySide can't hand Qt's close event to Python. `tests/test_closing.py` runs the app as a process and checks that it ends.
+- **One at a time.** `ui/single.py`: starting Gestura again shows the one that runs.
+
 ## Checks
 
 ```powershell
@@ -64,19 +77,21 @@ mypy
 pip-audit      # known vulnerabilities in the environment
 ```
 
-GitHub runs them on Windows for every push, and builds the packaged app.
+GitHub runs them on Windows, Linux and macOS for every push. There they also move the real mouse (`GESTURA_DESKTOP_TESTS=1`) and use a real `/dev/uinput`. It builds the packages, installs the Windows setup, closes, updates and removes the app (`installer/try.ps1`), and installs the Linux packages on bare Ubuntu, Debian and Fedora (`installer/linux/try.sh`).
 
 ## Releasing
 
 1. Write the version's section in [CHANGELOG.md](../CHANGELOG.md) and set `__version__` in `src/gestura/__init__.py`.
 2. Merge into `main`, then push a tag with the same number: `git tag v1.0.0` and `git push origin v1.0.0`.
 
-GitHub then builds the setup and the zip, starts the packaged app to check that nothing is missing, and publishes both with their checksums, a proof of where they were built, and the changelog's section as the text. A tag with a hyphen (`v1.1.0-beta`) becomes a pre-release. To build the same on your own machine:
+GitHub then builds the packages of the three systems, starts each app to check that nothing is missing, and publishes them with their checksums, a proof of where they were built, and the changelog's section as the text. A tag with a hyphen (`v1.1.0-beta`) becomes a pre-release. To build the same on your own machine:
 
 ```powershell
 pip install -r requirements-build.txt
-python installer/build.py --package    # the setup needs Inno Setup 6
+python installer/build.py --package    # the Windows setup needs Inno Setup 6
 ```
+
+On Linux, first replace OpenCV by its version without windows, which would bring a second Qt: `pip uninstall opencv-contrib-python`, then `pip install --no-deps opencv-contrib-python-headless` in the same version.
 
 ## Measuring with real hands
 

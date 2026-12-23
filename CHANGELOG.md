@@ -2,6 +2,16 @@
 
 What changed in each version, for the people who use Gestura. The section of a version becomes its release page.
 
+## 1.1.0-beta.1
+
+A version to try, before 1.1.0. It works on Linux and on Macs too.
+
+- **Closing the window now really ends Gestura, if you want it to.** Until now the process stayed after a click on the X, and so did the camera if it was on. If you used 1.0.0 or 1.0.1, restart your computer once, or end Gestura in the Task Manager.
+- **Or it keeps running beside the clock.** By default the X hides the window and Gestura stays reachable by its icon at the bottom right (the menu bar on a Mac): click it to open the window, right-click it to turn the camera off or to quit. Choose what the X does in the settings, under Close button. Windows 11 puts new icons behind the small arrow; drag it out to keep it in view.
+- **Starting Gestura twice** shows the one that already runs.
+- **Linux.** The `.deb` for Ubuntu, Debian and Mint; the `.tar.gz` for everything else. The shortcut Ctrl+Alt+G works on X11 only.
+- **macOS.** For Macs with an Apple chip and macOS 15 or newer. The app isn't signed with a paid certificate: after the first try to open it, go to System Settings, Privacy & Security, and choose **Open Anyway**. It then asks for the camera, and for Accessibility, which lets it move the mouse.
+
 ## 1.0.1
 
 The setup and the app's details in Windows now show the publisher correctly: Mohamed Ali CHOUIKH. The app itself works exactly like 1.0.0, and the setup replaces it in place.
