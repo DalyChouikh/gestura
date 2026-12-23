@@ -46,6 +46,13 @@ Check "with Quit chosen, closing ends the process" ($third.WaitForExit(9000))
 Check "without an error" ($third.ExitCode -eq 0)
 Check "and nothing of it is left" (-not (Get-Process Gestura -ErrorAction SilentlyContinue))
 
+Remove-Item $settings
+$fourth = Start-Process $app -PassThru
+Check "it opens once more" (Wait-For 60 { Shown $fourth })
+Start-Sleep 2
+[void]$fourth.CloseMainWindow()
+Check "and hides" (Wait-For 10 { -not (Shown $fourth) })
 $remove = Get-Item "$env:LOCALAPPDATA\Programs\Gestura\unins000.exe"
 Start-Process $remove.FullName $quiet -Wait
-Check "it can be removed" (Wait-For 20 { -not (Test-Path $app) })
+Check "it can be removed from there" (Wait-For 20 { -not (Test-Path (Split-Path $app)) })
+Check "which ends it" ($fourth.WaitForExit(5000))

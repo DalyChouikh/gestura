@@ -2,7 +2,7 @@ name: TEMPORARY update over a 1.0.1 that never ended
 
 on:
   push:
-    paths: [".github/workflows/try-old.yml"]
+    paths: [".github/workflows/try-old.yml", "installer/gestura.iss"]
 
 permissions:
   contents: read
@@ -10,8 +10,15 @@ permissions:
 jobs:
   try:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: requirements*.txt }
+      - run: pip install -r requirements-build.txt && pip install --no-deps -e .
+        shell: bash
+      - run: if (-not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) { choco install innosetup --no-progress -y }
+      - run: python installer/build.py --package
       - run: |
           $ErrorActionPreference = "Stop"
           $old = "https://github.com/DalyChouikh/gestura/releases/download/v1.0.1/Gestura-1.0.1-setup.exe"
@@ -32,6 +39,19 @@ jobs:
           Start-Sleep 12
           $p.Refresh()
           "12 s after the X: ended " + $p.HasExited + ", window " + $(if ($p.HasExited) { "-" } else { $p.MainWindowHandle })
-          "setup over it: " + (Start-Process ./old.exe $quiet -Wait -PassThru).ExitCode
+          $new = (Get-Item dist/*-setup.exe).FullName
+          $watch = [Diagnostics.Stopwatch]::StartNew()
+          "new setup over it: " + (Start-Process $new $quiet -Wait -PassThru).ExitCode + " after " + $watch.Elapsed.TotalSeconds + " s"
           "the old one ended: " + $p.WaitForExit(5000)
+          $p = Start-Process "$env:LOCALAPPDATA\Programs\Gestura\Gestura.exe" -PassThru
+          foreach ($i in 1..60) { $p.Refresh(); if ($p.MainWindowHandle -ne 0) { break }; Start-Sleep 1 }
+          Start-Sleep 3
+          [System.Drawing.Graphics]::FromImage($im).CopyFromScreen(0, 0, 0, 0, $im.Size)
+          $im.Save("$pwd\new.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
+          "PICTURE new.png " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd\new.jpg"))
+          [void]$p.CloseMainWindow()
+          Start-Sleep 4
+          [System.Drawing.Graphics]::FromImage($im).CopyFromScreen(0, 0, 0, 0, $im.Size)
+          $im.Save("$pwd\hid.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
+          "PICTURE hid.png " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd\hid.jpg"))
           Get-Process Gestura -ErrorAction SilentlyContinue | Format-Table Id, StartTime, MainWindowHandle
