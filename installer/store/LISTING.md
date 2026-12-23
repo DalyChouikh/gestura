@@ -1,0 +1,102 @@
+# The Microsoft Store page
+
+What to enter in Partner Center for a submission. Fields not named here stay as they are. The pictures aren't in the repository, because of their size: PNG, 2080×1440, the same views as in `docs/images`.
+
+## Before the first submission
+
+1. Open the free account: <https://storedeveloper.microsoft.com>, *Individual developer*, with a personal Microsoft account. It asks for an identity document and a selfie.
+2. In Partner Center: *Apps and games*, *New product*, *MSIX or PWA app*. Reserve the name **Gestura**.
+3. Under *Product management*, *Product identity* are three values. They go into [identity.json](identity.json): `Package/Identity/Name` as `NAME`, `Package/Identity/Publisher` as `PUBLISHER`, `Package/Properties/PublisherDisplayName` as `PUBLISHER_NAME`. If the reserved name isn't Gestura, it goes in as `DISPLAY_NAME`. None of them is secret.
+4. Push. The run under *Actions*, *Checks* then has a file **Microsoft-Store** at the bottom. Unpack it; the `.msix` inside is what the Store takes. It is unsigned, because the Store signs it.
+
+## Pricing and availability
+
+- Markets: all. Price: free. No trial.
+- Discoverability, the first time: *available but not discoverable*, *direct link only*. Install it from that link, try it with a real webcam, then change this to discoverable.
+
+## Properties
+
+- Category: Utilities & tools
+- Does it access, collect or transmit personal information? **Yes** (it uses the camera). Privacy policy: `https://github.com/DalyChouikh/gestura/blob/main/docs/PRIVACY.md`
+- Website: `https://github.com/DalyChouikh/gestura`
+- Support: `https://github.com/DalyChouikh/gestura/issues`
+- Product declarations: untick what isn't so. It depends on no drivers or services by others, and it hasn't been tested against the accessibility guidelines.
+- System requirements: Webcam, minimum. Memory, 4 GB minimum.
+
+## Age ratings
+
+Kind of app: utility. Every question about violence, sex, drugs, gambling, bought items, contact with others and shared location: **no**.
+
+## Submission options
+
+Why it needs `runFullTrust`:
+
+> Gestura is a desktop (Win32) app that moves the mouse pointer, clicks, scrolls and presses media and page keys in other apps, following the user's hand in front of the webcam. It uses SendInput and RegisterHotKey for this, which need a full-trust process. It doesn't run as administrator, installs no driver or service, and changes no system settings except the volume, on the user's gesture.
+
+Notes for certification:
+
+> A webcam is required. No account is needed, and there is nothing to buy.
+> 1. Start Gestura and press Start. Allow the camera if Windows asks.
+> 2. Sit about 60 cm from the webcam with light on your hand. Hold up an open hand, fingers spread, for about a second. A green light appears along the edge of the screen: Gestura is awake.
+> 3. Point with your index finger and move your whole hand: the pointer follows. Pinch thumb and index finger to click.
+> 4. Hold a closed fist for about a second to put it to sleep. Ctrl+Alt+G switches control off and on at any time.
+> 5. Closing the window hides Gestura beside the clock. Right-click its icon there and choose Quit to end it. Settings, Close button, Quit makes the window's close button end it.
+> The app makes no network connections.
+
+## Store listing, English (United States)
+
+**Short description**
+
+> Control your computer with your hand. Point to move the cursor, pinch to click, flick to turn a slide or change the song. All it needs is a webcam, and nothing leaves your computer.
+
+**Description**
+
+> Control your computer with your hand. All it needs is a webcam.
+>
+> One cold evening I wanted to use my computer without taking my hands out from under the blanket. In VR you move your hand and the cursor follows. Gestura does that with the webcam you already have.
+>
+> WHAT YOUR HAND CAN DO
+> Point: the cursor follows.
+> Pinch with the index finger: click. Twice for a double click, hold on to drag.
+> Pinch with the middle finger: right click.
+> V sign, up or down: scroll.
+> Thumb up or down: volume.
+> Open hand, held: change to swipe mode. There, a flick up or down goes to the next or previous page or slide, and a flick left or right changes the track.
+> Fist, held: Gestura sleeps, so you can talk with your hands.
+>
+> WHO IT IS FOR
+> Presenters and teachers, who turn slides from anywhere in the room. Anyone with wet, dirty or busy hands: a recipe while you knead, a manual while you repair. Musicians, who turn the page of a score. The sofa and the bed.
+>
+> PRIVATE
+> The camera's picture is read in memory and thrown away. Nothing is recorded or uploaded, there is no account, and the app never uses the internet.
+>
+> GOOD TO KNOW
+> It works best with light on your hand and your whole hand in the picture.
+> The cursor suits buttons and links better than pixel-precise drawing.
+> It can't control apps that run as administrator.
+> Free for every noncommercial use.
+
+**Product features**
+
+- Move the cursor, click, right-click, drag and scroll with one hand
+- Turn slides and pages, and change the track, with a flick
+- Volume with your thumb
+- Works with the webcam you already have
+- Runs on your computer only: no account, no upload, no recording
+- Ctrl+Alt+G switches it off and on from any app
+
+**Search terms**: hand gestures, gesture control, webcam mouse, hand tracking, presentation remote, touchless, air mouse
+
+**Screenshots**, in this order, with their captions:
+
+1. `1-start.png`: Press Start, and open your hand to begin
+2. `2-point-to-move.png`: Point, and the cursor follows
+3. `3-scroll-and-the-list-of-gestures.png`: Every gesture is one click away
+4. `4-thumb-for-volume.png`: Thumb up for more volume
+5. `5-settings.png`: Set it up for your hand and your room
+
+**Trailer**: leave it out. It shows a music player that looks like Spotify's, which a reviewer may take for the use of somebody else's brand.
+
+- Copyright: © 2026 Mohamed Ali CHOUIKH
+- Additional license terms: `https://github.com/DalyChouikh/gestura/blob/main/LICENSE.md`
+- Developed by: Mohamed Ali CHOUIKH

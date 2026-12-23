@@ -58,7 +58,7 @@ jobs:
       - run: |
           $names = Get-Content installer/store/identity.json -Raw | ConvertFrom-Json
           $c = New-SelfSignedCertificate -Type Custom -Subject $names.PUBLISHER -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension "2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}"
-          Export-Certificate $c -FilePath t.cer | Out-Null
+          Export-Certificate -Cert $c -FilePath t.cer | Out-Null
           Import-Certificate t.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
           Copy-Item dist/*-store.msix t.msix
           & (Get-Item "C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\signtool.exe" | Select-Object -Last 1) sign /q /fd SHA256 /sha1 $c.Thumbprint t.msix
