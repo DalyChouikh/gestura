@@ -9,7 +9,7 @@ Gestura uses your camera to see your hand. It collects nothing and sends nothing
 - **What it controls:** the mouse, a few keys and the volume, only while control is on. It doesn't read what you type or what is on your screen.
 - **Nobody else is involved.** Gestura shares nothing with anyone, because it has nothing to share.
 
-You can turn the camera off at any time with the stop button, or by quitting Gestura. Removing the version from the Microsoft Store removes its settings and log too. The other versions leave them in a folder you can delete: `%LOCALAPPDATA%\Gestura` on Windows, `~/Library/Application Support/Gestura` on a Mac, `~/.local/share/Gestura` on Linux.
+You can turn the camera off at any time with the stop button, or by quitting Gestura. Removing the version from the Microsoft Store removes its settings and log too, unless another version was on that computer before. The other versions leave them in a folder you can delete: `%LOCALAPPDATA%\Gestura` on Windows, `~/Library/Application Support/Gestura` on a Mac, `~/.local/share/Gestura` on Linux.
 
 Questions? [Ask me on GitHub](https://github.com/DalyChouikh/gestura/issues).
 

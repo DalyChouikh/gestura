@@ -41,7 +41,7 @@ Notes for certification:
 > 3. Point with your index finger and move your whole hand: the pointer follows. Pinch thumb and index finger to click.
 > 4. Hold a closed fist for about a second to put it to sleep. Ctrl+Alt+G switches control off and on at any time.
 > 5. Closing the window hides Gestura beside the clock. Right-click its icon there and choose Quit to end it. Settings, Close button, Quit makes the window's close button end it.
-> The app makes no network connections.
+> The app makes no network connections and starts no other programs. The certification kit's optional test "Blocked executables" names Python's and Qt's standard libraries, which could start one, and chance letters in the model files.
 
 ## Store listing, English (United States)
 
@@ -94,6 +94,8 @@ Notes for certification:
 3. `3-scroll-and-the-list-of-gestures.png`: Every gesture is one click away
 4. `4-thumb-for-volume.png`: Thumb up for more volume
 5. `5-settings.png`: Set it up for your hand and your room
+
+**Store logos**: `poster-720x1080.png` as the 2:3 poster art, `square-1080x1080.png` as the 1:1 box art.
 
 **Trailer**: leave it out. It shows a music player that looks like Spotify's, which a reviewer may take for the use of somebody else's brand.
 

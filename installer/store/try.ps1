@@ -32,6 +32,8 @@ Copy-Item $package build/try.msix  # the one for the Store stays unsigned
 & $signtool sign /q /fd SHA256 /sha1 $certificate.Thumbprint build/try.msix
 Check "the package can be signed" ($LASTEXITCODE -eq 0)
 
+$data = "$env:LOCALAPPDATA\Gestura"  # as on a computer that never had Gestura
+Remove-Item $data -Recurse -ErrorAction SilentlyContinue
 Add-AppxPackage build/try.msix
 $installed = Get-AppxPackage $name
 Check "it installs" ($null -ne $installed)
@@ -46,6 +48,8 @@ Start-Sleep 3
 Check "closing hides the window" (Wait-For 10 { -not (Shown) })
 Start-Sleep 3
 Check "and Gestura stays, beside the clock" (-not $first.HasExited)
+$log = Get-ChildItem "$env:LOCALAPPDATA\Packages\$name*" -Recurse -Filter gestura.log
+Check "its log is in the package's own folder" ($null -ne $log)
 Start-Process $app
 Check "starting it again shows the first" (Wait-For 30 { Shown })
 Check "and starts no second one" (Wait-For 30 { (Running).Count -eq 1 -and (Running)[0].Id -eq $first.Id })
@@ -54,4 +58,5 @@ Remove-AppxPackage $installed.PackageFullName
 Check "it can be removed while it runs" ($null -eq (Get-AppxPackage $name))
 Check "which ends it" (Wait-For 10 { (Running).Count -eq 0 })
 Check "and leaves nothing" (Wait-For 10 { -not (Test-Path "$env:LOCALAPPDATA\Packages\$($installed.PackageFamilyName)") })
+Check "also no settings and no log" (-not (Test-Path $data))
 Remove-Item "Cert:\LocalMachine\TrustedPeople\$($certificate.Thumbprint)", "Cert:\CurrentUser\My\$($certificate.Thumbprint)"
