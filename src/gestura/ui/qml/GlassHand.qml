@@ -4,6 +4,7 @@ import QtQuick
 Item {
     id: glass
     required property Item stage
+    readonly property alias glyph: silhouette
     property alias pose: silhouette.pose
     property alias palm: silhouette.palm
     property alias duration: silhouette.duration

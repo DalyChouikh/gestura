@@ -202,11 +202,12 @@ def test_an_unchanged_option_is_not_saved(backend, saved):
     assert saved == []
 
 
-def test_control_can_be_switched_off_while_the_camera_runs(backend, monkeypatch):
+def test_control_can_be_switched_off_while_the_camera_runs(backend, saved, monkeypatch):
     workers = FakeWorkers(backend, monkeypatch)
     backend.toggle()
     backend.enabled = not backend.enabled
-    assert workers.enabled == [backend.enabled]
+    assert workers.enabled == [False]
+    assert saved[-1].control.enabled_on_start is False  # the next start remembers it
 
 
 def test_an_error_stays_on_screen_after_the_thread_ended(backend, monkeypatch):

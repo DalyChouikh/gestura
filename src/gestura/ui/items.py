@@ -160,6 +160,11 @@ class PaintedHand(QQuickPaintedItem):
         self._to, self._pose, self._morph = shape, pose, 0.0
         self.poseChanged.emit()
 
+    def bend(self, before: FloatArray, after: FloatArray, morph: float) -> None:
+        """Show a hand on its way from one shape to another, whatever ``pose`` says (for tools/make_demo.py)."""
+        self._from, self._to, self._morph = before, after, morph
+        self.update()
+
     def _get_morph(self) -> float:
         return self._morph
 

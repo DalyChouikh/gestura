@@ -101,6 +101,10 @@ class Backend(QObject):
         self._enabled = enabled
         if self._worker is not None:
             self._worker.set_control_enabled(enabled)
+        self._settings = replace(
+            self._settings, control=replace(self._settings.control, enabled_on_start=enabled)
+        )  # remembered
+        self._save()
         self.enabledChanged.emit()
 
     enabled = Property(bool, _get_enabled, _set_enabled, notify=enabledChanged)
@@ -162,14 +166,17 @@ class Backend(QObject):
     def hintsFor(self, mode: str) -> list[dict[str, str]]:
         return hints(ControlState(mode), natural=self._settings.control.natural_scroll)
 
+    def _save(self) -> None:
+        try:
+            self._save_settings(self._settings)
+        except OSError as exc:
+            log.error("Could not save settings: %s", exc)
+
     def _apply(self, settings: Settings) -> None:
         before, self._settings = self._settings, settings
         if settings == before:
             return
-        try:
-            self._save_settings(settings)
-        except OSError as exc:
-            log.error("Could not save settings: %s", exc)
+        self._save()
         if self._worker is not None and settings.camera != before.camera:
             self._restart = True  # another image: the camera has to be opened again
             self._stop()

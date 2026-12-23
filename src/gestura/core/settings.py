@@ -73,7 +73,7 @@ class ControlSettings:
     (``tools/analyze_capture.py``): pinches measured 0.12-0.20 and normal use rarely went below 0.30; the knuckles
     stayed in x 0.48-0.91, y 0.30-0.49 while the user aimed at every part of the screen."""
 
-    enabled_on_start: bool = False
+    enabled_on_start: bool = True  # the last choice of the switch; an open hand is needed to begin either way
     dominant_hand: Handedness = Handedness.RIGHT
     hotkey: str = "Ctrl+Alt+G"
     wake_hold_s: float = 0.8
