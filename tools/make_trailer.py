@@ -93,7 +93,7 @@ def encode(frames: Path, sound: Path | None, output: Path) -> None:
     command = ["ffmpeg", "-loglevel", "error", "-y", "-framerate", str(FPS), "-i", f"{frames}/%05d.png"]
     if sound:
         command += ["-i", str(sound), "-c:a", "aac", "-b:a", "256k"]
-    command += ["-c:v", "libx264", "-crf", "17", "-preset", "slow", "-profile:v", "high", "-pix_fmt", "yuv420p"]
+    command += ["-c:v", "libx264", "-crf", "18", "-preset", "medium", "-profile:v", "high", "-pix_fmt", "yuv420p"]
     command += ["-vf", "scale=out_color_matrix=bt709:out_range=tv"]
     command += ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]
     command += ["-t", str(LINE["end"]), "-movflags", "+faststart", str(output)]

@@ -100,7 +100,7 @@ function beHero(t, now) {
   wrist.x += 0.13 * (0.5 - follow) * smooth(at.point, at.point + 0.3, t) * (1 - smooth(at.play, at.play + 0.6, t)) * -1; wrist.y += 0.05 * Math.sin(follow * Math.PI);
   wrist.y += (1 - aiming) * dance * (0.06 * bob + 0.02 * sway); wrist.x += (1 - aiming) * dance * -0.05 * sway;
   wrist.x += 0.006 * wander(t * 1.4, 3); wrist.y += 0.006 * wander(t * 1.4, 5);
-  const louder = smooth(at.volume - 0.3, at.volume, t) * (1 - smooth(at.drop - 0.1, at.drop, t)); wrist.lerp(V(-0.4, 0.86, 0.6), louder); wrist.y += louder * 0.05 * m.pulse;
+  const louder = smooth(at.volume - 0.3, at.volume, t) * (t < at.drop ? 1 : 0); wrist.lerp(V(-0.4, 0.86, 0.6), louder); wrist.y += louder * 0.05 * m.pulse;
   const W = V(-0.17, 0.42, 0.2).lerp(wrist, out);
   hero.arm.reach(V(-0.13, 0.5, 0.12), W, V(-1, -0.75, 0.1));
   const wave = smooth(at.wake - 0.2, at.wake, t) * (1 - smooth(at.point - 0.2, at.point, t)) * Math.sin((t - at.wake) * 13);
@@ -129,12 +129,12 @@ sets.reflections(kitchen, [{ color: '#fff4e2', power: 9, at: [-4, 3, 2], size: [
 const kitchenLights = new Lights(kitchen, { key: { color: '#fff0d6', power: 88, from: [-2.6, 3.0, 2.8], to: [0.2, 1, 0], size: 0.35, angle: 0.72 }, sky: { left: '#fff2dc', right: '#d5e2ff', front: '#f4f1ea', above: '#ffffff', power: 1.25 }, reach: 2.4, at: [0.3, 1, 0.1] });
 const puffs = [0, 1, 2].map(() => { const p = sets.puff(); kitchen.add(p); return p; }), tossed = new THREE.Group(); kitchen.add(tossed);
 
-const BAKER = [[0, 'relaxed'], [at.up1 - 0.75, 'point'], [at.down + 0.75, 'relaxed'], [at.right3 - 0.62, 'point'], [at.right3 + 0.8, 'fist'], [at.volume, 'fist'], [at.volume + 0.62, 'thumbs_up'], [at.drop - 0.1, 'open_palm']];
-const KNEAD = [[0, 'relaxed'], [at.drop - 0.1, 'open_palm'], [at.app, 'relaxed']];
+const BAKER = [[0, 'relaxed'], [at.up1 - 0.75, 'point'], [at.down + 0.75, 'relaxed'], [at.right3 - 0.62, 'point'], [at.right3 + 0.8, 'fist'], [at.volume, 'fist'], [at.volume + 0.62, 'thumbs_up'], [at.drop, 'open_palm']];
+const KNEAD = [[0, 'relaxed'], [at.drop, 'open_palm'], [at.app, 'relaxed']];
 function beBaker(t, now) {
   const m = music(t), up = flick(t, at.up1) + flick(t, at.up2) - flick(t, at.down), side = flick(t, at.right3);
   const asking = Math.max(smooth(at.up1 - 0.75, at.up1 - 0.4, t) * (1 - smooth(at.down + 0.6, at.down + 0.95, t)), smooth(at.right3 - 0.65, at.right3 - 0.35, t) * (1 - smooth(at.right3 + 0.8, at.right3 + 1.2, t)));
-  const thumb = smooth(at.volume + 0.5, at.volume + 0.8, t) * (1 - smooth(at.drop - 0.1, at.drop, t)), drop = t >= at.drop - 0.05 ? 1 : 0, busy = (1 - asking) * (1 - thumb) * (1 - drop);
+  const thumb = smooth(at.volume + 0.5, at.volume + 0.8, t) * (t < at.drop ? 1 : 0), drop = t >= at.drop ? 1 : 0, busy = (1 - asking) * (1 - thumb) * (1 - drop);
   const bob = Math.abs(Math.sin(Math.PI * m.beat)), press = Math.exp(-m.f * 5) * busy, sway = Math.sin(Math.PI * m.beat / 2);
   baker.body.rotation.y = mix(mix(0.42, 0.98, Math.max(asking * (t < at.down + 1 ? 1 : 0.0), 0)), 0.1, Math.max(thumb, drop)); baker.body.rotation.z = 0.035 * sway; baker.body.rotation.x = 0.1 * press;
   baker.body.position.y = 0.014 * bob - 0.03 * press;
@@ -175,10 +175,10 @@ const behind = new THREE.DirectionalLight('#69a8ff', 3); behind.position.set(0, 
 const confetti = Array.from({ length: 5 }, (_, i) => { const p = sets.puff(70, 0.036, ['#ff5c7a', '#ffd23f', '#3fd0ff', '#7ee6bd', '#b06bff'][i], true); hall.add(p); return p; });
 const SLIDE = ['#2f8fe0', '#ff5a55', '#8a55ff', '#ffa13d', '#8a55ff'];
 
-const TALK = [[0, 'open_palm'], [at.slide1 - 0.6, 'point'], [at.volume + 1.4, 'fist'], [at.volume + 1.62, 'thumbs_up'], [at.drop - 0.05, 'open_palm']];
+const TALK = [[0, 'open_palm'], [at.slide1 - 0.6, 'point'], [at.volume + 1.4, 'fist'], [at.volume + 1.62, 'thumbs_up'], [at.drop, 'open_palm']];
 function bePresenter(t, now) {
   const m = music(t), up = flick(t, at.slide1) + flick(t, at.slide2) + flick(t, at.slide3), enter = 1 - outCubic((t - at.stage) / 1.3);
-  const thumb = smooth(at.volume + 1.4, at.volume + 1.75, t) * (1 - smooth(at.drop - 0.1, at.drop, t)), drop = t >= at.drop - 0.05 ? 1 : 0, talk = drop || thumb > 0.5 ? 0 : 1;
+  const thumb = smooth(at.volume + 1.4, at.volume + 1.75, t) * (t < at.drop ? 1 : 0), drop = t >= at.drop ? 1 : 0, talk = drop || thumb > 0.5 ? 0 : 1;
   const spin = drop ? inOut((t - 40.9375) / 0.9) * Math.PI * 2 : 0, sway = Math.sin(Math.PI * m.beat / 2), bob = Math.abs(Math.sin(Math.PI * m.beat));
   const home = t >= at.volume ? 0 : -1.15; she.group.position.set(home - 1.5 * enter * (t < at.volume ? 1 : 0), 0, 0.35); she.group.rotation.y = (t < at.volume ? 0.22 + 0.9 * enter : 0) + spin;
   hallLights.from.set(she.group.position.x + 1.1, 3.6, 4.6); hallLights.key.target.position.set(she.group.position.x, 0.85, 0.35);
@@ -187,7 +187,7 @@ function bePresenter(t, now) {
   const R = V(-0.34, 1.04 + 0.16 * up, 0.3).lerp(V(-0.32, 1.02 + 0.05 * m.pulse, 0.36), thumb).lerp(V(-0.36, 1.32 + 0.05 * bob, 0.1), drop); R.x += 0.008 * wander(t * 1.3, 1); R.y += 0.012 * talk * wander(t * 1.3, 2);
   const onWheel = V(0.3, 0.6, 0.1), L = V(0.25, 0.76, 0.3).lerp(onWheel, Math.max(enter * 1.2 > 1 ? 1 : enter * 1.2, thumb)).lerp(V(0.36, 1.32 + 0.05 * bob, 0.1), drop && t < 40.9 ? 1 : 0); L.x += 0.02 * talk * wander(t * 1.7, 7); L.y += 0.03 * talk * wander(t * 1.9, 8);
   she.right.reach(V(-0.125, 0.905, -0.03), R, V(-1, -0.7, -0.1)); she.left.reach(V(0.125, 0.905, -0.03), L, V(1, -0.5, -0.4));
-  hold(she.right.hand, she.right.arm, R, [-0.4 * up, 0.1 * (1 - thumb), 0.12 - 0.46 * thumb], posed(TALK, t), now); hold(she.left.hand, she.left.arm, L, [mix(0.7, 0, drop), -0.3 * talk, mix(-0.5, -0.15, drop)], posed([[0, 'relaxed'], [at.drop - 0.1, 'open_palm']], t), now);
+  hold(she.right.hand, she.right.arm, R, [-0.4 * up, 0.1 * (1 - thumb), 0.12 - 0.46 * thumb], posed(TALK, t), now); hold(she.left.hand, she.left.arm, L, [mix(0.7, 0, drop), -0.3 * talk, mix(-0.5, -0.15, drop)], posed([[0, 'relaxed'], [at.drop, 'open_palm']], t), now);
   she.head.express({ look: [0.15 * wander(t, 3), 0], blink: blinks(t, [27.6, 29.9, 32.0, 37.0]), brow: 0.3 + 0.5 * Math.max(0, up) + thumb * 0.5 * m.pulse, smile: 0.95, wide: 0.7, open: drop ? 1 : talk ? 0.2 + 0.5 * Math.abs(Math.sin(t * 8.5) * Math.sin(t * 3.1)) : 0.5 });
   she.head.group.rotation.set(-0.04 - 0.08 * drop, 0.12 * wander(t * 1.1, 9) * talk, 0.06 * sway);
   const s = [[-1, 0, 0], [at.slide1, 0, 1], [at.slide2, 1, 2], [at.slide3, 2, 3], [at.drop, 4, 4]].filter(([w]) => t >= w).at(-1), k = changed(t, s[0], 0.45);
