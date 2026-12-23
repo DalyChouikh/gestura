@@ -32,6 +32,7 @@ from ctypes import (
     c_uint32,
     c_void_p,
 )
+from enum import IntEnum
 from functools import cache
 from typing import Any
 
@@ -40,6 +41,7 @@ from gestura.infrastructure.display import Display, around
 
 log = logging.getLogger(__name__)
 
+BUNDLE = "io.github.dalychouikh.gestura"  # as in installer/gestura.spec
 _FRAMEWORKS = "/System/Library/Frameworks/{0}.framework/{0}"
 _ASK = "macOS asks for your permission before an app may move the mouse. Allow Gestura under Accessibility."
 _THEN = "Switch on Gestura in the list, then try again."
@@ -118,6 +120,7 @@ def _quartz() -> CDLL:
     q.CGGetActiveDisplayList.argtypes = (c_uint32, POINTER(c_uint32), POINTER(c_uint32))
     q.CGDisplayBounds.argtypes, q.CGDisplayBounds.restype = (c_uint32,), CGRect
     q.CGPreflightPostEventAccess.restype = q.CGRequestPostEventAccess.restype = c_bool
+    q.AXIsProcessTrusted.restype = ctypes.c_ubyte
     return q
 
 
@@ -169,15 +172,77 @@ def stay_awake() -> None:
 
 # ------------------------------------------------------------------------------------------------ permission
 def may_control() -> bool:
-    return bool(_quartz().CGPreflightPostEventAccess())
+    q = _quartz()
+    return bool(q.AXIsProcessTrusted() or q.CGPreflightPostEventAccess())
 
 
 def ask_for_control() -> bool:
-    """Show macOS's question and the page with the switch. The user answers there, so this rarely returns True."""
+    """Show macOS's question and the page with the switch. The user answers there, so this rarely returns True.
+
+    Gestura isn't signed with a paid certificate, so macOS takes every new version for another app, while its list
+    still shows the last one, switched on and without effect. That entry has to go first.
+    """
+    if getattr(sys, "frozen", False):
+        for service in ("Accessibility", "PostEvent"):
+            command = ["/usr/bin/tccutil", "reset", service, BUNDLE]
+            done = subprocess.run(command, check=False, capture_output=True, text=True)  # noqa: S603 - fixed text
+            log.info("%s", (done.stdout + done.stderr).strip())
     if _quartz().CGRequestPostEventAccess():
         return True
     subprocess.run(["/usr/bin/open", _SETTINGS], check=False)  # noqa: S603 - fixed text
     return may_control()
+
+
+class CameraAccess(IntEnum):  # AVAuthorizationStatus
+    NOT_ASKED = 0
+    RESTRICTED = 1
+    DENIED = 2
+    ALLOWED = 3
+
+
+class _BlockSize(ctypes.Structure):
+    _fields_ = (("reserved", ctypes.c_ulong), ("size", ctypes.c_ulong))
+
+
+class _Block(ctypes.Structure):
+    """An Objective-C block that holds nothing but a function."""
+
+    _fields_ = (
+        ("isa", c_void_p),
+        ("flags", ctypes.c_int),
+        ("reserved", ctypes.c_int),
+        ("invoke", c_void_p),
+        ("descriptor", POINTER(_BlockSize)),
+    )
+
+
+_Answer = CFUNCTYPE(None, c_void_p, c_bool)
+_kept: list[object] = []  # what macOS will still call
+
+
+def _capture_device() -> tuple[int, int]:
+    """The class that knows about cameras, and its word for video."""
+    _objc()
+    av = CDLL(_FRAMEWORKS.format("AVFoundation"))
+    return cocoa_class("AVCaptureDevice"), int(c_void_p.in_dll(av, "AVMediaTypeVideo").value or 0)
+
+
+def camera_access() -> CameraAccess:
+    device, video = _capture_device()
+    return CameraAccess(send(device, "authorizationStatusForMediaType:", video, types=(c_void_p,), returns=c_long))
+
+
+def ask_for_camera(answered: Callable[[bool], None]) -> None:
+    """Show macOS's question. ``answered`` is called on a thread of the system. The app must say in its Info.plist why
+    it wants the camera, or macOS ends it on the spot."""
+    device, video = _capture_device()
+    answer = _Answer(lambda _, granted: answered(bool(granted)))
+    size = _BlockSize(0, ctypes.sizeof(_Block))
+    isa = ctypes.addressof(c_void_p.in_dll(CDLL(None), "_NSConcreteGlobalBlock"))
+    block = _Block(isa, 1 << 28, 0, ctypes.cast(answer, c_void_p), ctypes.pointer(size))  # BLOCK_IS_GLOBAL
+    _kept.extend((answer, size, block))
+    message = "requestAccessForMediaType:completionHandler:"
+    send(device, message, video, ctypes.addressof(block), types=(c_void_p, c_void_p), returns=None)
 
 
 # ---------------------------------------------------------------------------------------------- mouse and keys

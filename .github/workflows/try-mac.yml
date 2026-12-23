@@ -1,0 +1,29 @@
+name: TEMPORARY first start on a Mac
+
+on:
+  push:
+    paths: ["installer/mac/try.py", ".github/workflows/try-mac.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: requirements*.txt }
+      - run: pip install -r requirements-build.txt && pip install --no-deps -e .
+      - run: python installer/build.py --package
+      - run: python installer/mac/try.py pictures
+      - run: cat ~/Library/Application\ Support/Gestura/logs/gestura.log; ls dist
+        if: always()
+      - if: always()
+        shell: python
+        run: |
+          import base64, cv2, glob
+          for f in sorted(glob.glob("pictures/*.png")):
+              im = cv2.imread(f); k = min(1, 1000 / im.shape[1]); im = cv2.resize(im, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+              print("PICTURE", f, base64.b64encode(cv2.imencode(".jpg", im, [1, 72])[1]).decode(), flush=True)

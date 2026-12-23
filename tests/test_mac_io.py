@@ -71,3 +71,16 @@ def test_the_keys_and_the_shortcut(desktop):
 
 def test_the_overlay_floats_above_everything(desktop):
     assert set(desktop["overlay levels"]) == {25}
+
+
+def test_macos_says_whether_the_camera_is_allowed():
+    from gestura.infrastructure.mac import CameraAccess, camera_access
+
+    assert camera_access() in set(CameraAccess)
+
+
+def test_the_app_and_its_permission_have_one_name():
+    from gestura.infrastructure.mac import BUNDLE
+
+    spec = Path(__file__).parents[1] / "installer" / "gestura.spec"
+    assert f'bundle_identifier="{BUNDLE}"' in spec.read_text(encoding="utf-8")

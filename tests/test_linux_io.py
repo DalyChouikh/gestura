@@ -193,8 +193,11 @@ def test_the_installed_rule_is_the_one_the_app_writes():
     assert uinput.RULE in rules.read_text(encoding="utf-8").splitlines()
 
 
-@pytest.mark.skipif(not os.access("/dev/uinput", os.W_OK), reason="needs access to /dev/uinput")
-def test_the_kernel_takes_our_devices_and_passes_everything_on():
+needs_uinput = pytest.mark.skipif(not os.access("/dev/uinput", os.W_OK), reason="needs access to /dev/uinput")
+
+
+def our_devices():
+    """The virtual mouse and keyboard, and where the kernel put them."""
     pointer = uinput.UInputPointer(Display(0, 0, 1000, 1000, (0, 0, 2000, 1000)))
     keys = uinput.UInputKeys()
     time.sleep(1.0)  # udev names them
@@ -202,6 +205,12 @@ def test_the_kernel_takes_our_devices_and_passes_everything_on():
     for device in Path("/sys/class/input").glob("event*"):
         found[(device / "device" / "name").read_text(encoding="utf-8").strip()] = f"/dev/input/{device.name}"
     assert {"Gestura mouse", "Gestura keys"} <= set(found)
+    return pointer, keys, found
+
+
+@needs_uinput
+def test_the_kernel_takes_our_devices_and_passes_everything_on():
+    pointer, keys, found = our_devices()
     mouse = os.open(found["Gestura mouse"], os.O_RDONLY | os.O_NONBLOCK)
     board = os.open(found["Gestura keys"], os.O_RDONLY | os.O_NONBLOCK)
     pointer.move_to(1.0, 0.5)
@@ -223,6 +232,33 @@ def test_the_kernel_takes_our_devices_and_passes_everything_on():
         (uinput.EV_REL, uinput.REL_WHEEL_HI_RES, -90), (uinput.EV_REL, uinput.REL_WHEEL, -1),
     ]  # fmt: skip
     assert read(board) == [(uinput.EV_KEY, 109, 1), (uinput.EV_KEY, 109, 0)]
+
+
+@needs_uinput
+@pytest.mark.skipif(not shutil.which("libinput"), reason="needs libinput-tools")
+def test_a_wayland_desktop_takes_them_for_a_mouse_and_a_keyboard():
+    """libinput is what GNOME, KDE, Sway and the others read their mice with."""
+    pointer, keys, found = our_devices()
+    listener = subprocess.Popen(  # noqa: S603
+        ["stdbuf", "-oL", "libinput", "debug-events", "--device", found["Gestura mouse"], found["Gestura keys"]],  # noqa: S607
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+    )  # fmt: skip
+    time.sleep(1.0)
+    pointer.move_to(1.0, 0.25)
+    pointer.press(MouseButton.LEFT)
+    pointer.release(MouseButton.LEFT)
+    pointer.scroll(120)
+    keys.tap(SystemKey.VOLUME_UP)
+    time.sleep(0.5)
+    listener.terminate()
+    heard = listener.communicate(timeout=5)[0]
+    print(heard)
+    moved = next(line for line in heard.splitlines() if "POINTER_MOTION_ABSOLUTE" in line)
+    x, y = (float(n) for n in moved.split("s", 1)[1].split("(")[0].replace("\t", " ").strip().split("/"))
+    assert (x, y) == (pytest.approx(49.98, abs=0.1), pytest.approx(25.0, abs=0.1)), "in percent of the whole desktop"
+    assert "BTN_LEFT" in heard
+    assert "POINTER_SCROLL_WHEEL" in heard
+    assert "KEY_VOLUMEUP" in heard
 
 
 def test_things_that_are_no_camera_are_left_out(tmp_path):
