@@ -13,7 +13,7 @@ const args = process.argv.slice(2), out = args[0];
 const option = (name, or) => { const i = args.indexOf('--' + name); return i < 0 ? or : args[i + 1]; };
 const [w, h] = option('size', '1920x1080').split('x').map(Number), fps = Number(option('fps', 30)), samples = Number(option('samples', 12)), port = Number(option('port', 8124));
 const three = process.env.THREE ?? join(repo, 'node_modules/three');
-const roots = { '/three/': three, '/hands.json': join(repo, 'src/gestura/ui/assets/hands.json'), '/fonts/': join(repo, 'src/gestura/ui/assets/fonts'), '/images/': join(repo, 'docs/images') };
+const roots = { '/three/': three, '/hands.json': join(repo, 'src/yeddin/ui/assets/hands.json'), '/fonts/': join(repo, 'src/yeddin/ui/assets/fonts'), '/images/': join(repo, 'docs/images') };
 const types = { '.js': 'text/javascript', '.html': 'text/html', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.ttf': 'font/ttf' };
 const server = createServer(async (q, a) => {
   const url = decodeURIComponent(q.url.split('?')[0]), root = Object.keys(roots).find((r) => url.startsWith(r));

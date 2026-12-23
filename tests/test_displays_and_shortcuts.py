@@ -2,8 +2,8 @@
 
 import pytest
 
-from gestura.infrastructure.display import Display, around
-from gestura.ui.hotkey import KeyCombo, parse_hotkey
+from yeddin.infrastructure.display import Display, around
+from yeddin.ui.hotkey import KeyCombo, parse_hotkey
 
 
 @pytest.mark.parametrize(

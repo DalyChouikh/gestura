@@ -1,2 +1,0 @@
-# Lets whoever sits at this computer use /dev/uinput, so that Gestura can move the mouse on a Wayland desktop.
-KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

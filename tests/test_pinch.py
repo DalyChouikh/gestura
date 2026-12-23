@@ -1,12 +1,12 @@
-"""When the thumb touches a fingertip (gestura.application.pinch)."""
+"""When the thumb touches a fingertip (yeddin.application.pinch)."""
 
 import pytest
 
-from gestura.application.pinch import PinchDetector
-from gestura.core.settings import ControlSettings
-from gestura.domain.geometry import HandFeatures
-from gestura.domain.gestures import Pose, PoseReading
-from gestura.domain.ports import MouseButton
+from yeddin.application.pinch import PinchDetector
+from yeddin.core.settings import ControlSettings
+from yeddin.domain.geometry import HandFeatures
+from yeddin.domain.gestures import Pose, PoseReading
+from yeddin.domain.ports import MouseButton
 
 LEFT, RIGHT = MouseButton.LEFT, MouseButton.RIGHT
 

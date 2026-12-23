@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Gestura
-Comment=Control your computer with your hand
-Exec=/opt/gestura/Gestura
-Icon=gestura
-Terminal=false
-Categories=Utility;Accessibility;
-StartupWMClass=Gestura

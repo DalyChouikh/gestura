@@ -21,10 +21,10 @@ from build_dataset import (
     swipe_extents,
 )
 
-from gestura.domain.features import MOTION_SECONDS, MOTION_STEPS, POSE_SIZE
-from gestura.domain.hand import Handedness, TrackingResult
-from gestura.infrastructure.recordings import NO_SEGMENT, LabelKind, Recording, RecordingWriter, Segment
 from handmaker import FIST, OPEN, make_hand
+from yeddin.domain.features import MOTION_SECONDS, MOTION_STEPS, POSE_SIZE
+from yeddin.domain.hand import Handedness, TrackingResult
+from yeddin.infrastructure.recordings import NO_SEGMENT, LabelKind, Recording, RecordingWriter, Segment
 
 FRAME_MS = 33
 MOTION, POSE = LabelKind.MOTION, LabelKind.POSE

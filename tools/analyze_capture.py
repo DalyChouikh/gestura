@@ -19,20 +19,20 @@ from pathlib import Path
 
 import numpy as np
 
-from gestura.application.gesture_control import ControlState, GestureController
-from gestura.application.mouse_control import (
+from yeddin.application.gesture_control import ControlState, GestureController
+from yeddin.application.mouse_control import (
     knuckle_centre,
     map_to_region,
     view_region,
 )
-from gestura.core.paths import data_dir
-from gestura.core.settings import ControlSettings
-from gestura.domain.filters import OneEuroFilter
-from gestura.domain.geometry import HandFeatures, hand_features
-from gestura.domain.gestures import Pose, RulePoseClassifier
-from gestura.domain.hand import Hand, Landmark, TrackingResult
-from gestura.domain.ports import MouseButton, SystemKey
-from gestura.infrastructure.recordings import Recording, latest
+from yeddin.core.paths import data_dir
+from yeddin.core.settings import ControlSettings
+from yeddin.domain.filters import OneEuroFilter
+from yeddin.domain.geometry import HandFeatures, hand_features
+from yeddin.domain.gestures import Pose, RulePoseClassifier
+from yeddin.domain.hand import Hand, Landmark, TrackingResult
+from yeddin.domain.ports import MouseButton, SystemKey
+from yeddin.infrastructure.recordings import Recording, latest
 
 READY = -1
 SMOOTH_WINDOW = 9  # frames (0.3 s at 30 fps) for the drift-free reference signal

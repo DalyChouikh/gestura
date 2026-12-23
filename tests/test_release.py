@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from gestura import __version__
+from yeddin import __version__
 
 ROOT = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location("release_notes", ROOT / "installer" / "release_notes.py")

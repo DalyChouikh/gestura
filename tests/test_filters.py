@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from gestura.domain.filters import Glide, Hysteresis, OneEuroFilter, PointFilter
+from yeddin.domain.filters import Glide, Hysteresis, OneEuroFilter, PointFilter
 
 
 def test_one_euro_constant_signal_is_unchanged():

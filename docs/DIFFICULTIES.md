@@ -1,6 +1,6 @@
 # Difficulties log
 
-Problems that really happened while building Gestura, written down when they happened. This feeds Part 6 of the presentation.
+Problems that really happened while building Yeddin, written down when they happened. Up to version 1.1.1 it was called Gestura, so datasets from then carry that name. This feeds Part 6 of the presentation.
 
 ---
 
@@ -8,7 +8,7 @@ Problems that really happened while building Gestura, written down when they hap
 
 **Problem.** The first real-webcam benchmark printed the camera description with broken characters.
 
-**Observed** (`python -m gestura --benchmark 10 --backend msmf`):
+**Observed** (`python -m yeddin --benchmark 10 --backend msmf`):
 
 ```
 "source": "Camera 0 � 640�480 � 30 fps � MSMF",
@@ -183,12 +183,12 @@ Two left swipes gave no window: the hand left the image for 28% and 48% of the f
 
 ## 2026-12-05 · The LiteRT runtime didn't load on the laptop
 
-**Problem.** The plan was to run the trained models with LiteRT (`ai-edge-litert` 2.4.1), Google's runtime for `.tflite` files. It installed, but failed to load ("DLL load failed"). Its DLLs import `MSVCP140.dll` and `VCRUNTIME140_THREADS.dll` from the Microsoft Visual C++ runtime, which wasn't installed: Windows only had the .NET copies, and Python ships `VCRUNTIME140.dll` alone. Gestura didn't need that runtime until then, because MediaPipe brings its own. Keeping LiteRT would have meant:
+**Problem.** The plan was to run the trained models with LiteRT (`ai-edge-litert` 2.4.1), Google's runtime for `.tflite` files. It installed, but failed to load ("DLL load failed"). Its DLLs import `MSVCP140.dll` and `VCRUNTIME140_THREADS.dll` from the Microsoft Visual C++ runtime, which wasn't installed: Windows only had the .NET copies, and Python ships `VCRUNTIME140.dll` alone. Yeddin didn't need that runtime until then, because MediaPipe brings its own. Keeping LiteRT would have meant:
 - every user installing the Visual C++ runtime, or the `.exe` bundling it;
 - about 43 MB of DLLs;
 - five more libraries to keep free of vulnerabilities.
 
-**Fix.** The models are small (a dense network and a 1-D convolution network) and use five layer types. So the app runs them with NumPy (`gestura/infrastructure/gesture_model.py`), which it already uses, and LiteRT was uninstalled.
+**Fix.** The models are small (a dense network and a 1-D convolution network) and use five layer types. So the app runs them with NumPy (`yeddin/infrastructure/gesture_model.py`), which it already uses, and LiteRT was uninstalled.
 - The notebook saves each model's layers and weights with a self-check: real samples and the outputs Keras gave for them.
 - Loading a model reruns those samples and refuses the model if any output differs from Keras by more than 0.0001.
 - Tests compare the NumPy layers with plain-loop versions written separately. Two deliberately planted bugs (a reversed kernel, padding on the wrong side) were both caught.
@@ -347,7 +347,7 @@ The model trained without the returns fired 19–27 wrong-direction swipes on th
 | Detected swipes that were asked for | 73.4% | 61.8% | 75.3% |
 | Swipes nobody asked for, clean session | 12 | 19 | 11 |
 
-So part of every difference between rounds was chance. The old session's left swipes, for example, were found by one network and not the other. The usual fix is an ensemble: the notebook now trains each model 5 times with different seeds and saves the 5 networks in one file (model format 2), and Gestura averages their answers. The format was checked on real models by merging runs A and B into one file: it passes its self-check and gives the averaged results above. The experiment without the returns was dropped: in both rounds the standard motion model did better.
+So part of every difference between rounds was chance. The old session's left swipes, for example, were found by one network and not the other. The usual fix is an ensemble: the notebook now trains each model 5 times with different seeds and saves the 5 networks in one file (model format 2), and Yeddin averages their answers. The format was checked on real models by merging runs A and B into one file: it passes its self-check and gives the averaged results above. The experiment without the returns was dropped: in both rounds the standard motion model did better.
 
 ## 2026-12-06 · Round 5: five networks per model; what is left is in the oldest sessions
 
@@ -440,7 +440,7 @@ A lower threshold trades one for the other: 0.75 gives 82.1% found and 82.1% ask
 - P1's old session: its left and right swipes were slower. Their rise from 10% to 90% of the distance took 278-552 ms (most over 400); only 5% of training swipes took over 421 ms. They were also larger: wrist travel 1.2-1.8 palm lengths, the most of any training swipe. Replayed 1.3x faster through round 8, 5 of its 7 missed left and right swipes reach 0.92-1.00. Speed changes little for its up and down swipes (0.62-0.83 at every speed).
 - P2's down swipes are wrist flicks: the middle fingertip moves 1.2-1.5 palm lengths, the wrist 0.1-0.2. Round 8 gives 0.00 to two of them at every replay speed. Those two are not unusual in size or speed for P1's training swipes; the models have only seen P1's hands.
 
-**Change.** The notebook trains a second motion model whose augmented copies are replayed 0.6-1.6x as fast (half of the windows of every class, end kept), saved as `gestura_motion_speed.npz` and compared with the usual one on the test recordings.
+**Change.** The notebook trains a second motion model whose augmented copies are replayed 0.6-1.6x as fast (half of the windows of every class, end kept), saved as `yeddin_motion_speed.npz` and compared with the usual one on the test recordings.
 
 **P2's motions session (2026-12-07 08:05), and wrist flicks.** All 74 steps, the hand found in 99-100% of the swipe frames. Its down row holds 9 flicks, but the swipe finder found 5: in 4 of them the knuckle centre rose only 0.04-0.08 of the image, while the fingertips rose 0.18-0.20. Worse, the time between found swipes of a row is trained as `none` (the hand coming back), so those 4 swipes would have been taught as "no swipe". The finder now follows the mean of the four knuckles and the four fingertips. Over every motion recording, it finds all 9, finds the 6 single swipes that were left out as moving too little (3 of them P1's down swipes, which are flicks too), and every other count stays the same; start times move 0 ms at the median (127 ms at the 95th percentile). Before training on it, round 8 found 57 of this session's 70 swipes, all 17 down swipes among them; the misses are 6 of 10 in the left row, 3 of 10 in the right row, the two slow right swipes and 2 others.
 
@@ -499,7 +499,7 @@ P2 also recorded the thumbs up and the index pinches again: the thumb now stands
 
 ## 2026-12-07 · Switch: swipes are made pointing
 
-**Decision.** After both trial sessions passed, swipes are made pointing, and a swipe counts only if the hand held the point just before it (`PoseGate` in `gestura.application.gesture_recognition`: within 1.5 s, a 0.3 s span where the pose model named `point` in 80% of the frames). The app and `tools/evaluate_models.py` use the same class.
+**Decision.** After both trial sessions passed, swipes are made pointing, and a swipe counts only if the hand held the point just before it (`PoseGate` in `yeddin.application.gesture_recognition`: within 1.5 s, a 0.3 s span where the pose model named `point` in 80% of the frames). The app and `tools/evaluate_models.py` use the same class.
 
 **Test set.** The two pointing sessions are now the swipe tests. The open-hand test sessions keep their poses only, and P1's open-hand swipe session is no longer a test: their swipes were made under the older definition. Open-hand swipes are still trained on for now; whether they help or hurt pointing swipes is to be measured once pointing sessions are trained on. The recorder asks for pointing swipes by default and adds a no-swipe step where a pointing hand moves around without swiping: pointing arms the gate, so the swipe model alone has to tell that from a swipe.
 
@@ -931,7 +931,7 @@ Simulated strokes were also tried (0% found by the first rule, 7-43% by the new 
 
 **A flick could jump three slides.** A swipe up or down turned the wheel by three notches. That suits a feed, but a presentation takes each notch as a slide. It now sends Page Down or Page Up, as a presenter's clicker does; "Flick up or down: Scroll" in the settings brings the wheel back.
 
-**Old settings would have hidden the new defaults.** `settings.json` held every value, so whoever had run Gestura before would have kept control off at the start and the old smoothing. It now holds only what differs from the defaults, and an old file loses the values that were just that time's defaults.
+**Old settings would have hidden the new defaults.** `settings.json` held every value, so whoever had run Yeddin before would have kept control off at the start and the old smoothing. It now holds only what differs from the defaults, and an old file loses the values that were just that time's defaults.
 
 **The window froze.** Drawing the new interface with Qt's render thread could stop the app: items painted in Python made that thread wait for Python's lock while the main thread, holding it, waited for the frame. Reproduced with a screenshot, gone with drawing on the main thread.
 

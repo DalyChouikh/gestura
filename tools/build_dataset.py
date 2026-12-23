@@ -1,10 +1,10 @@
 """Builds the training dataset from the recordings listed in dataset/recordings.toml.
 
-    python tools/build_dataset.py                    # -> %LOCALAPPDATA%/Gestura/datasets/gestura-<stamp>.npz
+    python tools/build_dataset.py                    # -> %LOCALAPPDATA%/Yeddin/datasets/yeddin-<stamp>.npz
     python tools/build_dataset.py --out dataset.npz
 
 Only the listed recordings are used, and from each only the listed kinds of segment, so a flawed session can't slip
-in. The inputs are computed by gestura.domain.features, the same code live inference uses. The output is one .npz
+in. The inputs are computed by yeddin.domain.features, the same code live inference uses. The output is one .npz
 for the training notebook; its layout is in docs/DATASET.md.
 """
 
@@ -24,9 +24,9 @@ import numpy as np
 import numpy.typing as npt
 from record_gestures import POSE_LABELS, ROW_SUFFIX, SWIPES
 
-from gestura import __version__
-from gestura.core.paths import data_dir
-from gestura.domain.features import (
+from yeddin import __version__
+from yeddin.core.paths import data_dir
+from yeddin.domain.features import (
     FEATURES_VERSION,
     MOTION_SECONDS,
     MOTION_STEPS,
@@ -34,9 +34,9 @@ from gestura.domain.features import (
     motion_window,
     pose_vector,
 )
-from gestura.domain.hand import FloatArray, Handedness
-from gestura.infrastructure.model_store import sha256_of
-from gestura.infrastructure.recordings import NO_SEGMENT, LabelKind, Recording
+from yeddin.domain.hand import FloatArray, Handedness
+from yeddin.infrastructure.model_store import sha256_of
+from yeddin.infrastructure.recordings import NO_SEGMENT, LabelKind, Recording
 
 MANIFEST = Path(__file__).resolve().parents[1] / "dataset" / "recordings.toml"
 FORMAT = 1
@@ -405,7 +405,7 @@ def main() -> int:
     parser.add_argument("--data", type=Path, default=data_dir(), help="folder the manifest paths are relative to")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
-    out = args.out or data_dir() / "datasets" / f"gestura-{time.strftime('%Y%m%d-%H%M%S')}.npz"
+    out = args.out or data_dir() / "datasets" / f"yeddin-{time.strftime('%Y%m%d-%H%M%S')}.npz"
     try:
         build(load_manifest(args.manifest), args.data, out)
     except (OSError, ValueError, KeyError) as exc:

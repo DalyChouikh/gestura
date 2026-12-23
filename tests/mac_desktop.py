@@ -1,4 +1,4 @@
-"""Gestura's mouse, keys, shortcut and overlay on a real Mac desktop, as another program sees them. Prints JSON.
+"""Yeddin's mouse, keys, shortcut and overlay on a real Mac desktop, as another program sees them. Prints JSON.
 
 test_mac_io.py runs it on its own, because the other tests draw without a screen. It moves the mouse!
 """
@@ -13,10 +13,10 @@ from PySide6.QtCore import QEvent, QEventLoop, QRect, Qt, QTimer
 from PySide6.QtGui import QRasterWindow
 from PySide6.QtWidgets import QApplication
 
-from gestura.domain.ports import ControlNotAllowedError, MouseButton, SystemKey
-from gestura.infrastructure import mac
-from gestura.ui.app import Interface, prepare
-from gestura.ui.backend import Phase
+from yeddin.domain.ports import ControlNotAllowedError, MouseButton, SystemKey
+from yeddin.infrastructure import mac
+from yeddin.ui.app import Interface, prepare
+from yeddin.ui.backend import Phase
 
 
 def wait(ms):
@@ -143,9 +143,9 @@ def main():  # noqa: PLR0915 - one desktop, one visit
     found["shortcut"] = len(pressed)
     shortcut.stop()
 
-    from gestura.application.gesture_control import ControlState, ControlStatus
-    from gestura.core.settings import Settings
-    from gestura.domain.gestures import Pose
+    from yeddin.application.gesture_control import ControlState, ControlStatus
+    from yeddin.core.settings import Settings
+    from yeddin.domain.gestures import Pose
 
     interface = Interface(Settings(), lambda _: None)
     interface.backend._set_phase(Phase.LIVE)

@@ -7,7 +7,7 @@ from collections.abc import Iterable
 import pytest
 from _guided import Gate, Outcome, Step, _Session, _still
 
-from gestura.infrastructure.recordings import NO_SEGMENT
+from yeddin.infrastructure.recordings import NO_SEGMENT
 
 STILL = (0.5, 0.5)
 

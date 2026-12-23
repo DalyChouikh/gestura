@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from gestura.domain.hand import NUM_LANDMARKS, Hand, Handedness, Landmark
+from yeddin.domain.hand import NUM_LANDMARKS, Hand, Handedness, Landmark
 
 L = Landmark
 _MCP_X = {"index": -0.025, "middle": 0.0, "ring": 0.022, "pinky": 0.042}

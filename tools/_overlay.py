@@ -5,7 +5,7 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from gestura.domain.hand import HAND_CONNECTIONS, Hand
+from yeddin.domain.hand import HAND_CONNECTIONS, Hand
 
 BANNER_H = 44
 _WHITE = (255, 255, 255)

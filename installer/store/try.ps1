@@ -8,7 +8,7 @@ $name = (Get-Content installer/store/identity.json -Raw | ConvertFrom-Json).NAME
 
 function Check($what, $ok) {
     if (-not $ok) {
-        $folders = "$env:LOCALAPPDATA\Packages\$name*", "$env:LOCALAPPDATA\Gestura"
+        $folders = "$env:LOCALAPPDATA\Packages\$name*", "$env:LOCALAPPDATA\Yeddin"
         Get-ChildItem $folders -Recurse -Filter *.log -ErrorAction SilentlyContinue | Get-Content -Tail 40
         throw "NOT TRUE: $what"
     }
@@ -19,9 +19,9 @@ function Wait-For($seconds, $condition) {
     while ((Get-Date) -lt $end) { if (& $condition) { return $true }; Start-Sleep -Milliseconds 200 }
     return $false
 }
-function Running { @(Get-Process Gestura -ErrorAction SilentlyContinue) }
+function Running { @(Get-Process Yeddin -ErrorAction SilentlyContinue) }
 # By its name, because the message about a crash is a window too.
-function Shown { @(Running | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -eq "Gestura" }).Count -eq 1 }
+function Shown { @(Running | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -eq "Yeddin" }).Count -eq 1 }
 
 $certificate = New-SelfSignedCertificate -Type Custom -Subject $publisher -KeyUsage DigitalSignature `
     -CertStoreLocation Cert:\CurrentUser\My -TextExtension "2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}"
@@ -32,12 +32,12 @@ Copy-Item $package build/try.msix  # the one for the Store stays unsigned
 & $signtool sign /q /fd SHA256 /sha1 $certificate.Thumbprint build/try.msix
 Check "the package can be signed" ($LASTEXITCODE -eq 0)
 
-$data = "$env:LOCALAPPDATA\Gestura"  # as on a computer that never had Gestura
+$data = "$env:LOCALAPPDATA\Yeddin"  # as on a computer that never had Yeddin
 Remove-Item $data -Recurse -ErrorAction SilentlyContinue
 Add-AppxPackage build/try.msix
 $installed = Get-AppxPackage $name
 Check "it installs" ($null -ne $installed)
-$app = "shell:AppsFolder\$($installed.PackageFamilyName)!Gestura"
+$app = "shell:AppsFolder\$($installed.PackageFamilyName)!Yeddin"
 
 Start-Process $app
 Check "the window opens" (Wait-For 60 { Shown })
@@ -47,8 +47,8 @@ Start-Sleep 3
 [void]$first.CloseMainWindow()
 Check "closing hides the window" (Wait-For 10 { -not (Shown) })
 Start-Sleep 3
-Check "and Gestura stays, beside the clock" (-not $first.HasExited)
-$log = Get-ChildItem "$env:LOCALAPPDATA\Packages\$name*" -Recurse -Filter gestura.log
+Check "and Yeddin stays, beside the clock" (-not $first.HasExited)
+$log = Get-ChildItem "$env:LOCALAPPDATA\Packages\$name*" -Recurse -Filter yeddin.log
 Check "its log is in the package's own folder" ($null -ne $log)
 Start-Process $app
 Check "starting it again shows the first" (Wait-For 30 { Shown })
@@ -59,4 +59,15 @@ Check "it can be removed while it runs" ($null -eq (Get-AppxPackage $name))
 Check "which ends it" (Wait-For 10 { (Running).Count -eq 0 })
 Check "and leaves nothing" (Wait-For 10 { -not (Test-Path "$env:LOCALAPPDATA\Packages\$($installed.PackageFamilyName)") })
 Check "also no settings and no log" (-not (Test-Path $data))
+
+# Somebody who used 1.1.1 or older, called Gestura then, from GitHub.
+New-Item "$env:LOCALAPPDATA\Gestura" -ItemType Directory -Force | Out-Null
+'{"version": 1, "camera": {"zoom": 1.5}}' | Set-Content "$env:LOCALAPPDATA\Gestura\settings.json" -Encoding ascii
+Add-AppxPackage build/try.msix
+Start-Process $app
+Check "it opens beside Gestura's settings" (Wait-For 60 { Shown })
+$taken = Get-ChildItem "$env:LOCALAPPDATA\Packages\$name*", "$data*" -Recurse -Filter settings.json -ErrorAction SilentlyContinue
+$taken | ForEach-Object { Write-Output $_.FullName }
+Check "and takes them over" (@($taken | Where-Object { (Get-Content $_ -Raw) -match "1\.5" }).Count -eq 1)
+Remove-AppxPackage (Get-AppxPackage $name).PackageFullName
 Remove-Item "Cert:\LocalMachine\TrustedPeople\$($certificate.Thumbprint)", "Cert:\CurrentUser\My\$($certificate.Thumbprint)"

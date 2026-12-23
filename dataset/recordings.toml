@@ -1,5 +1,5 @@
-# The recordings behind Gestura's gesture models.
-# Paths are relative to the Gestura data folder, %LOCALAPPDATA%/Gestura (landmarks only, never in the repository).
+# The recordings behind Yeddin's gesture models.
+# Paths are relative to the Yeddin data folder, %LOCALAPPDATA%/Yeddin (landmarks only, never in the repository).
 #
 # [[recording]]: used for training by tools/build_dataset.py. `use` lists which segments to take: "pose" (still
 #   hand shapes) and/or "motion" (swipes, idle, no_swipe, and the pauses between steps).

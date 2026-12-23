@@ -1,8 +1,8 @@
 import pytest
 
-from gestura.domain.geometry import hand_features
-from gestura.domain.gestures import Pose, RulePoseClassifier
 from handmaker import FIST, OPEN, POINT, make_hand
+from yeddin.domain.geometry import hand_features
+from yeddin.domain.gestures import Pose, RulePoseClassifier
 
 
 def test_open_hand_features():

@@ -1,13 +1,13 @@
-"""The swipe rule that looks at the movement (gestura.application.swipes), with a motion model that is told what to
+"""The swipe rule that looks at the movement (yeddin.application.swipes), with a motion model that is told what to
 say. One palm length is 0.09 image heights here (make_hand)."""
 
 import numpy as np
 import pytest
 
-from gestura.application.gesture_recognition import NONE, Recognition
-from gestura.application.swipes import StrokeSwipeDetector
-from gestura.domain.features import MOTION_STEPS, POSE_SIZE
 from handmaker import POINT, make_hand
+from yeddin.application.gesture_recognition import NONE, Recognition
+from yeddin.application.swipes import StrokeSwipeDetector
+from yeddin.domain.features import MOTION_STEPS, POSE_SIZE
 
 FRAME_MS = 33
 PALM = 0.09

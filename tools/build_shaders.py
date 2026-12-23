@@ -1,4 +1,4 @@
-"""Compiles the interface's shaders (src/gestura/ui/qml/shaders) for every graphics API Qt may use.
+"""Compiles the interface's shaders (src/yeddin/ui/qml/shaders) for every graphics API Qt may use.
 
     python tools/build_shaders.py
 
@@ -14,7 +14,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-SHADERS = Path(__file__).resolve().parents[1] / "src" / "gestura" / "ui" / "qml" / "shaders"
+SHADERS = Path(__file__).resolve().parents[1] / "src" / "yeddin" / "ui" / "qml" / "shaders"
 SUMS = SHADERS / "sources.sha256"
 _TARGETS = ("--glsl", "300 es,330", "--hlsl", "50", "--msl", "12")
 

@@ -2,7 +2,7 @@ import hashlib
 
 import pytest
 
-from gestura.infrastructure.model_store import ModelAsset, ModelStoreError, ensure_model, sha256_of
+from yeddin.infrastructure.model_store import ModelAsset, ModelStoreError, ensure_model, sha256_of
 
 PAYLOAD = b"fake model bytes" * 1000
 

@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { clamp, mix, outCubic, spring, inOut } from './engine.js';
 
-const face = async (weight, file) => { const f = new FontFace('Gestura', `url(/fonts/${file})`, { weight }); document.fonts.add(await f.load()); };
+const face = async (weight, file) => { const f = new FontFace('Yeddin', `url(/fonts/${file})`, { weight }); document.fonts.add(await f.load()); };
 await Promise.all([face('400', 'Inter-Regular.ttf'), face('500', 'Inter-Medium.ttf'), face('600', 'Inter-SemiBold.ttf'), face('700', 'Inter-Bold.ttf')]);
-export const font = (c, size, weight = 600, spacing = -0.02) => { c.font = `${weight} ${size}px Gestura`; c.letterSpacing = `${(size * spacing).toFixed(2)}px`; };
+export const font = (c, size, weight = 600, spacing = -0.02) => { c.font = `${weight} ${size}px Yeddin`; c.letterSpacing = `${(size * spacing).toFixed(2)}px`; };
 const picture = (url) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
 export const glyphs = Object.fromEntries(await Promise.all(['point', 'pinch_index', 'open_palm', 'thumbs_up'].map(async (n) => [n, await picture(`/images/hands/${n}.png`)])));
 
@@ -68,7 +68,7 @@ export function arrow(c, x, y, s, press = 0) {
   c.shadowColor = 'rgba(0,0,0,.5)'; c.shadowBlur = 14; c.fillStyle = '#fff'; c.fill(); c.shadowBlur = 0; c.lineWidth = 0.07; c.strokeStyle = '#111'; c.lineJoin = 'round'; c.stroke(); c.restore();
 }
 
-/** Gestura's capsule in the corner of the screen: the hand it sees, and what it did. */
+/** Yeddin's capsule in the corner of the screen: the hand it sees, and what it did. */
 export function capsule(c, w, h, { mode = 'Mouse', did = '', pose = 'point', show = 1, k = 1 }) {
   if (show <= 0) return;
   const accent = mode === 'Mouse' ? '#7ee6bd' : '#8fc3ff', H = 96 * k;

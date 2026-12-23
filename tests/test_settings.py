@@ -1,9 +1,12 @@
 import json
 import logging
+import sys
+from pathlib import Path
 
 import pytest
 
-from gestura.core.settings import CameraBackend, CameraSettings, ControlSettings, Settings, TrackingSettings
+from yeddin.core import paths
+from yeddin.core.settings import CameraBackend, CameraSettings, ControlSettings, Settings, TrackingSettings
 
 
 def test_missing_file_gives_defaults(tmp_path):
@@ -84,3 +87,42 @@ def test_a_file_from_before_versions_gives_way_to_better_defaults(tmp_path):
     assert (control.smoothing_beta, control.pinch_on) == (14.0, 0.18), "chosen values stay"
     path.write_text(json.dumps({"version": 1, "control": {"enabled_on_start": False}}))
     assert not Settings.load(path).control.enabled_on_start, "the switch, turned off, stays off"
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    """The folder that holds a folder for each app, on whichever system this runs."""
+    for name in ("LOCALAPPDATA", "XDG_DATA_HOME", "HOME"):
+        monkeypatch.setenv(name, str(tmp_path))
+    paths.data_dir.cache_clear()
+    yield tmp_path / "Library" / "Application Support" if sys.platform == "darwin" else tmp_path
+    paths.data_dir.cache_clear()
+
+
+def _used_gestura(home):
+    (home / "Gestura" / "recordings").mkdir(parents=True)
+    Settings(camera=CameraSettings(zoom=1.5)).save(home / "Gestura" / "settings.json")
+
+
+def test_settings_from_when_it_was_called_gestura_come_along(home):
+    _used_gestura(home)
+    assert Settings.load(paths.settings_file()).camera.zoom == 1.5
+    assert (home / "Yeddin" / "recordings").is_dir()
+    assert not (home / "Gestura").exists()
+
+
+def test_they_come_along_too_while_gestura_still_runs(home, monkeypatch):
+    _used_gestura(home)
+
+    def refuse(*_):  # as Windows does when a file in the folder is open
+        raise PermissionError
+
+    monkeypatch.setattr(Path, "rename", refuse)
+    assert Settings.load(paths.settings_file()).camera.zoom == 1.5
+
+
+def test_but_only_once(home):
+    (home / "Yeddin").mkdir(parents=True)
+    _used_gestura(home)
+    assert Settings.load(paths.settings_file()).camera.zoom == 1.0
+    assert (home / "Gestura").exists()

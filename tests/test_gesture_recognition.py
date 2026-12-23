@@ -1,14 +1,14 @@
-"""Live recognition (gestura.application.gesture_recognition) with stand-in models whose answers are known."""
+"""Live recognition (yeddin.application.gesture_recognition) with stand-in models whose answers are known."""
 
 from __future__ import annotations
 
 import numpy as np
 import pytest
 
-from gestura.application.gesture_recognition import NONE, PoseGate, PoseRecognizer, Recognition, SwipeDetector
-from gestura.domain.features import MOTION_STEPS, POSE_SIZE
-from gestura.domain.hand import Handedness, Landmark
 from handmaker import FIST, OPEN, make_hand
+from yeddin.application.gesture_recognition import NONE, PoseGate, PoseRecognizer, Recognition, SwipeDetector
+from yeddin.domain.features import MOTION_STEPS, POSE_SIZE
+from yeddin.domain.hand import Handedness, Landmark
 
 FRAME_MS = 33
 

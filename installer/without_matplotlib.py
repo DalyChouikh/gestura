@@ -1,4 +1,4 @@
-"""Runs before the packaged app. MediaPipe imports matplotlib for drawing helpers Gestura never calls; an empty module
+"""Runs before the packaged app. MediaPipe imports matplotlib for drawing helpers Yeddin never calls; an empty module
 in its place saves 30 MB and half a second at the start."""
 
 import sys

@@ -11,8 +11,8 @@ from pathlib import Path
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter
 
-from gestura.ui.hand_shape import draw_hand
-from gestura.ui.items import hand_shapes
+from yeddin.ui.hand_shape import draw_hand
+from yeddin.ui.items import hand_shapes
 
 SIZE = 176  # shown at half of it
 OUT = Path(__file__).resolve().parents[1] / "docs" / "images" / "hands"

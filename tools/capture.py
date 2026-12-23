@@ -7,7 +7,7 @@ coordinates), handedness and confidence. No image is saved.
     python tools/capture.py --script sleep    # fist (sleep gesture) vs pinches and normal use, about 1 minute
     python tools/capture.py --out x.npz
 
-Recordings are saved to %LOCALAPPDATA%\\Gestura\\captures\\ unless --out is given. Esc stops early and keeps the
+Recordings are saved to %LOCALAPPDATA%\\Yeddin\\captures\\ unless --out is given. Esc stops early and keeps the
 finished steps. For training data, use tools/record_gestures.py instead.
 """
 
@@ -20,9 +20,9 @@ from pathlib import Path
 
 from _guided import Step, run_guided
 
-from gestura.core.logging_setup import configure_logging
-from gestura.core.paths import data_dir
-from gestura.infrastructure.recordings import NO_SEGMENT, LabelKind, Segment
+from yeddin.core.logging_setup import configure_logging
+from yeddin.core.paths import data_dir
+from yeddin.infrastructure.recordings import NO_SEGMENT, LabelKind, Segment
 
 READY_S = 3.0
 

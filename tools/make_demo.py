@@ -33,8 +33,8 @@ def draw(args: tuple[int, list[float], tuple[int, int], str, str]) -> None:
     from PySide6.QtGui import QGuiApplication
     from PySide6.QtQml import QQmlApplicationEngine
 
-    from gestura.ui.app import prepare
-    from gestura.ui.items import PaintedHand, hand_shapes
+    from yeddin.ui.app import prepare
+    from yeddin.ui.items import PaintedHand, hand_shapes
 
     prepare()
     app = QGuiApplication([])

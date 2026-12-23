@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from gestura.infrastructure.gesture_model import FORMAT, GestureModel, ModelError
+from yeddin.infrastructure.gesture_model import FORMAT, GestureModel, ModelError
 
 RNG = np.random.default_rng(7)
 

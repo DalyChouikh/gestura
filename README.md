@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="src/gestura/ui/assets/icon.png" width="112" alt="">
+  <img src="src/yeddin/ui/assets/icon.png" width="112" alt="">
 </p>
-<h1 align="center">Gestura</h1>
+<h1 align="center">Yeddin</h1>
 <p align="center">Control your computer with your hand. All it needs is a webcam.</p>
 <p align="center">
-  <a href="https://github.com/DalyChouikh/gestura/releases/latest"><b>Download for Windows</b></a>
+  <a href="https://github.com/DalyChouikh/yeddin/releases/latest"><b>Download for Windows</b></a>
   &nbsp;·&nbsp; <a href="#linux-and-macos">Linux and macOS</a>
   &nbsp;·&nbsp; <a href="#your-first-minute">Your first minute</a>
   &nbsp;·&nbsp; <a href="#how-well-it-works">How well it works</a>
@@ -12,7 +12,9 @@
 
 ![A glass hand points, pinches, scrolls and turns a slide, and the screen beside it follows](docs/images/demo.gif)
 
-One cold evening I wanted to use my computer without taking my hands out from under the blanket. In VR you move your hand and the cursor follows. Gestura does that with the webcam you already have.
+One cold evening I wanted to use my computer without taking my hands out from under the blanket. In VR you move your hand and the cursor follows. Yeddin does that with the webcam you already have.
+
+*Yeddin* (يدين) is Tunisian for *hands*. Up to version 1.1.1 the app was called Gestura.
 
 <p align="center">
   <a href="https://github.com/user-attachments/assets/02e6046e-c503-4a75-ba5a-78b9481c4617"><img src="docs/images/trailer.jpg" alt="The trailer: somebody wrapped in a yellow quilt, one hand out"></a>
@@ -31,12 +33,12 @@ One cold evening I wanted to use my computer without taking my hands out from un
 | <img src="docs/images/hands/open_palm.png" width="56" alt=""> | **Open hand**, held | Changes to swipe mode | Changes to mouse mode |
 | <img src="docs/images/hands/fist.png" width="56" alt=""> | **Fist**, held | Sleeps, so you can talk with your hands | Sleeps |
 
-Gestura starts asleep. Holding up an open hand wakes it.
+Yeddin starts asleep. Holding up an open hand wakes it.
 
 ## Who it is for
 
 - **Presenters and teachers.** Turn slides from anywhere in the room, with nothing to hold.
-- **People for whom a mouse is hard to hold.** Moving the arm and pinching replaces gripping and pressing. It takes one hand that can point and pinch. I haven't yet tested it with people who have a disability, so if you try it, [tell me](https://github.com/DalyChouikh/gestura/issues) what got in the way.
+- **People for whom a mouse is hard to hold.** Moving the arm and pinching replaces gripping and pressing. It takes one hand that can point and pinch. I haven't yet tested it with people who have a disability, so if you try it, [tell me](https://github.com/DalyChouikh/yeddin/issues) what got in the way.
 - **Busy, wet or dirty hands.** A recipe while you knead, a manual while you repair, a protocol while you work in the lab.
 - **The sofa and the bed.** The computer plays a film over there, and you are over here.
 - **Musicians.** Turn the page of a score with a flick, without reaching for a key.
@@ -44,14 +46,14 @@ Gestura starts asleep. Holding up an open hand wakes it.
 
 ## Your first minute
 
-1. [Download](https://github.com/DalyChouikh/gestura/releases/latest) the setup and run it. It needs Windows 10 or 11 and no administrator rights. There is also a zip that runs without installing.
+1. [Download](https://github.com/DalyChouikh/yeddin/releases/latest) the setup and run it. It needs Windows 10 or 11 and no administrator rights. There is also a zip that runs without installing.
 2. Press **Start**.
 3. Hold up an **open hand** until the ring closes. A green light runs along the edge of your screen.
 4. **Point**, and move your whole hand.
 
-The app isn't signed with a paid certificate, so Windows may say *Windows protected your PC*. Choose **More info**, then **Run anyway**. To check first that the file was built by this repository, run `gh attestation verify Gestura-1.1.1-setup.exe --repo DalyChouikh/gestura`.
+The app isn't signed with a paid certificate, so Windows may say *Windows protected your PC*. Choose **More info**, then **Run anyway**. To check first that the file was built by this repository, run `gh attestation verify Yeddin-1.2.0-setup.exe --repo DalyChouikh/yeddin`.
 
-**Ctrl+Alt+G** switches control off and on from any app. **Closing the window** leaves Gestura running beside the clock: click its icon to open it, right-click it to quit. If you'd rather have the X quit, choose that in the settings, under Close button.
+**Ctrl+Alt+G** switches control off and on from any app. **Closing the window** leaves Yeddin running beside the clock: click its icon to open it, right-click it to quit. If you'd rather have the X quit, choose that in the settings, under Close button.
 
 **It works best** with light on your hand rather than behind it, and your whole hand in the picture. Sitting far from the camera? Raise **Zoom** in the settings. Does your arm get tired? Lower **Reach**, and smaller movements will cross the screen.
 
@@ -60,26 +62,26 @@ The app isn't signed with a paid certificate, so Windows may say *Windows protec
 
 ## Linux and macOS
 
-Both are new in 1.1.0. If something doesn't work, [tell me](https://github.com/DalyChouikh/gestura/issues). The files are on the [release page](https://github.com/DalyChouikh/gestura/releases/latest).
+Both are new in 1.1.0. If something doesn't work, [tell me](https://github.com/DalyChouikh/yeddin/issues). The files are on the [release page](https://github.com/DalyChouikh/yeddin/releases/latest).
 
-**Macs with an Apple chip, macOS 15 or newer.** Open the `.dmg` and drag Gestura into Applications. The app isn't signed with a paid certificate, so macOS refuses to open it at first: go to System Settings, **Privacy & Security**, scroll down and choose **Open Anyway**. When you press Start, macOS asks for the camera, then for **Accessibility**, which is what lets an app move the mouse.
+**Macs with an Apple chip, macOS 15 or newer.** Open the `.dmg` and drag Yeddin into Applications. The app isn't signed with a paid certificate, so macOS refuses to open it at first: go to System Settings, **Privacy & Security**, scroll down and choose **Open Anyway**. When you press Start, macOS asks for the camera, then for **Accessibility**, which is what lets an app move the mouse.
 
-**Ubuntu, Debian, Mint.** Install the `.deb` with a double click, or with `sudo apt install ./Gestura-*.deb`.
+**Ubuntu, Debian, Mint.** Install the `.deb` with a double click, or with `sudo apt install ./Yeddin-*.deb`.
 
-**Arch, Fedora and other Linux systems (x64).** Unpack the `.tar.gz` and start `Gestura` in it. On Arch, first make sure that the libraries it uses are there:
+**Arch, Fedora and other Linux systems (x64).** Unpack the `.tar.gz` and start `Yeddin` in it. On Arch, first make sure that the libraries it uses are there:
 
 ```bash
 sudo pacman -S --needed mesa libglvnd libxtst libxrandr libxi libxrender wayland xorg-xwayland fontconfig freetype2 dbus glib2
 ```
 
-On a Wayland desktop, Gestura asks for an administrator's password once, so that it may move the mouse. If no question appears, as on Hyprland or Sway without a polkit agent, run these two and restart the computer:
+On a Wayland desktop, Yeddin asks for an administrator's password once, so that it may move the mouse. If no question appears, as on Hyprland or Sway without a polkit agent, run these two and restart the computer:
 
 ```bash
-echo 'KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"' | sudo tee /etc/udev/rules.d/70-gestura.rules
+echo 'KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"' | sudo tee /etc/udev/rules.d/70-yeddin.rules
 ```
 
 ```bash
-echo uinput | sudo tee /etc/modules-load.d/gestura.conf
+echo uinput | sudo tee /etc/modules-load.d/yeddin.conf
 ```
 
 On Linux, Ctrl+Alt+G works on X11 only, and where the desktop has no place for the icon (GNOME without its AppIndicator extension), closing the window quits.
@@ -109,9 +111,9 @@ Every decision came from a measurement, including the ones that failed: read the
 
 ## Licence
 
-Gestura is free for every noncommercial use: at home, for hobby and study, and in schools, charities and public institutions. You may also read the code, change it and pass it on for such uses. The [PolyForm Noncommercial License](LICENSE.md) says so in full, and it covers every version so far.
+Yeddin is free for every noncommercial use: at home, for hobby and study, and in schools, charities and public institutions. You may also read the code, change it and pass it on for such uses. The [PolyForm Noncommercial License](LICENSE.md) says so in full, and it covers every version so far.
 
-For work in a company, or in a product you sell, [ask me first](https://github.com/DalyChouikh/gestura/issues). If you send me a change to the code, you agree that I may also offer it under other terms.
+For work in a company, or in a product you sell, [ask me first](https://github.com/DalyChouikh/yeddin/issues). If you send me a change to the code, you agree that I may also offer it under other terms.
 
 ## Made by
 

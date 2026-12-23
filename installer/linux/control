@@ -1,16 +1,18 @@
-Package: gestura
+Package: yeddin
 Version: @VERSION@
 Architecture: amd64
 Maintainer: Mohamed Ali CHOUIKH <DalyChouikh@users.noreply.github.com>
 Installed-Size: @SIZE@
 Section: utils
 Priority: optional
-Homepage: https://github.com/DalyChouikh/gestura
+Homepage: https://github.com/DalyChouikh/yeddin
 Depends: libc6 (>= 2.34), libdbus-1-3, libdrm2, libegl1, libfontconfig1, libfreetype6, libgbm1, libgcc-s1, libgl1,
  libgles2, libglib2.0-0t64 | libglib2.0-0, libstdc++6 (>= 12), libwayland-client0, libwayland-cursor0, libwayland-egl1,
  libx11-6, libx11-xcb1, libxcb-glx0, libxcb1, libxext6, libxi6, libxrandr2, libxrender1, libxtst6, zlib1g
 Recommends: pkexec, xwayland
+Conflicts: gestura
+Replaces: gestura
 Description: Control your computer with your hand
- Gestura moves the cursor, clicks, scrolls, changes slides, tracks and the
+ Yeddin moves the cursor, clicks, scrolls, changes slides, tracks and the
  volume with hand gestures in front of a webcam. Everything runs on your
  computer: no account, no upload, no recording.

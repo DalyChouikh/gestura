@@ -1,12 +1,12 @@
-"""The cursor between two camera frames (gestura.infrastructure.smooth_pointer)."""
+"""The cursor between two camera frames (yeddin.infrastructure.smooth_pointer)."""
 
 import time
 
 import pytest
 
-from gestura.domain.ports import MouseButton
-from gestura.infrastructure.smooth_pointer import SmoothPointer
 from test_mouse_control import RecordingPointer
+from yeddin.domain.ports import MouseButton
+from yeddin.infrastructure.smooth_pointer import SmoothPointer
 
 
 def moves(pointer):

@@ -1,6 +1,6 @@
 """Replays the [[test]] recordings of dataset/recordings.toml through the trained models, the way the app runs them.
 
-    python tools/evaluate_models.py                      # models from %LOCALAPPDATA%/Gestura/models
+    python tools/evaluate_models.py                      # models from %LOCALAPPDATA%/Yeddin/models
     python tools/evaluate_models.py --models D:/Downloads --json report.json
 
 Test recordings are never trained on, so these numbers say how the models do on data they haven't seen:
@@ -32,7 +32,7 @@ import numpy as np
 from build_dataset import MANIFEST, held_before_swipe, in_view, is_skipped, pose_label, swipe_extents
 from record_gestures import ROW_SUFFIX
 
-from gestura.application.gesture_recognition import (
+from yeddin.application.gesture_recognition import (
     OPPOSITE_MS,
     SETTLE_MS,
     SWIPE_POSES,
@@ -42,12 +42,12 @@ from gestura.application.gesture_recognition import (
     Recognition,
     SwipeDetector,
 )
-from gestura.application.swipes import StrokeSwipeDetector
-from gestura.core.paths import data_dir
-from gestura.domain.geometry import hand_features
-from gestura.domain.gestures import Pose, RulePoseClassifier
-from gestura.infrastructure.gesture_model import GestureModel, ModelError
-from gestura.infrastructure.recordings import DISCARDED, NO_SEGMENT, Recording
+from yeddin.application.swipes import StrokeSwipeDetector
+from yeddin.core.paths import data_dir
+from yeddin.domain.geometry import hand_features
+from yeddin.domain.gestures import Pose, RulePoseClassifier
+from yeddin.infrastructure.gesture_model import GestureModel, ModelError
+from yeddin.infrastructure.recordings import DISCARDED, NO_SEGMENT, Recording
 
 KINDS = ("pose", "motion", "natural")
 _RULE_NAMES = {Pose.OPEN_PALM: "open_palm", Pose.FIST: "fist", Pose.POINT: "point"}
@@ -287,15 +287,15 @@ def evaluate(
     target: float = TARGET,
     rule: str = "model",
 ) -> dict[str, Any]:
-    """``rule``: "stroke" is the app's (``gestura.application.swipes``), which has no use for the threshold, cooldown,
+    """``rule``: "stroke" is the app's (``yeddin.application.swipes``), which has no use for the threshold, cooldown,
     opposite and settle values; "model" is the first one, which they describe.
     ``gate``: the poses, one of which held before a swipe makes it count (None: any), named at ``gate_confidence``
     or more, for ``gate_hold_ms``, still (``gate_still``) if given; the gate stays open ``gate_keep_ms`` after a swipe
     (``PoseGate``). ``settle_ms``: a swipe is held that long to catch a wind-up (``SwipeDetector``); a held swipe is
     scored where its movement was made. The hand held before pointing swipes is scored right when named one of them
     (``SWIPE_POSES`` without a gate)."""
-    pose_model = GestureModel.load(models / "gestura_pose.npz")
-    motion_model = GestureModel.load(models / "gestura_motion.npz")
+    pose_model = GestureModel.load(models / "yeddin_pose.npz")
+    motion_model = GestureModel.load(models / "yeddin_motion.npz")
     for model in (pose_model, motion_model):  # a model trained on an older dataset than meant was caught here once
         print(
             f"{model.name}: trained {model.meta.get('created')} on {model.meta.get('dataset')},",
@@ -390,7 +390,7 @@ def evaluate(
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--models", type=Path, default=data_dir() / "models", help="folder with gestura_*.npz")
+    parser.add_argument("--models", type=Path, default=data_dir() / "models", help="folder with yeddin_*.npz")
     parser.add_argument("--manifest", type=Path, default=MANIFEST)
     parser.add_argument("--data", type=Path, default=data_dir(), help="folder the manifest paths are relative to")
     parser.add_argument(

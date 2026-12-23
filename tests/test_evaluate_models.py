@@ -8,11 +8,11 @@ from typing import Any
 import pytest
 from evaluate_models import HELD, against_target, evaluate_motion, evaluate_natural, evaluate_poses, load_tests
 
-from gestura.application.gesture_recognition import PoseRecognizer, Recognition
-from gestura.domain.hand import Handedness, TrackingResult
-from gestura.infrastructure.recordings import DISCARDED, LabelKind, Recording, RecordingWriter, Segment
 from test_build_dataset import PAUSE_S, ROW_SWIPES, _record, _record_row
 from test_gesture_recognition import _PoseModel
+from yeddin.application.gesture_recognition import PoseRecognizer, Recognition
+from yeddin.domain.hand import Handedness, TrackingResult
+from yeddin.infrastructure.recordings import DISCARDED, LabelKind, Recording, RecordingWriter, Segment
 
 
 def _time_in(rec: Recording, segment: int, offset_ms: int = 500) -> int:

@@ -3,13 +3,13 @@ requires = ["setuptools>=80"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "gestura"
+name = "yeddin"
 dynamic = ["version"]
 description = "Control your computer with hand gestures from a webcam."
 readme = "README.md"
 requires-python = ">=3.12"
 license = "PolyForm-Noncommercial-1.0.0"
-license-files = ["LICENSE.md", "src/gestura/ui/assets/fonts/Inter-LICENSE.txt"]
+license-files = ["LICENSE.md", "src/yeddin/ui/assets/fonts/Inter-LICENSE.txt"]
 authors = [{ name = "Mohamed Ali CHOUIKH" }]
 dependencies = [
     "mediapipe>=1.3,<2",
@@ -21,17 +21,17 @@ dependencies = [
 dev = ["pytest>=9.2", "ruff>=0.17", "mypy>=2.4", "pip-audit"]
 
 [project.gui-scripts]
-gestura = "gestura.__main__:main"
+yeddin = "yeddin.__main__:main"
 
 [tool.setuptools.dynamic]
-version = { attr = "gestura.__version__" }
+version = { attr = "yeddin.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-gestura = [
-    "models/*.npz", "models/*.json",  # the trained gesture models (gestura.infrastructure.bundled_models)
+yeddin = [
+    "models/*.npz", "models/*.json",  # the trained gesture models (yeddin.infrastructure.bundled_models)
     "ui/assets/*", "ui/assets/fonts/*", "ui/qml/*", "ui/qml/shaders/*.qsb",
 ]
 
@@ -52,7 +52,7 @@ ignore = ["PLR2004", "PLR0913", "PLC0415"]  # PLC0415: heavy imports are deferre
 allowed-confusables = ["×", "–"]  # deliberate typography in UI strings
 
 [tool.ruff.lint.per-file-ignores]
-"src/gestura/ui/*" = ["N802", "N815"]  # Qt and QML names: camelCase
+"src/yeddin/ui/*" = ["N802", "N815"]  # Qt and QML names: camelCase
 "tests/*" = ["S101", "PLR2004", "N", "PT011"]
 "tools/trailer/*" = ["PLR0912", "PLR0915"]  # a score is long
 "notebooks/*" = ["S101", "S108"]  # asserts stop a notebook run early; /tmp is the Colab VM's own
@@ -60,7 +60,7 @@ allowed-confusables = ["×", "–"]  # deliberate typography in UI strings
 [tool.mypy]
 python_version = "3.12"
 strict = true
-packages = ["gestura"]
+packages = ["yeddin"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]

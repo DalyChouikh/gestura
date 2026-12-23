@@ -28,7 +28,7 @@ def draw(args: tuple[list[int], tuple[int, int], str, str]) -> None:
     from PySide6.QtGui import QGuiApplication
     from PySide6.QtQml import QQmlApplicationEngine
 
-    from gestura.ui.app import prepare
+    from yeddin.ui.app import prepare
 
     prepare()
     app = QGuiApplication([])

@@ -1,4 +1,4 @@
-"""Gestura as its own process, for test_closing.py: python app_process.py WHAT, with a camera that shows nothing.
+"""Yeddin as its own process, for test_closing.py: python app_process.py WHAT, with a camera that shows nothing.
 
 WHAT is a list of words: "camera" turns it on, "stuck" makes its driver hang, "tray" pretends there is a place for the
 icon (without a screen there is none), "quit" chooses Quit for the close button. Then the window is closed as its X
@@ -12,11 +12,11 @@ import time
 import numpy as np
 from PySide6.QtCore import QCoreApplication, QEvent, QTimer
 
-import gestura.infrastructure.camera as camera_module
-from gestura.core.paths import settings_file
-from gestura.core.settings import InterfaceSettings, Settings
-from gestura.infrastructure.no_output import NullKeys, NullPointer
-from gestura.ui import app as app_module
+import yeddin.infrastructure.camera as camera_module
+from yeddin.core.paths import settings_file
+from yeddin.core.settings import InterfaceSettings, Settings
+from yeddin.infrastructure.no_output import NullKeys, NullPointer
+from yeddin.ui import app as app_module
 
 WHAT = set(sys.argv[1:])
 
@@ -77,9 +77,9 @@ class Interface(app_module.Interface):
 camera_module.OpenCVCamera = Camera
 app_module.Interface = Interface
 if __name__ == "__main__":
-    import gestura.bootstrap
+    import yeddin.bootstrap
 
-    gestura.bootstrap.build_pointer, gestura.bootstrap.build_keys = NullPointer, NullKeys
+    yeddin.bootstrap.build_pointer, yeddin.bootstrap.build_keys = NullPointer, NullKeys
     settings = Settings(interface=InterfaceSettings(stay_when_closed="quit" not in WHAT))
     code = app_module.run_gui(settings, settings_file())
     say(f"run_gui ended with {code}")

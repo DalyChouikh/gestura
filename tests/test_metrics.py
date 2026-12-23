@@ -1,6 +1,6 @@
 import pytest
 
-from gestura.core.metrics import Ema, RateMeter
+from yeddin.core.metrics import Ema, RateMeter
 
 
 def test_ema_first_sample_initialises():

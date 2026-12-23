@@ -26,16 +26,16 @@ import cv2
 import numpy as np
 from _overlay import draw_banner, draw_cue, draw_hands, draw_region, draw_warning
 
-from gestura.application.engine import FrameResult, TrackingEngine
-from gestura.application.mouse_control import knuckle_centre, region_in_image
-from gestura.bootstrap import build_engine
-from gestura.core.paths import settings_file
-from gestura.core.settings import Settings
-from gestura.domain.hand import Hand
-from gestura.domain.ports import FrameSourceError
-from gestura.infrastructure.recordings import NO_SEGMENT, Recording, RecordingWriter, Segment, summarize
+from yeddin.application.engine import FrameResult, TrackingEngine
+from yeddin.application.mouse_control import knuckle_centre, region_in_image
+from yeddin.bootstrap import build_engine
+from yeddin.core.paths import settings_file
+from yeddin.core.settings import Settings
+from yeddin.domain.hand import Hand
+from yeddin.domain.ports import FrameSourceError
+from yeddin.infrastructure.recordings import NO_SEGMENT, Recording, RecordingWriter, Segment, summarize
 
-WINDOW = "Gestura recording"
+WINDOW = "Yeddin recording"
 KEYS_HELP = "Space start | R redo | Esc stop"
 ESC, SPACE = 27, 32
 REDO_KEYS = (ord("r"), ord("R"))
@@ -201,7 +201,7 @@ def run_guided(
             session = _Session(engine, writer, settings, steps)
             complete = session.run()
     except FrameSourceError as exc:
-        print(f"Camera problem: {exc}. Close Gestura or any other app using the camera, then try again.")
+        print(f"Camera problem: {exc}. Close Yeddin or any other app using the camera, then try again.")
         return 2
     finally:
         cv2.destroyAllWindows()

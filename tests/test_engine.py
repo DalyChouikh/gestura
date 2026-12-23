@@ -1,9 +1,9 @@
 import numpy as np
 import pytest
 
-from gestura.application.engine import MAX_CONSECUTIVE_MISSES, TrackingEngine, to_rgb, zoomed
-from gestura.domain.hand import NUM_LANDMARKS, Hand, Handedness
-from gestura.domain.ports import FrameSourceError
+from yeddin.application.engine import MAX_CONSECUTIVE_MISSES, TrackingEngine, to_rgb, zoomed
+from yeddin.domain.hand import NUM_LANDMARKS, Hand, Handedness
+from yeddin.domain.ports import FrameSourceError
 
 
 class FakeSource:

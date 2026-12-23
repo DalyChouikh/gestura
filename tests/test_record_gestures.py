@@ -16,7 +16,7 @@ from record_gestures import (
     build,
 )
 
-from gestura.infrastructure.recordings import NO_SEGMENT, LabelKind
+from yeddin.infrastructure.recordings import NO_SEGMENT, LabelKind
 
 
 def test_a_full_session_has_every_pose_then_the_motions() -> None:

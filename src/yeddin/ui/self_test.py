@@ -1,0 +1,135 @@
+"""``yeddin --self-test FOLDER``: starts everything but the camera and the mouse, and writes pictures of the windows.
+
+It is how the build checks the packaged app, where a missing file only shows when something first needs it.
+"""
+
+from __future__ import annotations
+
+import faulthandler
+import logging
+import sys
+from pathlib import Path
+from typing import override
+
+import numpy as np
+from PySide6.QtCore import QEventLoop, QTimer
+from PySide6.QtGui import QFont, QFontDatabase, QFontMetricsF
+from PySide6.QtWidgets import QApplication
+
+from yeddin.application.engine import FrameResult
+from yeddin.application.gesture_control import ControlState, ControlStatus
+from yeddin.application.session import SessionFrame
+from yeddin.core.settings import Settings
+from yeddin.domain.gestures import Pose
+from yeddin.domain.hand import TrackingResult
+from yeddin.ui.app import Interface, prepare
+from yeddin.ui.backend import Phase
+from yeddin.ui.worker import FramePacket, to_qimage
+
+log = logging.getLogger(__name__)
+
+FONT = "Yeddin Text"  # Inter, see Theme.qml
+SIZE = (960, 640)  # so that the pictures can be compared between computers
+PATIENCE_S = 60  # the whole test takes about 10 s
+
+
+class _Problems(logging.Handler):
+    def __init__(self) -> None:
+        super().__init__(logging.WARNING)
+        self.found: list[str] = []
+
+    @override
+    def emit(self, record: logging.LogRecord) -> None:
+        self.found.append(record.getMessage())
+
+
+def _wait(ms: int) -> None:
+    loop = QEventLoop()
+    QTimer.singleShot(ms, loop.quit)
+    loop.exec()
+
+
+def _track(settings: Settings) -> FramePacket:
+    """A frame through the whole chain: the hand model, the trained models, the controller (which finds no hand)."""
+    from yeddin.bootstrap import build_controller, build_tracker
+    from yeddin.infrastructure.no_output import NullKeys, NullPointer
+
+    yy, xx = np.mgrid[0:720, 0:1280]
+    image = np.stack([40 + xx // 12, 60 + yy // 8, 90 + (xx + yy) // 20], axis=-1).astype(np.uint8)
+    tracker = build_tracker(settings)
+    try:
+        hands = tracker.detect(image, 1)
+    finally:
+        tracker.close()
+    controller = build_controller(settings, NullPointer(), NullKeys())
+    controller.update(TrackingResult(1, hands, 0.0))
+    controller.close()
+    shown = ControlStatus(ControlState.MOUSE, Pose.POINT, action="Volume up", anchor=(0.45, 0.5))
+    return FramePacket(
+        to_qimage(image), SessionFrame(FrameResult(image, TrackingResult(1, hands, 0.0), 0.0, 0.0), shown)
+    )
+
+
+def _check_fonts() -> None:
+    """The interface's own font has to be there, in weights that differ."""
+    widths = []
+    for weight in (QFont.Weight.Normal, QFont.Weight.Medium, QFont.Weight.DemiBold, QFont.Weight.Bold):
+        font = QFont(FONT)
+        font.setPixelSize(40)
+        font.setWeight(weight)
+        widths.append(QFontMetricsF(font).horizontalAdvance("Open your hand to begin"))
+    if FONT not in QFontDatabase.families() or widths != sorted(set(widths)):
+        log.warning("the font %s isn't right: widths %s", FONT, widths)
+
+
+def run_self_test(folder: Path) -> int:
+    folder.mkdir(parents=True, exist_ok=True)
+    stuck = (folder / "stuck.txt").open("w", encoding="utf-8")
+    faulthandler.dump_traceback_later(PATIENCE_S, exit=True, file=stuck)  # where every thread is, if it hangs
+
+    def step(name: str) -> None:
+        with (folder / "steps.txt").open("a", encoding="utf-8") as steps:
+            steps.write(f"{name}\n")
+
+    step("begin")
+    problems = _Problems()
+    logging.getLogger().addHandler(problems)
+    prepare()
+    app = QApplication(sys.argv[:1])
+    settings = Settings()
+    packet = _track(settings)
+    step("tracked")
+    interface = Interface(settings, lambda _: None)
+    interface.backend.has_tray = lambda: True  # so that the pictures show the same settings everywhere
+    window, screen = interface.window, app.primaryScreen()
+    window.resize(*SIZE)
+
+    def picture(name: str) -> None:
+        window.grabWindow().save(str(folder / f"{name}.png"))
+        step(name)
+
+    _wait(1500)
+    _check_fonts()
+    picture("start")
+    interface.backend.optionsChanged.emit()
+    window.setProperty("sheet", "settings")
+    _wait(2000)
+    picture("settings")
+    window.setProperty("sheet", "")
+    interface.backend._set_phase(Phase.STARTING)
+    interface.backend.show(packet)
+    _wait(1500)
+    picture("live")
+    window.showMinimized()
+    _wait(1200)
+    screen.grabWindow(0).save(str(folder / "desktop.png"))
+    step("desktop")
+    interface.close()
+    step("closed")
+    logging.getLogger().removeHandler(problems)  # or reporting a problem would count as another one
+    for message in problems.found:
+        log.error("self-test: %s", message)
+    (folder / "result.txt").write_text("\n".join(problems.found) or "ok\n", encoding="utf-8")
+    faulthandler.cancel_dump_traceback_later()
+    stuck.close()
+    return 1 if problems.found else 0

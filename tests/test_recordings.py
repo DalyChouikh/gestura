@@ -3,8 +3,9 @@ import json
 import numpy as np
 import pytest
 
-from gestura.domain.hand import Handedness, TrackingResult
-from gestura.infrastructure.recordings import (
+from handmaker import FIST, OPEN, make_hand
+from yeddin.domain.hand import Handedness, TrackingResult
+from yeddin.infrastructure.recordings import (
     DISCARDED,
     NO_SEGMENT,
     LabelKind,
@@ -13,7 +14,6 @@ from gestura.infrastructure.recordings import (
     Segment,
     summarize,
 )
-from handmaker import FIST, OPEN, make_hand
 
 SEGMENTS = (
     Segment("open_palm/move", "open_palm", LabelKind.POSE, 4.0, "Open palm, move it"),

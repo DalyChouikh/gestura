@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          pattern: Gestura-*
+          pattern: Yeddin-*
           merge-multiple: true
           path: dist
       - uses: actions/attest-build-provenance@v4
@@ -41,7 +41,7 @@ jobs:
       - run: |
           (cd dist && sha256sum * > /tmp/SHA256SUMS.txt && mv /tmp/SHA256SUMS.txt .)
           python3 installer/release_notes.py "$GITHUB_REF_NAME" > notes.md
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Gestura ${GITHUB_REF_NAME#v}" \
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Yeddin ${GITHUB_REF_NAME#v}" \
             --notes-file notes.md ${{ contains(github.ref_name, '-') && '--prerelease' || '' }} dist/*
         env:
           GH_TOKEN: ${{ github.token }}

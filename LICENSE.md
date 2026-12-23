@@ -1,4 +1,4 @@
-Required Notice: Copyright 2026 Mohamed Ali CHOUIKH (https://github.com/DalyChouikh/gestura)
+Required Notice: Copyright 2026 Mohamed Ali CHOUIKH (https://github.com/DalyChouikh/yeddin)
 
 # PolyForm Noncommercial License 1.0.0
 

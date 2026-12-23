@@ -1,4 +1,4 @@
-"""Renders the app's icon with the interface's own glass and hand: assets/icon.png and assets/gestura.ico.
+"""Renders the app's icon with the interface's own glass and hand: assets/icon.png and assets/yeddin.ico.
 
     python tools/build_icon.py
 
@@ -16,15 +16,15 @@ from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPainterPat
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
 
-from gestura.ui.app import UI, prepare
-from gestura.ui.hand_shape import draw_hand
-from gestura.ui.items import hand_shapes
+from yeddin.ui.app import UI, prepare
+from yeddin.ui.hand_shape import draw_hand
+from yeddin.ui.items import hand_shapes
 
 SIZE = 512
 FLAT_BELOW = 64
 QML = """
 import QtQuick
-import Gestura
+import Yeddin
 Window {
     id: root
     width: %(size)d; height: %(size)d; visible: true; color: "black"
@@ -148,7 +148,7 @@ def main() -> int:
         return flat(size) if size < FLAT_BELOW else glass.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatio, smooth)
 
     glass.save(str(UI / "assets" / "icon.png"))
-    (UI / "assets" / "gestura.ico").write_bytes(ico([at(s) for s in (16, 20, 24, 32, 40, 48, 64, 128, 256)]))
+    (UI / "assets" / "yeddin.ico").write_bytes(ico([at(s) for s in (16, 20, 24, 32, 40, 48, 64, 128, 256)]))
     del window, engine
     return 0
 

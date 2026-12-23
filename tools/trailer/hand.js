@@ -1,4 +1,4 @@
-// A hand around the 21 points that Gestura itself knows for each pose (src/gestura/ui/assets/hands.json).
+// A hand around the 21 points that Yeddin itself knows for each pose (src/yeddin/ui/assets/hands.json).
 import * as THREE from 'three';
 import { sculpt, rod, ball, join, blend, rgb } from './sculpt.js';
 import { clay } from './clay.js';

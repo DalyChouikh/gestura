@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from gestura.domain.hand import FINGERTIPS, HAND_CONNECTIONS, NUM_LANDMARKS, Hand, Handedness, Landmark
+from yeddin.domain.hand import FINGERTIPS, HAND_CONNECTIONS, NUM_LANDMARKS, Hand, Handedness, Landmark
 
 
 def test_landmark_enum_covers_all_points():

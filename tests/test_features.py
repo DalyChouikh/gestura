@@ -1,11 +1,12 @@
-"""Model inputs (gestura.domain.features): independent of hand position and size, mirrored as documented."""
+"""Model inputs (yeddin.domain.features): independent of hand position and size, mirrored as documented."""
 
 from __future__ import annotations
 
 import numpy as np
 import pytest
 
-from gestura.domain.features import (
+from handmaker import OPEN, make_hand
+from yeddin.domain.features import (
     MOTION_SECONDS,
     MOTION_STEPS,
     POSE_SIZE,
@@ -13,8 +14,7 @@ from gestura.domain.features import (
     pose_vector,
     view_points,
 )
-from gestura.domain.hand import Handedness, Landmark
-from handmaker import OPEN, make_hand
+from yeddin.domain.hand import Handedness, Landmark
 
 RIGHT = Handedness.RIGHT
 

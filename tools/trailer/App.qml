@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Effects
-import Gestura
-import "../../src/gestura/ui/qml"
+import Yeddin
+import "../../src/yeddin/ui/qml"
 
 // The two parts of the trailer that show the real thing: the app's window, and the last card. Everything is a function
 // of `t`, in the film's seconds, so tools/make_trailer.py can draw it frame by frame.
@@ -33,7 +33,7 @@ Window {
         light: Qt.vector2d(-0.5 + 0.25 * Math.sin(film.t * 0.6), -0.85)
         ShaderEffect {
             anchors.fill: parent
-            fragmentShader: "../../src/gestura/ui/qml/shaders/ridges.frag.qsb"
+            fragmentShader: "../../src/yeddin/ui/qml/shaders/ridges.frag.qsb"
             property vector2d size: Qt.vector2d(width / film.u / 1.7, height / film.u / 1.7)
             property vector2d light: stage.light
             property color one: film.last ? Theme.mouse : "#a24bff"
@@ -113,14 +113,14 @@ Window {
         width: parent.width; height: 640 * film.u
         Image {
             anchors.horizontalCenter: parent.horizontalCenter
-            source: "../../src/gestura/ui/assets/icon.png"
+            source: "../../src/yeddin/ui/assets/icon.png"
             width: 250 * film.u; height: width; smooth: true; mipmap: true
             scale: film.settle(film.card, 0.8)
             opacity: film.lin(film.card, film.card + 0.12)
         }
-        Say { from: film.card + 0.3; y: 284 * film.u; size: 118 * film.u; text: "Gestura" }
+        Say { from: film.card + 0.3; y: 284 * film.u; size: 118 * film.u; text: "Yeddin" }
         Say { from: film.card + 0.8; y: 444 * film.u; size: 46 * film.u; text: "Free for Windows" }
-        Say { from: film.card + 1.3; y: 530 * film.u; size: 36 * film.u; weight: Font.Medium; color: Theme.soft; font.letterSpacing: 0; text: "github.com/DalyChouikh/gestura" }
+        Say { from: film.card + 1.3; y: 530 * film.u; size: 36 * film.u; weight: Font.Medium; color: Theme.soft; font.letterSpacing: 0; text: "github.com/DalyChouikh/yeddin" }
     }
     Rectangle { anchors.fill: parent; color: "black"; opacity: film.last ? film.lin(film.line.end - 0.35, film.line.end - 0.03) : 0 }
 }

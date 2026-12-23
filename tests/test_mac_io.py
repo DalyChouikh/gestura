@@ -11,8 +11,8 @@ import pytest
 if sys.platform != "darwin":
     pytest.skip("Mac only", allow_module_level=True)
 
-from gestura.domain.ports import MouseButton
-from gestura.infrastructure.mac import Clicks
+from yeddin.domain.ports import MouseButton
+from yeddin.infrastructure.mac import Clicks
 
 LEFT, RIGHT = MouseButton.LEFT, MouseButton.RIGHT
 
@@ -27,11 +27,11 @@ def test_clicks_in_a_row_are_counted():
 
 @pytest.fixture(scope="module")
 def desktop(tmp_path_factory):
-    if not os.environ.get("GESTURA_DESKTOP_TESTS"):
-        pytest.skip("moves the mouse; set GESTURA_DESKTOP_TESTS=1 to run it")
+    if not os.environ.get("YEDDIN_DESKTOP_TESTS"):
+        pytest.skip("moves the mouse; set YEDDIN_DESKTOP_TESTS=1 to run it")
     env = {k: v for k, v in os.environ.items() if k not in {"QT_QPA_PLATFORM", "QT_QUICK_BACKEND"}}
     script = Path(__file__).with_name("mac_desktop.py")
-    pictures = os.environ.get("GESTURA_PICTURES") or str(tmp_path_factory.mktemp("pictures"))
+    pictures = os.environ.get("YEDDIN_PICTURES") or str(tmp_path_factory.mktemp("pictures"))
     ended = subprocess.run(  # noqa: S603
         [sys.executable, str(script), pictures], capture_output=True, text=True, env=env, timeout=90, check=False
     )
@@ -74,13 +74,13 @@ def test_the_overlay_floats_above_everything(desktop):
 
 
 def test_macos_says_whether_the_camera_is_allowed():
-    from gestura.infrastructure.mac import CameraAccess, camera_access
+    from yeddin.infrastructure.mac import CameraAccess, camera_access
 
     assert camera_access() in set(CameraAccess)
 
 
 def test_asking_again_takes_no_permission_back(monkeypatch):
-    from gestura.infrastructure import mac
+    from yeddin.infrastructure import mac
 
     def never(*_, **__):
         raise AssertionError("the entry was removed")
@@ -92,7 +92,7 @@ def test_asking_again_takes_no_permission_back(monkeypatch):
 
 
 def test_the_app_and_its_permission_have_one_name():
-    from gestura.infrastructure.mac import BUNDLE
+    from yeddin.infrastructure.mac import BUNDLE
 
-    spec = Path(__file__).parents[1] / "installer" / "gestura.spec"
+    spec = Path(__file__).parents[1] / "installer" / "yeddin.spec"
     assert f'bundle_identifier="{BUNDLE}"' in spec.read_text(encoding="utf-8")

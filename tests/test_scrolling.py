@@ -1,9 +1,9 @@
-"""Scrolling by dragging (gestura.application.scrolling)."""
+"""Scrolling by dragging (yeddin.application.scrolling)."""
 
 import pytest
 
-from gestura.application.scrolling import DragScroll
 from test_mouse_control import RecordingPointer
+from yeddin.application.scrolling import DragScroll
 
 DT = 1 / 30
 

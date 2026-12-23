@@ -4,10 +4,10 @@ import shutil
 
 import pytest
 
-from gestura.application.gesture_recognition import NONE, SWIPE_POSES
-from gestura.infrastructure import bundled_models
-from gestura.infrastructure.bundled_models import MOTION_MODEL, POSE_MODEL, BundledModel, load_bundled
-from gestura.infrastructure.model_store import ModelStoreError
+from yeddin.application.gesture_recognition import NONE, SWIPE_POSES
+from yeddin.infrastructure import bundled_models
+from yeddin.infrastructure.bundled_models import MOTION_MODEL, POSE_MODEL, BundledModel, load_bundled
+from yeddin.infrastructure.model_store import ModelStoreError
 
 
 def test_the_shipped_models_load():
@@ -19,8 +19,8 @@ def test_the_shipped_models_load():
 
 
 def test_an_altered_or_missing_model_is_refused(tmp_path, monkeypatch):
-    package = tmp_path / "gestura"
-    shutil.copytree(bundled_models.files("gestura") / "models", package / "models")  # type: ignore[arg-type]
+    package = tmp_path / "yeddin"
+    shutil.copytree(bundled_models.files("yeddin") / "models", package / "models")  # type: ignore[arg-type]
     monkeypatch.setattr(bundled_models, "files", lambda _name: package)
     assert load_bundled(POSE_MODEL).classes  # the copy is fine
     with pytest.raises(ModelStoreError, match="SHA-256"):

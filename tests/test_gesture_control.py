@@ -1,16 +1,16 @@
-"""The modes and what each gesture does in them (gestura.application.gesture_control), with a pose classifier and a
+"""The modes and what each gesture does in them (yeddin.application.gesture_control), with a pose classifier and a
 swipe source whose answers the test chooses."""
 
 import pytest
 
-from gestura.application.gesture_control import NOTCH, ControlState, GestureController
-from gestura.application.gesture_recognition import Recognition
-from gestura.core.settings import ControlSettings
-from gestura.domain.gestures import Pose, PoseReading
-from gestura.domain.hand import TrackingResult
-from gestura.domain.ports import SystemKey
 from handmaker import POINT, make_hand
 from test_mouse_control import RecordingKeys, RecordingPointer
+from yeddin.application.gesture_control import NOTCH, ControlState, GestureController
+from yeddin.application.gesture_recognition import Recognition
+from yeddin.core.settings import ControlSettings
+from yeddin.domain.gestures import Pose, PoseReading
+from yeddin.domain.hand import TrackingResult
+from yeddin.domain.ports import SystemKey
 
 FRAME_MS = 33
 

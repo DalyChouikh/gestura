@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Shapes
-import Gestura
-import "../../src/gestura/ui/qml"
+import Yeddin
+import "../../src/yeddin/ui/qml"
 
 // The demo film. Everything is a function of `t`, in seconds, so tools/make_demo.py can draw it frame by frame.
 Window {
@@ -66,7 +66,7 @@ Window {
         light: Qt.vector2d(-0.5 + 0.25 * Math.sin(film.t * 0.4), -0.85)
         ShaderEffect {
             anchors.fill: parent
-            fragmentShader: "../../src/gestura/ui/qml/shaders/ridges.frag.qsb"
+            fragmentShader: "../../src/yeddin/ui/qml/shaders/ridges.frag.qsb"
             property vector2d size: Qt.vector2d(width / film.u / 1.7, height / film.u / 1.7)
             property vector2d light: stage.light
             property color one: Theme.mouse
@@ -341,12 +341,12 @@ Window {
         visible: opacity > 0
         Image {
             anchors.horizontalCenter: parent.horizontalCenter
-            source: "../../src/gestura/ui/assets/icon.png"
+            source: "../../src/yeddin/ui/assets/icon.png"
             width: 250 * film.u; height: width; smooth: true; mipmap: true
             scale: 0.8 + 0.2 * film.settle(film.end[0], 0.9)
         }
-        Say { scene: [film.end[0] + 0.2, 99]; anchors.horizontalCenter: parent.horizontalCenter; y: 286 * film.u; text: "Gestura"; size: 112 * film.u }
-        Say { scene: [film.end[0] + 0.6, 99]; anchors.horizontalCenter: parent.horizontalCenter; y: 440 * film.u; text: "github.com/DalyChouikh/gestura"; size: 38 * film.u; weight: Font.Medium; font.letterSpacing: 0; color: Theme.soft }
+        Say { scene: [film.end[0] + 0.2, 99]; anchors.horizontalCenter: parent.horizontalCenter; y: 286 * film.u; text: "Yeddin"; size: 112 * film.u }
+        Say { scene: [film.end[0] + 0.6, 99]; anchors.horizontalCenter: parent.horizontalCenter; y: 440 * film.u; text: "github.com/DalyChouikh/yeddin"; size: 38 * film.u; weight: Font.Medium; font.letterSpacing: 0; color: Theme.soft }
     }
 
     property var points: []

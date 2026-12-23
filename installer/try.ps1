@@ -1,13 +1,13 @@
-# Installs the setup that was just built and uses the app the way people do: close it, start it again, update it,
-# remove it. Windows only, on a computer that is nobody's.
+# Installs the setup that was just built over 1.1.1, which was still called Gestura, and uses the app the way people do:
+# close it, start it again, update it, remove it. Windows only, on a computer that is nobody's.
 $ErrorActionPreference = "Stop"
 $setup = (Get-Item dist/*-setup.exe).FullName
-$app = "$env:LOCALAPPDATA\Programs\Gestura\Gestura.exe"
-$settings = "$env:LOCALAPPDATA\Gestura\settings.json"
+$app = "$env:LOCALAPPDATA\Programs\Yeddin\Yeddin.exe"
+$settings = "$env:LOCALAPPDATA\Yeddin\settings.json"
 $quiet = "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER"
 
 function Check($what, $ok) {
-    if (-not $ok) { Get-Content "$env:LOCALAPPDATA\Gestura\logs\*" -Tail 40 -ErrorAction SilentlyContinue; throw "NOT TRUE: $what" }
+    if (-not $ok) { Get-Content "$env:LOCALAPPDATA\Yeddin\logs\*" -Tail 40 -ErrorAction SilentlyContinue; throw "NOT TRUE: $what" }
     Write-Output "ok: $what"
 }
 function Wait-For($seconds, $condition) {
@@ -18,15 +18,33 @@ function Wait-For($seconds, $condition) {
 function Install { (Start-Process $setup $quiet -Wait -PassThru).ExitCode }
 function Shown($process) { $process.Refresh(); -not $process.HasExited -and $process.MainWindowHandle -ne 0 }
 
+$former = "$env:LOCALAPPDATA\Programs\Gestura", "$env:LOCALAPPDATA\Gestura"
+$desktop, $menu = [Environment]::GetFolderPath("Desktop"), [Environment]::GetFolderPath("Programs")
+$address = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v1.1.1/Gestura-1.1.1-setup.exe"
+Invoke-WebRequest $address -OutFile build/former.exe
+Start-Process (Get-Item build/former.exe) ($quiet + "/TASKS=desktop") -Wait
+$gestura = Start-Process "$($former[0])\Gestura.exe" -PassThru
+Check "Gestura 1.1.1 runs" (Wait-For 60 { Shown $gestura })
+Check "with an icon on the desktop" (Test-Path "$desktop\Gestura.lnk")
+'{"version": 1, "camera": {"zoom": 1.5}}' | Set-Content "$($former[1])\settings.json" -Encoding ascii
+Remove-Item (Split-Path $settings) -Recurse  # from the self-test
+
 Check "the setup installs" ((Install) -eq 0 -and (Test-Path $app))
+Check "Gestura had to end for it" ($gestura.WaitForExit(5000))
+Check "and is gone" (Wait-For 20 { -not (Test-Path $former[0]) })
+Check "also from the desktop and the start menu" (-not ((Test-Path "$desktop\Gestura.lnk") -or (Test-Path "$menu\Gestura.lnk")))
+Check "where Yeddin is now" ((Test-Path "$desktop\Yeddin.lnk") -and (Test-Path "$menu\Yeddin.lnk"))
+$listed = Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -Match "Gestura|Yeddin"
+Check "Windows lists one app, not two" (@($listed).Count -eq 1 -and $listed.DisplayName -match "Yeddin")
 
 $first = Start-Process $app -PassThru
 Check "the window opens" (Wait-For 60 { Shown $first })
+Check "with the settings from Gestura" ((Get-Content $settings -Raw) -match "1\.5" -and -not (Test-Path $former[1]))
 Start-Sleep 2
 [void]$first.CloseMainWindow()
 Check "closing hides the window" (Wait-For 10 { -not (Shown $first) })
 Start-Sleep 3
-Check "and Gestura stays, beside the clock" (-not $first.HasExited)
+Check "and Yeddin stays, beside the clock" (-not $first.HasExited)
 
 $second = Start-Process $app -PassThru
 Check "starting it again starts no second one" ($second.WaitForExit(30000))
@@ -44,7 +62,7 @@ Start-Sleep 2
 [void]$third.CloseMainWindow()
 Check "with Quit chosen, closing ends the process" ($third.WaitForExit(9000))
 Check "without an error" ($third.ExitCode -eq 0)
-Check "and nothing of it is left" (-not (Get-Process Gestura -ErrorAction SilentlyContinue))
+Check "and nothing of it is left" (-not (Get-Process Yeddin -ErrorAction SilentlyContinue))
 
 Remove-Item $settings
 $fourth = Start-Process $app -PassThru
@@ -52,7 +70,7 @@ Check "it opens once more" (Wait-For 60 { Shown $fourth })
 Start-Sleep 2
 [void]$fourth.CloseMainWindow()
 Check "and hides" (Wait-For 10 { -not (Shown $fourth) })
-$remove = Get-Item "$env:LOCALAPPDATA\Programs\Gestura\unins000.exe"
+$remove = Get-Item "$env:LOCALAPPDATA\Programs\Yeddin\unins000.exe"
 Start-Process $remove.FullName $quiet -Wait
 Check "it can be removed from there" (Wait-For 20 { -not (Test-Path (Split-Path $app)) })
 Check "which ends it" ($fourth.WaitForExit(5000))

@@ -1,4 +1,4 @@
-"""Guided recording of labelled gestures, the training data for Gestura's gesture models (milestone 3).
+"""Guided recording of labelled gestures, the training data for Yeddin's gesture models (milestone 3).
 
 Each person records once per session: about 9.3 minutes of recording at their own pace, or in parts. Only hand
 landmarks are saved, never images. Use a short code instead of a name for the participant.
@@ -12,7 +12,7 @@ landmarks are saved, never images. Use a short code instead of a name for the pa
     python tools/record_gestures.py --participant P1 --part motions --swipe-pace slow   # most swipes slower
 
 Space starts each new gesture, R redoes the current step, Esc stops early and keeps the finished segments.
-Files go to %LOCALAPPDATA%/Gestura/recordings/. The protocol and file format are in docs/DATASET.md.
+Files go to %LOCALAPPDATA%/Yeddin/recordings/. The protocol and file format are in docs/DATASET.md.
 """
 
 from __future__ import annotations
@@ -27,9 +27,9 @@ from pathlib import Path
 
 from _guided import Gate, Step, duration, load_settings, run_guided
 
-from gestura.core.logging_setup import configure_logging
-from gestura.core.paths import data_dir
-from gestura.infrastructure.recordings import NO_SEGMENT, LabelKind, Segment
+from yeddin.core.logging_setup import configure_logging
+from yeddin.core.paths import data_dir
+from yeddin.infrastructure.recordings import NO_SEGMENT, LabelKind, Segment
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,7 +73,7 @@ POSES = (
         seconds=6.0,
     ),
 )
-#: An open palm is spread wide on purpose: it wakes Gestura, and a loose hand with straight fingers close together
+#: An open palm is spread wide on purpose: it wakes Yeddin, and a loose hand with straight fingers close together
 #: overlapped it in shape (relaxed read as open palm in 34% of frames, docs/DIFFICULTIES.md). A relaxed hand is
 #: half-bent: between a fist (finger reach 0.4-0.8 palm lengths) and an open palm (1.6-2.2).
 #: The loose relaxed hand is P2's: index and middle almost straight (reach 1.6-1.8), ring and pinky curled (1.1-1.6),
@@ -349,7 +349,7 @@ def main() -> int:
     seconds = duration(steps)
     length = f"{seconds / 60:.0f} minutes" if seconds >= 90 else f"{seconds:.0f} seconds"
     print(f"About {length} of recording, at your own pace.")
-    print(f"Use your {hand} hand (the mouse hand in Gestura's settings) and keep the whole hand in view.")
+    print(f"Use your {hand} hand (the mouse hand in Yeddin's settings) and keep the whole hand in view.")
     print("Space starts each new gesture, R redoes the current step, Esc stops and keeps finished steps.")
     meta = {"participant": args.participant, "part": part} | (
         {"swipe_hand": args.swipe_hand, "swipe_pace": args.swipe_pace} if swipes else {}

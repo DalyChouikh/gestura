@@ -20,22 +20,22 @@ from PySide6.QtCore import QEventLoop, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QApplication
 
-from gestura.application.engine import FrameResult
-from gestura.application.gesture_control import ControlState, ControlStatus
-from gestura.application.session import SessionFrame
-from gestura.core.settings import ControlSettings, Settings
-from gestura.domain.gestures import Pose
-from gestura.domain.hand import Handedness, TrackingResult
-from gestura.domain.ports import ControlNotAllowedError, FrameSourceError, MouseButton
-from gestura.ui import backend as backend_module
-from gestura.ui import worker as worker_module
-from gestura.ui.app import Interface, prepare
-from gestura.ui.backend import REACH_MAX, REACH_MIN, Backend, Phase, reach_of, with_reach
-from gestura.ui.gesture_guide import HINTS, hints, hold_title
-from gestura.ui.hand_shape import draw_hand
-from gestura.ui.items import hand_shapes
-from gestura.ui.status import StatusModel
-from gestura.ui.worker import FramePacket, to_qimage
+from yeddin.application.engine import FrameResult
+from yeddin.application.gesture_control import ControlState, ControlStatus
+from yeddin.application.session import SessionFrame
+from yeddin.core.settings import ControlSettings, Settings
+from yeddin.domain.gestures import Pose
+from yeddin.domain.hand import Handedness, TrackingResult
+from yeddin.domain.ports import ControlNotAllowedError, FrameSourceError, MouseButton
+from yeddin.ui import backend as backend_module
+from yeddin.ui import worker as worker_module
+from yeddin.ui.app import Interface, prepare
+from yeddin.ui.backend import REACH_MAX, REACH_MIN, Backend, Phase, reach_of, with_reach
+from yeddin.ui.gesture_guide import HINTS, hints, hold_title
+from yeddin.ui.hand_shape import draw_hand
+from yeddin.ui.items import hand_shapes
+from yeddin.ui.status import StatusModel
+from yeddin.ui.worker import FramePacket, to_qimage
 
 MOUSE, SWIPE, SLEEPING, OFF = ControlState.MOUSE, ControlState.SWIPE, ControlState.SLEEPING, ControlState.DISABLED
 
@@ -123,7 +123,7 @@ def test_a_held_pose_says_what_it_leads_to(app):
 
 def test_a_click_shows_once_and_stays_readable(app, monkeypatch):
     now = [10.0]
-    monkeypatch.setattr("gestura.ui.status.time.monotonic", lambda: now[0])
+    monkeypatch.setattr("yeddin.ui.status.time.monotonic", lambda: now[0])
     status, clicks = StatusModel(0), []
     status.pressed.connect(lambda: clicks.append(1))
     status.show(ControlStatus(MOUSE, button=MouseButton.LEFT))
@@ -386,11 +386,11 @@ def test_the_zoom_setting_survives(backend, saved):
 
 
 def test_the_self_test_reports_a_problem_and_ends(app, tmp_path, monkeypatch):
-    from gestura.ui import self_test
+    from yeddin.ui import self_test
 
     class Broken:
         def __init__(self, *_: object) -> None:
-            logging.getLogger("gestura").warning("a font is missing")
+            logging.getLogger("yeddin").warning("a font is missing")
             self.window = SimpleNamespace(
                 grabWindow=lambda: QImage(4, 4, QImage.Format.Format_RGB32), setProperty=lambda *_: None,
                 showMinimized=lambda: None, resize=lambda *_: None,

@@ -14,11 +14,11 @@ import pytest
 if sys.platform != "linux":
     pytest.skip("Linux only", allow_module_level=True)
 
-from gestura.domain.ports import ControlNotAllowedError, MouseButton, SystemKey
-from gestura.infrastructure import uinput
-from gestura.infrastructure.camera import linux_cameras
-from gestura.infrastructure.display import Display
-from gestura.infrastructure.x11 import Connection, Wheel, XHotkey, XTestKeys, XTestPointer
+from yeddin.domain.ports import ControlNotAllowedError, MouseButton, SystemKey
+from yeddin.infrastructure import uinput
+from yeddin.infrastructure.camera import linux_cameras
+from yeddin.infrastructure.display import Display
+from yeddin.infrastructure.x11 import Connection, Wheel, XHotkey, XTestKeys, XTestPointer
 
 WIDTH, HEIGHT = 1280, 720
 
@@ -189,7 +189,7 @@ def test_without_access_the_user_is_asked(monkeypatch, tmp_path):
 
 
 def test_the_installed_rule_is_the_one_the_app_writes():
-    rules = Path(__file__).parents[1] / "installer" / "linux" / "70-gestura.rules"
+    rules = Path(__file__).parents[1] / "installer" / "linux" / "70-yeddin.rules"
     assert uinput.RULE in rules.read_text(encoding="utf-8").splitlines()
 
 
@@ -204,15 +204,15 @@ def our_devices():
     found = {}
     for device in Path("/sys/class/input").glob("event*"):
         found[(device / "device" / "name").read_text(encoding="utf-8").strip()] = f"/dev/input/{device.name}"
-    assert {"Gestura mouse", "Gestura keys"} <= set(found)
+    assert {"Yeddin mouse", "Yeddin keys"} <= set(found)
     return pointer, keys, found
 
 
 @needs_uinput
 def test_the_kernel_takes_our_devices_and_passes_everything_on():
     pointer, keys, found = our_devices()
-    mouse = os.open(found["Gestura mouse"], os.O_RDONLY | os.O_NONBLOCK)
-    board = os.open(found["Gestura keys"], os.O_RDONLY | os.O_NONBLOCK)
+    mouse = os.open(found["Yeddin mouse"], os.O_RDONLY | os.O_NONBLOCK)
+    board = os.open(found["Yeddin keys"], os.O_RDONLY | os.O_NONBLOCK)
     pointer.move_to(1.0, 0.5)
     pointer.press(MouseButton.LEFT)
     pointer.release(MouseButton.LEFT)
@@ -240,7 +240,7 @@ def test_a_wayland_desktop_takes_them_for_a_mouse_and_a_keyboard():
     """libinput is what GNOME, KDE, Sway and the others read their mice with."""
     pointer, keys, found = our_devices()
     listener = subprocess.Popen(  # noqa: S603
-        ["stdbuf", "-oL", "libinput", "debug-events", "--device", found["Gestura mouse"], found["Gestura keys"]],  # noqa: S607
+        ["stdbuf", "-oL", "libinput", "debug-events", "--device", found["Yeddin mouse"], found["Yeddin keys"]],  # noqa: S607
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
     )  # fmt: skip
     time.sleep(1.0)

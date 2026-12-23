@@ -1,17 +1,17 @@
 import pytest
 
-from gestura.application.gesture_control import ControlState, GestureController
-from gestura.application.mouse_control import (
+from handmaker import FIST, OPEN, POINT, make_hand
+from yeddin.application.gesture_control import ControlState, GestureController
+from yeddin.application.mouse_control import (
     knuckle_centre,
     map_to_region,
     region_in_image,
     view_region,
 )
-from gestura.core.settings import ControlSettings
-from gestura.domain.gestures import RulePoseClassifier
-from gestura.domain.hand import Handedness, TrackingResult
-from gestura.domain.ports import MouseButton
-from handmaker import FIST, OPEN, POINT, make_hand
+from yeddin.core.settings import ControlSettings
+from yeddin.domain.gestures import RulePoseClassifier
+from yeddin.domain.hand import Handedness, TrackingResult
+from yeddin.domain.ports import MouseButton
 
 FPS = 30
 

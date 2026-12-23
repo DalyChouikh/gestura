@@ -19,7 +19,7 @@
     <Resource Language="en-us" />
   </Resources>
   <Applications>
-    <Application Id="Gestura" Executable="Gestura.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="Yeddin" Executable="Yeddin.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
         DisplayName="@DISPLAY_NAME@"
         Description="Control your computer with your hand"

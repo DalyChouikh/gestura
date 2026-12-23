@@ -1,6 +1,6 @@
-# What Gestura is built on
+# What Yeddin is built on
 
-Gestura itself is under the PolyForm Noncommercial License 1.0.0. These parts keep their own licences:
+Yeddin itself is under the PolyForm Noncommercial License 1.0.0. These parts keep their own licences:
 
 | Part | Used for | Licence |
 |---|---|---|

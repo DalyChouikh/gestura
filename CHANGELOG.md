@@ -1,12 +1,21 @@
 # Changelog
 
-What changed in each version, for the people who use Gestura. The section of a version becomes its release page.
+What changed in each version, for the people who use Yeddin. The section of a version becomes its release page.
+
+## 1.2.0
+
+**Gestura is now called Yeddin**, which is Tunisian for *hands* (يدين). Another app already has the old name in the Microsoft Store. Nothing else has changed, and your settings come along.
+
+- **Windows.** The setup puts Yeddin in Gestura's place. If you use the zip, quit Gestura and delete its folder.
+- **Ubuntu, Debian, Mint.** The `.deb` takes the place of the old package.
+- **Arch, Fedora and other Linux systems.** Quit Gestura and delete its folder.
+- **macOS.** Quit Gestura and move it from Applications to the Bin. As after every update, macOS asks for the camera and for Accessibility again.
 
 ## 1.1.1
 
 **Nothing is sent to anyone any more.** MediaPipe, the library by Google that finds the hand, told Google each time the camera had been used: its version, the system, for how long, how many pictures, and how fast. No picture, no hand position and no name was ever in it. That still broke what I promise here, and every version before this one does it, so please update. In 1.1.1 MediaPipe has no address to report to, and every new version is checked for that before it is published.
 
-- **A licence.** Gestura is free for every [noncommercial use](https://github.com/DalyChouikh/gestura#licence).
+- **A licence.** Gestura is free for every [noncommercial use](https://github.com/DalyChouikh/yeddin#licence).
 
 ## 1.1.0
 
@@ -17,10 +26,10 @@ Gestura now runs on Linux and on Macs too. If you have 1.0.0 or 1.0.1, please up
 - **The title and the window's buttons** can be read when Windows is set to light colours.
 - **A rare crash** when the camera was turned off, or couldn't be turned on, is fixed.
 - **Starting Gestura twice** shows the one that already runs.
-- **Linux.** The `.deb` for Ubuntu, Debian and Mint; the `.tar.gz` for Arch, Fedora and everything else. [How to install it](https://github.com/DalyChouikh/gestura#linux-and-macos). The shortcut Ctrl+Alt+G works on X11 only.
+- **Linux.** The `.deb` for Ubuntu, Debian and Mint; the `.tar.gz` for Arch, Fedora and everything else. [How to install it](https://github.com/DalyChouikh/yeddin#linux-and-macos). The shortcut Ctrl+Alt+G works on X11 only.
 - **macOS.** For Macs with an Apple chip and macOS 15 or newer. The app isn't signed with a paid certificate: after the first try to open it, go to System Settings, Privacy & Security, and choose **Open Anyway**. It then asks for the camera, and for Accessibility, which lets it move the mouse. It asks again after an update, because macOS takes each version for a new app.
 
-**Something goes wrong?** [Tell me](https://github.com/DalyChouikh/gestura/issues) which system you have, and add the file `gestura.log`. It holds no pictures, and lies in
+**Something goes wrong?** [Tell me](https://github.com/DalyChouikh/yeddin/issues) which system you have, and add the file `gestura.log`. It holds no pictures, and lies in
 
 - Windows: `%LOCALAPPDATA%\Gestura\logs`
 - macOS: `~/Library/Application Support/Gestura/logs`
@@ -30,7 +39,7 @@ Gestura now runs on Linux and on Macs too. If you have 1.0.0 or 1.0.1, please up
 
 The setup and the app's details in Windows now show the publisher correctly: Mohamed Ali CHOUIKH. The app itself works exactly like 1.0.0, and the setup replaces it in place.
 
-First time here? See [what your hand can do](https://github.com/DalyChouikh/gestura#what-your-hand-can-do).
+First time here? See [what your hand can do](https://github.com/DalyChouikh/yeddin#what-your-hand-can-do).
 
 ## 1.0.0
 

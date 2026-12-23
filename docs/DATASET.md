@@ -1,12 +1,12 @@
-# Gestura gesture dataset
+# Yeddin gesture dataset
 
-The data used to train Gestura's gesture models (milestone 3). It is recorded with `tools/record_gestures.py`.
+The data used to train Yeddin's gesture models (milestone 3). It is recorded with `tools/record_gestures.py`.
 
 ## Privacy
 
 - **Hand points only.** Only the 21 hand landmarks per frame are saved (image and world coordinates), with the left/right label and the model's confidence. No image or video is ever stored.
 - **No names.** Participants are identified by a short code such as `P1`, never by name.
-- **Not in the repository.** Recordings stay in `%LOCALAPPDATA%\Gestura\recordings\` until we decide to share them for training.
+- **Not in the repository.** Recordings stay in `%LOCALAPPDATA%\Yeddin\recordings\` until we decide to share them for training.
 
 ## Gestures
 
@@ -33,7 +33,7 @@ The data used to train Gestura's gesture models (milestone 3). It is recorded wi
 | `idle` | The 1 s of holding still before each cued swipe, recorded once the hand is still |
 | `no_swipe` | 130 s of moving without swiping: moving like the mouse, moving freely, moving a pointing hand around and dragging quickly while pinching (pointing and pinching make swipes count, so the swipe model alone must tell these from a swipe), getting into a new place, reaching for the keyboard, talking with the hands and waving, lowering and raising the hand. The last four were measured to fire swipes in the pauses between steps (round 3) |
 
-The recording itself lasts about 10 minutes: 4.7 for poses (`--part poses`, 36 segments) and 5.3 for motions (`--part motions`, the last 2.6 of them the `no_swipe` movements, also recorded alone with `--part noswipe`), countdowns included, plus the pauses the user takes. Use the hand set as the mouse hand in Gestura.
+The recording itself lasts about 10 minutes: 4.7 for poses (`--part poses`, 36 segments) and 5.3 for motions (`--part motions`, the last 2.6 of them the `no_swipe` movements, also recorded alone with `--part noswipe`), countdowns included, plus the pauses the user takes. Use the hand set as the mouse hand in Yeddin.
 
 ## Recording
 
@@ -48,7 +48,7 @@ Swipes are made pointing, and the file's metadata says so (`swipe_hand`); pointi
 
 `--swipe-pace slow` asks six of the eight swipes of each direction, and the rows, at half speed over the usual distance (files named `...-motions-point-slow-...`, metadata `swipe_pace`). The swipes the models miss most are slow: their out-stroke takes 0.34-0.50 s (medians), where the training sessions' slowest tenth starts (docs/DIFFICULTIES.md, round 14).
 
-An open palm is spread wide on purpose. It wakes Gestura, and a loose hand with straight fingers close together overlapped it in shape: the model read relaxed as open palm in 34% of a test session's frames (docs/DIFFICULTIES.md).
+An open palm is spread wide on purpose. It wakes Yeddin, and a loose hand with straight fingers close together overlapped it in shape: the model read relaxed as open palm in 34% of a test session's frames (docs/DIFFICULTIES.md).
 
 The session is self-paced, because the first one (fixed timing) was too fast: some segments held the wrong pose and some swipes were cut off.
 
@@ -76,7 +76,7 @@ One compressed NumPy archive (`.npz`) per session. `N` is the number of frames.
 | `meta` | JSON string | See below |
 
 `meta` holds:
-- `format` and `version`: the file format and the Gestura version;
+- `format` and `version`: the file format and the Yeddin version;
 - `created` and `complete`: when it was recorded, and false if stopped with Esc;
 - `participant` and `part`;
 - `frame_size` (width, height) and `screen_size`;
@@ -86,23 +86,23 @@ One compressed NumPy archive (`.npz`) per session. `N` is the number of frames.
 Reading a recording in Python:
 
 ```python
-from gestura.infrastructure.recordings import Recording
+from yeddin.infrastructure.recordings import Recording
 
 rec = Recording.load(path)
 fist_frames = rec.image[rec.label_mask("fist") & rec.found()]
 ```
 
-Without Gestura installed, `np.load(path)` and `json.loads(str(z["meta"]))` are enough.
+Without Yeddin installed, `np.load(path)` and `json.loads(str(z["meta"]))` are enough.
 
 ## Building the training dataset
 
 ```powershell
 python tools/build_dataset.py
-python tools/build_dataset.py --data D:/other/Gestura --out D:/datasets   # recordings kept elsewhere
+python tools/build_dataset.py --data D:/other/Yeddin --out D:/datasets   # recordings kept elsewhere
 ```
 
 - **Which recordings.** Only the `[[recording]]` entries of `dataset/recordings.toml` are used, and from each only the kinds of segment listed (`pose`, `motion`). A flawed session can't slip in, and the file records exactly which data each model was trained on. Paths are relative to the data folder (`--data`).
-- **Model inputs.** They are computed by `gestura.domain.features`, the same code the app uses live:
+- **Model inputs.** They are computed by `yeddin.domain.features`, the same code the app uses live:
   - all coordinates are as the user sees the preview (x flipped when the camera image is not mirrored);
   - distances are in palm lengths, in true image proportions.
 - **Pose samples.** Every frame with a hand in a pose segment: 63 values, the 21 points relative to the wrist. In recordings of pointing swipes whose `use` includes `pose`, the frames of each "hold still" before a swipe are `point` samples too: that is the hand the swipe gate reads. A left hand is mirrored to look like a right hand. The hand's tilt is kept, because it is what tells thumbs up from thumbs down.
@@ -116,7 +116,7 @@ python tools/build_dataset.py --data D:/other/Gestura --out D:/datasets   # reco
   - Swipes that moved less than 0.08 of the image, or where the hand was out of view too long, are listed in the output rather than used.
 - **Groups.** Each sample keeps a group `<participant>/<session>/<segment>` (the session is the recording's start time, e.g. `P1/20261205-205823/fist/thumb_over/move`), so evaluation can hold out whole segments, sessions or people. Frames of one segment are nearly identical, so splitting them would inflate the scores. Pause windows use `pause<n>` as the segment.
 
-Output, one `.npz` in `%LOCALAPPDATA%\Gestura\datasets\`:
+Output, one `.npz` in `%LOCALAPPDATA%\Yeddin\datasets\`:
 
 | Array | Shape, type | Meaning |
 |---|---|---|
@@ -129,10 +129,10 @@ Output, one `.npz` in `%LOCALAPPDATA%\Gestura\datasets\`:
 | `meta` | JSON string | Format, creation time, features version, window settings, class names, sources (file, SHA-256, participant, session, kinds used), swipes left out, how many `none` windows came from returns and pauses |
 
 The notebook `notebooks/train_gestures.ipynb` trains on it (Kaggle or Colab). Its cross-validation holds out whole people when there are several with every class, else whole sessions, else whole segments. For each model it saves:
-- `gestura_<kind>.npz`, what the app runs with NumPy: the layer list, the weights, and a self-check (real samples with Keras's outputs for them). The app refuses a model whose outputs on those samples differ from Keras's;
-- `gestura_<kind>.keras` and `.tflite`, for further work and reference.
+- `yeddin_<kind>.npz`, what the app runs with NumPy: the layer list, the weights, and a self-check (real samples with Keras's outputs for them). The app refuses a model whose outputs on those samples differ from Keras's;
+- `yeddin_<kind>.keras` and `.tflite`, for further work and reference.
 
-`gestura_models.json` holds the classes, settings and cross-validated scores of both models.
+`yeddin_models.json` holds the classes, settings and cross-validated scores of both models.
 
 ## Testing the models on recordings they never saw
 
@@ -140,7 +140,7 @@ The notebook `notebooks/train_gestures.ipynb` trains on it (Kaggle or Colab). It
 python tools/evaluate_models.py --models D:/Downloads --json report.json
 ```
 
-Cross-validation inside one session overestimates: the first pose model scored 100% on its own session and 32% on another (DIFFICULTIES.md). So the `[[test]]` entries of `dataset/recordings.toml` list recordings that are never trained on, and this tool replays them frame by frame through `gestura.application.gesture_recognition`, the same classes the app uses. `--rule stroke` (the default, what the app runs since 2026-12-23) judges the movement and the model together; `--rule model` is the first rule, by which every round in DIFFICULTIES.md was scored (probability ≥ 0.95, 800 ms cooldown, a `none` in between, the opposite direction ignored for 2 s after a swipe, and the index held up just before: within 1.5 s, a 0.3 s span where the pose model named `point`, `pinch_middle` or `pinch_index` in 80% of the frames). `use` says what to measure:
+Cross-validation inside one session overestimates: the first pose model scored 100% on its own session and 32% on another (DIFFICULTIES.md). So the `[[test]]` entries of `dataset/recordings.toml` list recordings that are never trained on, and this tool replays them frame by frame through `yeddin.application.gesture_recognition`, the same classes the app uses. `--rule stroke` (the default, what the app runs since 2026-12-23) judges the movement and the model together; `--rule model` is the first rule, by which every round in DIFFICULTIES.md was scored (probability ≥ 0.95, 800 ms cooldown, a `none` in between, the opposite direction ignored for 2 s after a swipe, and the index held up just before: within 1.5 s, a 0.3 s span where the pose model named `point`, `pinch_middle` or `pinch_index` in 80% of the frames). `use` says what to measure:
 
 - `pose`: the share of frames named right, per segment and per class, and the hand-written rules' share for the poses they know (open palm, fist, point). In recordings of pointing swipes, the hand held still before each swipe is a class of its own, `held to swipe`, right when named one of the gate's poses;
 - `motion`: cued swipes found in the right direction, missed, or with a wrong extra direction, and swipes found where none was asked (in `idle`, `no_swipe`, between steps). Swipes in dropped attempts are not scored, nor are swipes going a row's way in the pause right after it, where people keep swiping after the row's time is up;

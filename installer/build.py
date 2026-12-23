@@ -1,10 +1,10 @@
-"""Builds Gestura for people who don't have Python.
+"""Builds Yeddin for people who don't have Python.
 
-    python installer/build.py              # dist/Gestura (dist/Gestura.app on a Mac), checked by starting it
+    python installer/build.py              # dist/Yeddin (dist/Yeddin.app on a Mac), checked by starting it
     python installer/build.py --package    # and the files to download, for the system it runs on
 
 Needs requirements-build.txt. The Windows setup also needs Inno Setup 6 (iscc). On Linux, OpenCV brings a Qt of its own
-for windows Gestura never opens; build with opencv-contrib-python-headless in its place.
+for windows Yeddin never opens; build with opencv-contrib-python-headless in its place.
 """
 
 from __future__ import annotations
@@ -25,8 +25,8 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD, DIST = ROOT / "build", ROOT / "dist"
 sys.path.insert(0, str(ROOT / "src"))
 
-from gestura import APP_NAME, __version__  # noqa: E402
-from gestura.infrastructure.model_store import HAND_LANDMARKER, ensure_model  # noqa: E402
+from yeddin import APP_NAME, __version__  # noqa: E402
+from yeddin.infrastructure.model_store import HAND_LANDMARKER, ensure_model  # noqa: E402
 
 #: What ends up in the folder, by distribution name.
 _SHIPPED = {
@@ -36,13 +36,13 @@ _SHIPPED = {
 MOST_DIFFERENT = 8.0
 _LICENCE_NAMES = ("license", "licence", "copying", "notice")
 #: MediaPipe tells Google each time it ran: its version, the system, for how long, how many pictures and how fast. There
-#: is no option against it. Gestura promises that nothing leaves the computer, so its copy gets an address that isn't
+#: is no option against it. Yeddin promises that nothing leaves the computer, so its copy gets an address that isn't
 #: one: every system refuses it before a connection is made, and at once. Both have to be equally long.
-_REPORTS_TO, _NOWHERE = b"https://play.googleapis.com/log", b"off://gestura-reports-to-nobody"
+_REPORTS_TO, _NOWHERE = b"https://play.googleapis.com/log", b"off://yeddin-sends-it-to-nobody"
 
 
 def licences() -> None:
-    """Gestura's licence, and those of everything else the folder contains, as their terms ask."""
+    """Yeddin's licence, and those of everything else the folder contains, as their terms ask."""
     target = BUILD / "licenses"
     shutil.rmtree(target, ignore_errors=True)
     target.mkdir(parents=True)
@@ -59,11 +59,11 @@ def licences() -> None:
         shutil.copyfile(python, target / "python.txt")
     shutil.copytree(ROOT / "installer" / "licenses", target / "qt")
     shutil.copyfile(ROOT / "installer" / "THIRD_PARTY.md", target / "THIRD_PARTY.md")
-    shutil.copyfile(ROOT / "LICENSE.md", target / "Gestura.md")
+    shutil.copyfile(ROOT / "LICENSE.md", target / "Yeddin.md")
 
 
 def without_reports() -> None:
-    """A copy of MediaPipe's library that reports to nobody, for gestura.spec."""
+    """A copy of MediaPipe's library that reports to nobody, for yeddin.spec."""
     import mediapipe
 
     folder = BUILD / "mediapipe"
@@ -102,14 +102,14 @@ def version_file() -> None:
 
 def mac_icon() -> None:
     """An .icns of every size a Mac asks for, with the tools a Mac has."""
-    folder = BUILD / "gestura.iconset"
+    folder = BUILD / "yeddin.iconset"
     folder.mkdir(exist_ok=True)
-    source = str(ROOT / "src" / "gestura" / "ui" / "assets" / "icon.png")
+    source = str(ROOT / "src" / "yeddin" / "ui" / "assets" / "icon.png")
     for size in (16, 32, 128, 256, 512):
         for scale, suffix in ((1, ""), (2, "@2x")):
             pixels, name = str(size * scale), folder / f"icon_{size}x{size}{suffix}.png"
             _run("sips", "-z", pixels, pixels, source, "--out", str(name), quiet=True)
-    _run("iconutil", "-c", "icns", str(folder), "-o", str(BUILD / "gestura.icns"))
+    _run("iconutil", "-c", "icns", str(folder), "-o", str(BUILD / "yeddin.icns"))
 
 
 def _run(*command: str, quiet: bool = False) -> None:
@@ -156,7 +156,7 @@ def windows_package() -> list[Path]:
     name = f"{APP_NAME}-{__version__}-windows-x64"
     made = [Path(shutil.make_archive(str(DIST / name), "zip", DIST, APP_NAME))]
     iscc = shutil.which("iscc") or r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-    _run(iscc, "/Qp", f"/DVersion={__version__}", f"/O{DIST}", str(ROOT / "installer" / "gestura.iss"))
+    _run(iscc, "/Qp", f"/DVersion={__version__}", f"/O{DIST}", str(ROOT / "installer" / "yeddin.iss"))
     made.append(DIST / f"{APP_NAME}-{__version__}-setup.exe")
     return made + store_package()
 
@@ -195,7 +195,7 @@ def store_package() -> list[Path]:
 def store_icons(folder: Path) -> None:
     """The icon in the sizes Windows asks for: whole in the taskbar and lists, with room around it as a tile."""
     folder.mkdir(parents=True)
-    source = cv2.imread(str(ROOT / "src" / "gestura" / "ui" / "assets" / "icon.png"), cv2.IMREAD_UNCHANGED)
+    source = cv2.imread(str(ROOT / "src" / "yeddin" / "ui" / "assets" / "icon.png"), cv2.IMREAD_UNCHANGED)
     if source is None:
         raise SystemExit("icon.png can't be read")
     colour = source.astype(np.float32)
@@ -224,11 +224,11 @@ def linux_package() -> list[Path]:
     archive = shutil.make_archive(str(DIST / f"{APP_NAME}-{__version__}-linux-x64"), "gztar", DIST, APP_NAME)
     files, root = ROOT / "installer" / "linux", BUILD / "deb"
     shutil.rmtree(root, ignore_errors=True)
-    shutil.copytree(app(), root / "opt" / "gestura", symlinks=True)
+    shutil.copytree(app(), root / "opt" / "yeddin", symlinks=True)
     places = {
-        "gestura.desktop": "usr/share/applications/gestura.desktop",
-        "70-gestura.rules": "usr/lib/udev/rules.d/70-gestura.rules",
-        "modules.conf": "usr/lib/modules-load.d/gestura.conf",
+        "yeddin.desktop": "usr/share/applications/yeddin.desktop",
+        "70-yeddin.rules": "usr/lib/udev/rules.d/70-yeddin.rules",
+        "modules.conf": "usr/lib/modules-load.d/yeddin.conf",
         "postinst": "DEBIAN/postinst",
         "postrm": "DEBIAN/postrm",
     }
@@ -236,14 +236,14 @@ def linux_package() -> list[Path]:
         (root / place).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(files / name, root / place)
         (root / place).chmod(0o755 if place.startswith("DEBIAN") else 0o644)
-    terms = root / "usr/share/doc/gestura/copyright"
+    terms = root / "usr/share/doc/yeddin/copyright"
     terms.parent.mkdir(parents=True)
     shutil.copyfile(ROOT / "LICENSE.md", terms)
-    icon = root / "usr/share/icons/hicolor/512x512/apps/gestura.png"
+    icon = root / "usr/share/icons/hicolor/512x512/apps/yeddin.png"
     icon.parent.mkdir(parents=True)
-    shutil.copyfile(ROOT / "src" / "gestura" / "ui" / "assets" / "icon.png", icon)
+    shutil.copyfile(ROOT / "src" / "yeddin" / "ui" / "assets" / "icon.png", icon)
     (root / "usr" / "bin").mkdir()
-    (root / "usr" / "bin" / "gestura").symlink_to("/opt/gestura/Gestura")
+    (root / "usr" / "bin" / "yeddin").symlink_to("/opt/yeddin/Yeddin")
     size = sum(p.lstat().st_size for p in root.rglob("*") if p.is_file()) // 1024
     control = (files / "control").read_text(encoding="utf-8")
     # In Debian's order, 1.1.0~beta.1 comes before 1.1.0, so the finished version replaces it.
@@ -291,7 +291,7 @@ def main() -> int:
         version_file()
     if sys.platform == "darwin":
         mac_icon()
-    spec = str(ROOT / "installer" / "gestura.spec")
+    spec = str(ROOT / "installer" / "yeddin.spec")
     subprocess.run(  # noqa: S603
         [sys.executable, "-m", "PyInstaller", "--noconfirm", "--log-level", "WARN", spec], check=True, cwd=ROOT
     )

@@ -5,8 +5,8 @@ What to enter in Partner Center for a submission. Fields not named here stay as 
 ## Before the first submission
 
 1. Open the free account: <https://storedeveloper.microsoft.com>, *Individual developer*, with a personal Microsoft account. It asks for an identity document and a selfie.
-2. In Partner Center: *Apps and games*, *New product*, *MSIX or PWA app*. Reserve the name **Gestura**.
-3. Under *Product management*, *Product identity* are three values. They go into [identity.json](identity.json): `Package/Identity/Name` as `NAME`, `Package/Identity/Publisher` as `PUBLISHER`, `Package/Properties/PublisherDisplayName` as `PUBLISHER_NAME`. If the reserved name isn't Gestura, it goes in as `DISPLAY_NAME`. None of them is secret.
+2. In Partner Center: *Apps and games*, *New product*, *MSIX or PWA app*. Reserve the name **Yeddin**.
+3. Under *Product management*, *Product identity* are three values. They go into [identity.json](identity.json): `Package/Identity/Name` as `NAME`, `Package/Identity/Publisher` as `PUBLISHER`, `Package/Properties/PublisherDisplayName` as `PUBLISHER_NAME`. If the reserved name isn't Yeddin, it goes in as `DISPLAY_NAME`. None of them is secret.
 4. Push. The run under *Actions*, *Checks* then has a file **Microsoft-Store** at the bottom. Unpack it; the `.msix` inside is what the Store takes. It is unsigned, because the Store signs it.
 
 ## Pricing and availability
@@ -17,9 +17,9 @@ What to enter in Partner Center for a submission. Fields not named here stay as 
 ## Properties
 
 - Category: Utilities & tools
-- Does it access, collect or transmit personal information? **Yes** (it uses the camera). Privacy policy: `https://github.com/DalyChouikh/gestura/blob/main/docs/PRIVACY.md`
-- Website: `https://github.com/DalyChouikh/gestura`
-- Support: `https://github.com/DalyChouikh/gestura/issues`
+- Does it access, collect or transmit personal information? **Yes** (it uses the camera). Privacy policy: `https://github.com/DalyChouikh/yeddin/blob/main/docs/PRIVACY.md`
+- Website: `https://github.com/DalyChouikh/yeddin`
+- Support: `https://github.com/DalyChouikh/yeddin/issues`
 - Product declarations: untick what isn't so. It depends on no drivers or services by others, and it hasn't been tested against the accessibility guidelines.
 - System requirements: Webcam, minimum. Memory, 4 GB minimum.
 
@@ -31,16 +31,16 @@ Kind of app: utility. Every question about violence, sex, drugs, gambling, bough
 
 Why it needs `runFullTrust`:
 
-> Gestura is a desktop (Win32) app that moves the mouse pointer, clicks, scrolls and presses media and page keys in other apps, following the user's hand in front of the webcam. It uses SendInput and RegisterHotKey for this, which need a full-trust process. It doesn't run as administrator, installs no driver or service, and changes no system settings except the volume, on the user's gesture.
+> Yeddin is a desktop (Win32) app that moves the mouse pointer, clicks, scrolls and presses media and page keys in other apps, following the user's hand in front of the webcam. It uses SendInput and RegisterHotKey for this, which need a full-trust process. It doesn't run as administrator, installs no driver or service, and changes no system settings except the volume, on the user's gesture.
 
 Notes for certification:
 
 > A webcam is required. No account is needed, and there is nothing to buy.
-> 1. Start Gestura and press Start. Allow the camera if Windows asks.
-> 2. Sit about 60 cm from the webcam with light on your hand. Hold up an open hand, fingers spread, for about a second. A green light appears along the edge of the screen: Gestura is awake.
+> 1. Start Yeddin and press Start. Allow the camera if Windows asks.
+> 2. Sit about 60 cm from the webcam with light on your hand. Hold up an open hand, fingers spread, for about a second. A green light appears along the edge of the screen: Yeddin is awake.
 > 3. Point with your index finger and move your whole hand: the pointer follows. Pinch thumb and index finger to click.
 > 4. Hold a closed fist for about a second to put it to sleep. Ctrl+Alt+G switches control off and on at any time.
-> 5. Closing the window hides Gestura beside the clock. Right-click its icon there and choose Quit to end it. Settings, Close button, Quit makes the window's close button end it.
+> 5. Closing the window hides Yeddin beside the clock. Right-click its icon there and choose Quit to end it. Settings, Close button, Quit makes the window's close button end it.
 > The app makes no network connections and starts no other programs. The certification kit's optional test "Blocked executables" names Python's and Qt's standard libraries, which could start one, and chance letters in the model files.
 
 ## Store listing, English (United States)
@@ -51,9 +51,9 @@ Notes for certification:
 
 **Description**
 
-> Control your computer with your hand. All it needs is a webcam.
+> Control your computer with your hand. All it needs is a webcam. Yeddin (يدين) is Tunisian for hands.
 >
-> One cold evening I wanted to use my computer without taking my hands out from under the blanket. In VR you move your hand and the cursor follows. Gestura does that with the webcam you already have.
+> One cold evening I wanted to use my computer without taking my hands out from under the blanket. In VR you move your hand and the cursor follows. Yeddin does that with the webcam you already have.
 >
 > WHAT YOUR HAND CAN DO
 > Point: the cursor follows.
@@ -62,7 +62,7 @@ Notes for certification:
 > V sign, up or down: scroll.
 > Thumb up or down: volume.
 > Open hand, held: change to swipe mode. There, a flick up or down goes to the next or previous page or slide, and a flick left or right changes the track.
-> Fist, held: Gestura sleeps, so you can talk with your hands.
+> Fist, held: Yeddin sleeps, so you can talk with your hands.
 >
 > WHO IT IS FOR
 > Presenters and teachers, who turn slides from anywhere in the room. Anyone with wet, dirty or busy hands: a recipe while you knead, a manual while you repair. Musicians, who turn the page of a score. The sofa and the bed.
@@ -100,5 +100,5 @@ Notes for certification:
 **Trailer**: leave it out. It shows a music player that looks like Spotify's, which a reviewer may take for the use of somebody else's brand.
 
 - Copyright: © 2026 Mohamed Ali CHOUIKH
-- Additional license terms: `https://github.com/DalyChouikh/gestura/blob/main/LICENSE.md`
+- Additional license terms: `https://github.com/DalyChouikh/yeddin/blob/main/LICENSE.md`
 - Developed by: Mohamed Ali CHOUIKH

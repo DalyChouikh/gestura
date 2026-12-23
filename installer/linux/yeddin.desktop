@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Yeddin
+Comment=Control your computer with your hand
+Exec=/opt/yeddin/Yeddin
+Icon=yeddin
+Terminal=false
+Categories=Utility;Accessibility;
+StartupWMClass=Yeddin
