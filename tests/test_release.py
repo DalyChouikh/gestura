@@ -21,7 +21,7 @@ def test_the_notes_are_the_versions_own_section():
 
 
 def test_a_tag_that_does_not_match_stops_the_release():
-    with pytest.raises(ValueError, match="says 1.1.0"):
+    with pytest.raises(ValueError, match=r"says 1\.1\.0"):
         release_notes.notes("v1.2.0", "1.1.0", LOG)
     with pytest.raises(ValueError, match="no section"):
         release_notes.notes("v1.3.0", "1.3.0", LOG)
