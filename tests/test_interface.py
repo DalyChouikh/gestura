@@ -6,6 +6,7 @@ import os
 import sys
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -286,3 +287,26 @@ def test_the_bundled_hands_are_whole():
 def test_the_zoom_setting_survives(backend, saved):
     backend.setOption("zoom", 2.5)
     assert replace(saved[-1]).camera.zoom == 2.5
+
+
+def test_the_self_test_reports_a_problem_and_ends(app, tmp_path, monkeypatch):
+    from gestura.ui import self_test
+
+    class Broken:
+        def __init__(self, *_: object) -> None:
+            logging.getLogger("gestura").warning("a font is missing")
+            self.window = SimpleNamespace(
+                grabWindow=lambda: QImage(4, 4, QImage.Format.Format_RGB32), setProperty=lambda *_: None,
+                showMinimized=lambda: None,
+            )  # fmt: skip
+            self.backend = SimpleNamespace(_set_phase=lambda *_: None, show=lambda _: None)
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(self_test, "Interface", Broken)
+    monkeypatch.setattr(self_test, "_track", lambda _: None)
+    monkeypatch.setattr(self_test, "_wait", lambda _: None)
+    monkeypatch.setattr(self_test, "QGuiApplication", lambda _: app)
+    assert self_test.run_self_test(tmp_path) == 1
+    assert (tmp_path / "result.txt").read_text(encoding="utf-8") == "a font is missing"

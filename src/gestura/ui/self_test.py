@@ -106,7 +106,10 @@ def run_self_test(folder: Path) -> int:
     step("desktop")
     interface.close()
     step("closed")
+    logging.getLogger().removeHandler(problems)  # or reporting a problem would count as another one
     for message in problems.found:
         log.error("self-test: %s", message)
     (folder / "result.txt").write_text("\n".join(problems.found) or "ok\n", encoding="utf-8")
+    faulthandler.cancel_dump_traceback_later()
+    stuck.close()
     return 1 if problems.found else 0
