@@ -74,12 +74,18 @@ class MouseButton(StrEnum):
 
 class ControlNotAllowedError(RuntimeError):
     """The system won't let Gestura move the mouse until the user says so. The text says what is missing. ``ask``
-    asks for it, may take as long as the user does, and returns whether it is granted now; ``then`` says what is left
-    to do where the answer is given somewhere else."""
+    asks for it, may take as long as the user does, and returns whether it is granted now. Where the answer is given
+    somewhere else, ``then`` says what is left to do there, and ``granted`` whether it has been done."""
 
-    def __init__(self, message: str, ask: Callable[[], bool] | None = None, then: str = "") -> None:
+    def __init__(
+        self,
+        message: str,
+        ask: Callable[[], bool] | None = None,
+        then: str = "",
+        granted: Callable[[], bool] | None = None,
+    ) -> None:
         super().__init__(message)
-        self.ask, self.then = ask, then
+        self.ask, self.then, self.granted = ask, then, granted
 
 
 class PointerOutput(Protocol):

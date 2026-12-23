@@ -40,7 +40,7 @@ def windows() -> str:
 
 def main() -> None:  # noqa: PLR0915
     from gestura.domain.ports import MouseButton
-    from gestura.infrastructure.mac import QuartzPointer, cocoa_class, display_under_cursor
+    from gestura.infrastructure.mac import QuartzPointer, cocoa_class, cursor, display_under_cursor
 
     cocoa_class("NSObject")
     PICTURES.mkdir(parents=True, exist_ok=True)
@@ -74,53 +74,49 @@ def main() -> None:  # noqa: PLR0915
     print("allow the camera:", press("UserNotificationCenter", "Allow"))
     time.sleep(12)
     picture("mac-3-camera-allowed")
-    print(texts())
-    click(left + width / 2, top + height - 58)  # whatever button the message offers
-    click(left + width / 2 - 55, top + height - 58)
-    time.sleep(6)
+    click(left + width / 2 - 55, top + height - 58)  # Allow
+    time.sleep(4)
     picture("mac-4-asked-for-control")
-    print(texts())
-    for process in ("universalAccessAuthWarn", "System Settings"):
-        print(
-            process,
-            script(f'tell application "System Events" to tell process "{process}" to get entire contents')[:600],
-        )
-    print(run("bash", "-c", "ps -axo pid,command | grep '[A]pplications/Gestura'"))
-    print("allowed by hand:", run("bash", str(ROOT / "allow.sh")))
-    print(run("open", str(APP)))
-    time.sleep(8)
-    picture("mac-5-back-in-gestura")
-    print(texts())
-    click(left + width / 2 - 55, top + height - 58)
+    print("the way to the switch:", press("universalAccessAuthWarn", "Open System Settings"))
     time.sleep(6)
-    picture("mac-6-start-again")
-    print(texts())
+    picture("mac-5-the-list")
+    here = cursor()
+    time.sleep(1)
+    print("before the switch is on, the cursor rests:", here == cursor())
+    print("switched on:", run("bash", str(ROOT / "allow.sh")))
+    time.sleep(8)
+    places = []
+    for _ in range(80):
+        places.append(cursor())
+        time.sleep(0.05)
+    xs, ys = zip(*places, strict=True)
+    print(f"then it goes to {len(set(places))} places, x {min(xs):.0f}-{max(xs):.0f}, y {min(ys):.0f}-{max(ys):.0f}")
+    picture("mac-6-it-starts")
 
     def gestura() -> str:
         return run("bash", "-c", "ps -axo pid,command | grep '[A]pplications/Gestura.app/Contents/MacOS'")
 
-    click(left + 13, top + 14)  # the red button
+    red = 'click (first button of window "Gestura" whose subrole is "AXCloseButton")'
+    print(script(f'tell application "System Events" to tell process "Gestura" to {red}'))
     time.sleep(3)
     picture("mac-7-closed")
-    print("after closing:", gestura(), "| windows:", windows())
+    here = cursor()
+    time.sleep(1)
+    print("after closing:", gestura(), "| windows:", windows(), "| the cursor goes on:", here != cursor())
     print(run("open", str(APP)))
     time.sleep(3)
     picture("mac-8-opened-again")
     print("after opening again:", gestura(), "| windows:", windows())
     print(script('tell application "Gestura" to quit'))
     time.sleep(4)
-    print("after quitting:", gestura() or "nothing left")
+    here = cursor()
+    time.sleep(1)
+    print("after quitting:", gestura() or "nothing left", "| the cursor rests:", here == cursor())
 
 
 def press(process: str, button: str) -> str:
     return script(
         f'tell application "System Events" to tell process "{process}" to click button "{button}" of window 1'
-    )
-
-
-def texts() -> str:
-    return script(
-        'tell application "System Events" to tell process "Gestura" to get {role, name} of every UI element of window 1'
     )
 
 

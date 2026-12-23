@@ -44,7 +44,7 @@ log = logging.getLogger(__name__)
 BUNDLE = "io.github.dalychouikh.gestura"  # as in installer/gestura.spec
 _FRAMEWORKS = "/System/Library/Frameworks/{0}.framework/{0}"
 _ASK = "macOS asks for your permission before an app may move the mouse. Allow Gestura under Accessibility."
-_THEN = "Switch on Gestura in the list, then try again."
+_THEN = "Switch on Gestura in the list, and it starts."
 _SETTINGS = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
 
 # CGEventTypes.h
@@ -119,8 +119,9 @@ def _quartz() -> CDLL:
     q.CFRelease.argtypes, q.CFRelease.restype = (c_void_p,), None
     q.CGGetActiveDisplayList.argtypes = (c_uint32, POINTER(c_uint32), POINTER(c_uint32))
     q.CGDisplayBounds.argtypes, q.CGDisplayBounds.restype = (c_uint32,), CGRect
-    q.CGPreflightPostEventAccess.restype = q.CGRequestPostEventAccess.restype = c_bool
-    q.AXIsProcessTrusted.restype = ctypes.c_ubyte
+    q.CGPreflightPostEventAccess.restype = c_bool
+    q.AXIsProcessTrusted.restype = q.AXIsProcessTrustedWithOptions.restype = ctypes.c_ubyte
+    q.AXIsProcessTrustedWithOptions.argtypes = (c_void_p,)
     return q
 
 
@@ -177,19 +178,28 @@ def may_control() -> bool:
 
 
 def ask_for_control() -> bool:
-    """Show macOS's question and the page with the switch. The user answers there, so this rarely returns True.
+    """Show macOS's question, which leads to the list with the switch. The user answers there, so this returns True
+    only if that is done already.
 
     Gestura isn't signed with a paid certificate, so macOS takes every new version for another app, while its list
     still shows the last one, switched on and without effect. That entry has to go first.
     """
+    if may_control():  # switched on since we last looked: what follows would take it back
+        return True
     if getattr(sys, "frozen", False):
         for service in ("Accessibility", "PostEvent"):
             command = ["/usr/bin/tccutil", "reset", service, BUNDLE]
             done = subprocess.run(command, check=False, capture_output=True, text=True)  # noqa: S603 - fixed text
             log.info("%s", (done.stdout + done.stderr).strip())
-    if _quartz().CGRequestPostEventAccess():
-        return True
-    subprocess.run(["/usr/bin/open", _SETTINGS], check=False)  # noqa: S603 - fixed text
+    else:  # the terminal's entry stays, and macOS asks only once
+        subprocess.run(["/usr/bin/open", _SETTINGS], check=False)  # noqa: S603 - fixed text
+    # This puts Gestura in the list. CGRequestPostEventAccess doesn't, though its question looks the same.
+    pool = _objc().objc_autoreleasePoolPush()
+    yes = send(cocoa_class("NSNumber"), "numberWithBool:", True, types=(c_bool,))
+    prompt = c_void_p.in_dll(_quartz(), "kAXTrustedCheckOptionPrompt").value
+    options = send(cocoa_class("NSDictionary"), "dictionaryWithObject:forKey:", yes, prompt, types=(c_void_p, c_void_p))
+    _quartz().AXIsProcessTrustedWithOptions(options)
+    _objc().objc_autoreleasePoolPop(pool)
     return may_control()
 
 
@@ -299,7 +309,7 @@ class QuartzPointer:
 
     def __init__(self) -> None:
         if not may_control():
-            raise ControlNotAllowedError(_ASK, ask_for_control, _THEN)
+            raise ControlNotAllowedError(_ASK, ask_for_control, _THEN, may_control)
         stay_awake()
         self._display = display_under_cursor()
         self._at = CGPoint(*cursor())

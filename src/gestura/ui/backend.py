@@ -82,6 +82,9 @@ class Backend(QObject):
         self._worker: TrackingWorker | None = None
         self._restart = False
         self._refusal: ControlNotAllowedError | None = None
+        self._granted: Callable[[], bool] | None = None
+        self._look = QTimer(self, interval=1000)
+        self._look.timeout.connect(self._start_if_granted)
         self._asking = False
         self._answered.connect(self._on_answered)
         self._fps = self._latency = 0.0
@@ -246,6 +249,7 @@ class Backend(QObject):
 
     def _start(self) -> None:
         self._refusal = None
+        self._look.stop()
         self._asking = True
         self._set_phase(Phase.STARTING)
         with_camera_access(self, self._on_camera_access)
@@ -269,7 +273,7 @@ class Backend(QObject):
         refusal = self._refusal
         if granted or refusal is None:
             self._start()
-        elif refusal.then:  # the answer is given elsewhere; look again when the user comes back
+        elif refusal.then:  # the answer is given elsewhere
             self._refusal = None
             self._set_phase(Phase.ERROR, refusal.then)
         else:
@@ -322,8 +326,15 @@ class Backend(QObject):
 
     @Slot(object)
     def _on_refused(self, refusal: ControlNotAllowedError) -> None:
-        self._refusal = refusal
+        self._refusal, self._granted = refusal, refusal.granted
         self._on_failed(str(refusal))
+        if refusal.granted is not None:
+            self._look.start()
+
+    @Slot()
+    def _start_if_granted(self) -> None:
+        if self._thread is None and not self._asking and self._granted is not None and self._granted():
+            self._start()
 
     @Slot()
     def _on_thread_finished(self) -> None:

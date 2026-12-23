@@ -79,6 +79,18 @@ def test_macos_says_whether_the_camera_is_allowed():
     assert camera_access() in set(CameraAccess)
 
 
+def test_asking_again_takes_no_permission_back(monkeypatch):
+    from gestura.infrastructure import mac
+
+    def never(*_, **__):
+        raise AssertionError("the entry was removed")
+
+    monkeypatch.setattr(mac, "may_control", lambda: True)
+    monkeypatch.setattr(mac.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(mac.subprocess, "run", never)
+    assert mac.ask_for_control()
+
+
 def test_the_app_and_its_permission_have_one_name():
     from gestura.infrastructure.mac import BUNDLE
 

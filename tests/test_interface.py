@@ -262,6 +262,24 @@ def test_a_permission_given_elsewhere_is_looked_at_again(backend, monkeypatch):
     assert (backend.phase, backend.message, backend.canAsk) == ("error", "Then try again.", False)
 
 
+def test_it_starts_by_itself_once_the_permission_is_given(backend, monkeypatch):
+    given = []
+    refusal = ControlNotAllowedError("Please allow it.", lambda: False, "Switch it on.", lambda: bool(given))
+    monkeypatch.setattr(worker_module, "build_session", refuse(refusal))
+    backend._look.setInterval(20)
+    backend.toggle()
+    wait(150)
+    backend.toggle()
+    wait(150)
+    assert (backend.phase, backend.message) == ("error", "Switch it on.")
+    monkeypatch.setattr(worker_module, "build_session", lambda *_, **__: FakeSession())
+    given.append(1)
+    wait(150)
+    assert backend.phase == "starting"
+    assert not backend._look.isActive()
+    backend.close()
+
+
 def test_control_can_be_switched_off_while_the_camera_runs(backend, saved, monkeypatch):
     workers = FakeWorkers(backend, monkeypatch)
     backend.toggle()
