@@ -7,8 +7,9 @@ States
   Holding an open palm still for ``switch_hold_s`` goes to swipe mode. The hand gone for ``sleep_after_s`` puts
   Gestura to sleep.
 - SWIPE: the cursor stays where it is. Pinching takes hold of the page, as a finger on a phone: it follows the hand,
-  a flick keeps it going, and a pinch flicked sideways changes track. A swipe made pointing scrolls (up/down,
-  ``swipe_notches`` wheel notches) or changes track (left/right). Holding an open palm still goes back to mouse mode.
+  a flick keeps it going, and a pinch flicked sideways changes track. A swipe made pointing turns the page (up/down:
+  Page Down and Page Up, what a presenter's clicker sends; or ``swipe_notches`` wheel notches) or changes track
+  (left/right). Holding an open palm still goes back to mouse mode.
   The hand leaving the image doesn't put it to sleep: watching reels, the hand rests between swipes.
 In both modes, thumbs up or down held changes the volume, and a fist held for ``sleep_hold_s`` puts Gestura to sleep.
 
@@ -107,6 +108,8 @@ _ACTION_NAMES = {
     SystemKey.VOLUME_DOWN: "Volume down",
     SystemKey.NEXT_TRACK: "Next track",
     SystemKey.PREVIOUS_TRACK: "Previous track",
+    SystemKey.NEXT_PAGE: "Next",
+    SystemKey.PREVIOUS_PAGE: "Previous",
 }
 
 
@@ -372,8 +375,12 @@ class GestureController:
             self._change_track(now, _TRACKS[swipe.label])
         elif swipe.label in ("swipe_up", "swipe_down"):
             down = (swipe.label == "swipe_up") == self._s.natural_scroll  # natural: swipe up = scroll down
-            self._pointer.scroll((-1 if down else 1) * self._s.swipe_notches * NOTCH)
-            self._show("Scroll down" if down else "Scroll up", now)
+            key = SystemKey.NEXT_PAGE if down else SystemKey.PREVIOUS_PAGE
+            if self._s.swipe_sends == "page":
+                self._keys.tap(key)
+            else:
+                self._pointer.scroll((-1 if down else 1) * self._s.swipe_notches * NOTCH)
+            self._show(_ACTION_NAMES[key], now)
 
     def _change_track(self, now: float, key: SystemKey) -> None:
         self._keys.tap(key)

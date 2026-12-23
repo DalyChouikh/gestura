@@ -47,12 +47,12 @@ Window {
     readonly property bool dragging: d > 1.95 && d < 3.55
     readonly property bool clicking: d > 5.0 && d < 5.25
     readonly property real page: 430 * settle(kitchen[0] + 1.0, 1.5) + 330 * settle(kitchen[0] + 2.3, 1.5)
-    readonly property real slide: settle(talk[0] + 1.55, 0.9)
+    readonly property real slide: 1 - Math.pow(1 - lin(talk[0] + 1.55, talk[0] + 2.45), 4)
     readonly property real loud: 0.32 + 0.44 * glide(couch[0] + 0.7, couch[0] + 2.2)
     readonly property point sway: {
         if (within(desk)) return Qt.point((cursor.x - 450) * 0.16, (cursor.y - 330) * 0.2)
         if (within(kitchen)) return Qt.point(0, 60 - 130 * glide(kitchen[0] + 0.9, kitchen[0] + 1.5) + 130 * glide(kitchen[0] + 1.75, kitchen[0] + 2.15) - 130 * glide(kitchen[0] + 2.2, kitchen[0] + 2.8))
-        if (within(talk)) return Qt.point(0, 40 - 150 * glide(talk[0] + 1.4, talk[0] + 1.75) + 120 * glide(talk[0] + 2.2, talk[0] + 2.9))
+        if (within(talk)) return Qt.point(0, 95 - 150 * glide(talk[0] + 1.4, talk[0] + 1.75) + 65 * glide(talk[0] + 2.2, talk[0] + 2.9))
         if (within(couch)) return Qt.point(0, -14 * Math.sin((t - couch[0]) * 3))
         return Qt.point(0, 0)
     }
@@ -214,7 +214,8 @@ Window {
                     Line { y: 770; text: "Oil a tray generously and tip the dough in. Leave it until it reaches the corners." }
                     Line { y: 880; text: "Press your fingertips all the way down. More oil, flaky salt, rosemary." }
                     Line { y: 990; text: "220 °C, 25 minutes, until the edges are dark." }
-                    Rectangle { x: 90; y: 1110; width: 820; height: 240; radius: 24; color: "#e9a75c" }
+                    Rectangle { x: 90; y: 1110; width: 820; height: 240; radius: 24; color: "#d98b3d"
+                        Repeater { model: 30; Rectangle { required property int index; x: 24 + (index * 137) % 750; y: 18 + (index * 71) % 180; width: 22 + index % 4 * 8; height: width; radius: width / 2; color: index % 3 ? "#f3c27c" : "#8a9a4e" } } }
                 }
             }
 
@@ -227,7 +228,7 @@ Window {
                     Text { x: 80; y: 190; width: 860; text: "A hand has\n27 bones."; color: "#14181b"; font.family: Theme.text; font.pixelSize: 118; font.variableAxes: ({ "wght": 700 }); font.letterSpacing: -4.6; lineHeight: 0.98 } }
                 Rectangle { y: 625 - 625 * film.slide; width: 1000; height: 626; color: "#10241f"
                     Text { x: 80; y: 190; width: 560; text: "21 points\nread it."; color: "#eafff7"; font.family: Theme.text; font.pixelSize: 104; font.variableAxes: ({ "wght": 700 }); font.letterSpacing: -4; lineHeight: 0.98 }
-                    Item { x: 588; y: 110; width: 330; height: 420
+                    Item { x: 552; y: 110; width: 330; height: 420
                         Repeater { model: film.points
                             Rectangle { required property var modelData; required property int index
                                 readonly property real k: film.settle(film.talk[0] + 1.9 + index * 0.035, 0.5)

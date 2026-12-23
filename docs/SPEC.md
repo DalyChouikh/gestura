@@ -1,7 +1,7 @@
 # Gestura — control your Windows PC with hand gestures
 
 **Computer Vision project · ING-A3-04 · Mohamed Ali CHOUIKH & Younes CHOUIKH**
-Status: topic approved by the teacher. Milestones 1, 2 and 3 are done, 4 partly (see section 6).
+Status: topic approved by the teacher. Milestones 1, 2 and 3 are done, 4, 6 and 7 partly (see section 6).
 
 ## 1. Goal
 
@@ -18,7 +18,7 @@ Everything runs locally. No video is stored or sent anywhere.
 - **Modes** (team decision, 2026-12-09): **mouse mode** and **swipe mode**. Moving the cursor quickly looks like a swipe (the swipe model found 2 swipes nobody made in 2.8 minutes of mouse use), so swipes only act in swipe mode. Holding an open palm **still** for 1.2 s switches between the two modes. A fist held for 1 s puts either mode to sleep. Mouse mode also sleeps when the hand is gone for 2.5 s; swipe mode doesn't (the hand rests between reels).
 - Why the switch is longer and still: with a 0.8 s palm, the recordings switched mode by accident about 2 times a minute (DIFFICULTIES.md, 2026-12-09).
 - **Global hotkey:** toggles Gestura on and off at any time.
-- **Status on screen** (2026-12-09): while the camera runs, a thin coloured edge around every screen shows the mode (green mouse, blue swipe, amber while a mode-changing pose is held, dim grey asleep), and a click-through card at the bottom right shows Live, the mode and the last action; after a mode change it lists that mode's gestures for 4 s, then shrinks to a pill. It can be turned off in the settings.
+- **Status on screen** (2026-12-09): while the camera runs, a thin coloured edge around every screen shows the mode (green mouse, blue swipe, amber while a mode-changing pose is held, dim grey asleep), and a click-through capsule at the bottom right shows the mode and the last action; after a mode change it opens into that mode's gestures for 4 s. It stays away while Gestura's own window is in use. It can be turned off in the settings.
 
 ### Mouse
 | Gesture | Action |
@@ -33,7 +33,8 @@ Everything runs locally. No video is stored or sent anywhere.
 | Gesture | Mode | Action |
 |---|---|---|
 | V sign (two fingers up), hand moving up/down | Mouse | Scroll, like a phone: hand up, page down |
-| Swipe up / swipe down, made pointing | Swipe | Scroll 3 notches down / up: next / previous reel, page down / up |
+| Index pinch, then pull | Swipe | Scroll with the hand; let go while moving and the page runs on; flick sideways: previous / next track |
+| Swipe up / swipe down, made pointing | Swipe | Page Down / Page Up: next / previous slide or page. In the settings, 3 wheel notches instead, for feeds |
 | Swipe left / right, made pointing | Swipe | Previous / next track |
 | Thumb up / thumb down, held | Both | Volume up / down, repeating while held |
 
@@ -90,7 +91,7 @@ webcam ─► MediaPipe Hand Landmarker ─► 21 points × (x,y,z) per hand
 | Camera / images | opencv (pulled in by mediapipe) | 5.1.0.95 | 2026-11-17 |
 | Numbers | numpy | 2.5.5 | 2026-11-15 |
 | Models | tensorflow / keras | 2.22 / 3.15.1 | already used in TP4 |
-| UI (settings window, tray icon, overlay) | PySide6 | 6.12.1 | 2026-12-01 |
+| UI (Qt Quick) | PySide6-Essentials | 6.12.1 | 2026-12-01 |
 | Mouse / keyboard / hotkey | none: Windows `SendInput` and `RegisterHotKey` through `ctypes` (standard library) | – | ✅ checked on this laptop |
 | Volume (absolute level) | pycaw (+ comtypes 1.5.0) | 20260927 | 2026-09-26 |
 | Brightness (optional) | screen-brightness-control | 0.27.2 | 2026-06-01 |
@@ -108,8 +109,8 @@ webcam ─► MediaPipe Hand Landmarker ─► 21 points × (x,y,z) per hand
 3. ✅ **Data recorder** ✅ (`tools/record_gestures.py`, format in DATASET.md), **dataset builder** ✅ (`tools/build_dataset.py`), **training notebook** ✅ (`notebooks/train_gestures.ipynb`), **NumPy model runner** ✅ (`gestura/infrastructure/gesture_model.py`), **live recognition** ✅ (`gestura/application/gesture_recognition.py`) and **evaluation on unseen recordings** ✅ (`tools/evaluate_models.py`). Round 15's models beat the rules on unseen recordings and are in the app since 2026-12-09, shipped in the package and checked by SHA-256 (`gestura/models`, `infrastructure/bundled_models.py`).
 4. ⏳ **Scroll, reels, media, volume:** mouse and swipe modes, V-sign scroll, swipe scroll and tracks, thumbs volume ✅ (`application/gesture_control.py`). Play/pause and mute wait for new gestures.
 5. **App launcher and window actions.**
-6. **Settings UI:** mappings, per-app profiles, record your own gesture.
-7. **Evaluation:** target 95% on recordings never trained on (each pose, swipes found, swipes detected that were real; see DATASET.md), accuracy and confusion matrix per gesture, latency, false triggers per minute. Then the `.exe`, README and slides.
+6. ⏳ **Settings UI:** interface in Qt Quick ✅ (2026-12-23); mappings, per-app profiles and recording your own gesture to come.
+7. **Evaluation:** target 95% on recordings never trained on (each pose, swipes found, swipes detected that were real; see DATASET.md), accuracy and confusion matrix per gesture, latency, false triggers per minute. Then the `.exe` ✅, README ✅ and slides.
 
 ## 7. Known risks (to measure, not assumed)
 

@@ -1,7 +1,8 @@
 """Typed, validated application settings persisted as JSON.
 
 Unknown keys are ignored and invalid values fall back to their defaults (with a warning), so a hand-edited or
-outdated settings file can never stop the app from starting.
+outdated settings file can never stop the app from starting. The file holds only what differs from the defaults, so
+a better default reaches everyone who never touched that setting.
 """
 
 from __future__ import annotations
@@ -103,7 +104,10 @@ class ControlSettings:
     swipe_rule: str = (
         "stroke"  # "stroke": the movement counts too (gestura.application.swipes); "model": the first rule
     )
-    swipe_notches: int = 3  # wheel notches per up/down swipe in swipe mode
+    #: What an up/down swipe sends. "page": Page Down or Page Up, one slide in any presentation. "wheel": the wheel
+    #: turned by ``swipe_notches``, for feeds that ignore those keys (three notches can be three slides).
+    swipe_sends: str = "page"
+    swipe_notches: int = 3
     natural_scroll: bool = True  # like a phone: the content follows the hand (hand or swipe up = scroll down)
 
     def __post_init__(self) -> None:
@@ -125,6 +129,7 @@ class ControlSettings:
             "gesture timings must not be negative (volume_repeat_s and switch_max_speed > 0)",
         )
         _require(self.scroll_gain > 0 and self.swipe_notches > 0, "scroll_gain and swipe_notches must be positive")
+        _require(self.swipe_sends in ("page", "wheel"), 'control.swipe_sends must be "page" or "wheel"')
         _require(self.swipe_rule in ("stroke", "model"), 'control.swipe_rule must be "stroke" or "model"')
 
 
@@ -161,12 +166,13 @@ class Settings:
         if not isinstance(data, Mapping):
             log.warning("Ignoring settings file %s: top level is not an object", path)
             return cls()
-        return _from_mapping(cls, data)
+        return _from_mapping(cls, data if "version" in data else _without_old_defaults(data))
 
     def save(self, path: Path) -> None:
         """Write atomically (temp file + rename) so a crash never leaves a half-written file."""
         path.parent.mkdir(parents=True, exist_ok=True)
-        payload = json.dumps(asdict(self), indent=2, default=_json_default)
+        changed = {"version": _VERSION, **_difference(asdict(self), asdict(Settings()))}
+        payload = json.dumps(changed, indent=2, default=_json_default)
         fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name, suffix=".tmp")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
@@ -178,6 +184,33 @@ class Settings:
 
 
 # ----------------------------------------------------------------------------------------------- helpers
+_VERSION = 1
+#: Files from before versions held every value. These are defaults of that time, since improved: not anyone's choice.
+_OLD_DEFAULTS: dict[str, dict[str, object]] = {
+    "control": {"enabled_on_start": False, "smoothing_min_cutoff": 1.0, "smoothing_beta": 10.0},
+}
+
+
+def _without_old_defaults(data: Mapping[str, Any]) -> dict[str, Any]:
+    kept = dict(data)
+    for section, old in _OLD_DEFAULTS.items():
+        if isinstance(values := kept.get(section), Mapping):
+            kept[section] = {k: v for k, v in values.items() if k not in old or v != old[k]}
+    return kept
+
+
+def _difference(values: Mapping[str, Any], defaults: Mapping[str, Any]) -> dict[str, Any]:
+    """The part of ``values`` that isn't in ``defaults``, section by section."""
+    changed: dict[str, Any] = {}
+    for key, value in values.items():
+        if isinstance(value, Mapping):
+            if section := _difference(value, defaults[key]):
+                changed[key] = section
+        elif value != defaults[key]:
+            changed[key] = value
+    return changed
+
+
 def _json_default(value: object) -> object:
     if isinstance(value, Enum):
         return value.value

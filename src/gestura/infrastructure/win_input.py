@@ -41,6 +41,8 @@ _KEY_CODES = {
     SystemKey.VOLUME_UP: 0xAF,
     SystemKey.NEXT_TRACK: 0xB0,
     SystemKey.PREVIOUS_TRACK: 0xB1,
+    SystemKey.NEXT_PAGE: 0x22,
+    SystemKey.PREVIOUS_PAGE: 0x21,
 }
 
 _BUTTON_FLAGS = {

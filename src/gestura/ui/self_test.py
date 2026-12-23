@@ -5,6 +5,7 @@ It is how the build checks the packaged app, where a missing file only shows whe
 
 from __future__ import annotations
 
+import faulthandler
 import logging
 import sys
 from pathlib import Path
@@ -25,6 +26,8 @@ from gestura.ui.backend import Phase
 from gestura.ui.worker import FramePacket, to_qimage
 
 log = logging.getLogger(__name__)
+
+PATIENCE_S = 60  # the whole test takes about 10 s
 
 
 class _Problems(logging.Handler):
@@ -65,17 +68,27 @@ def _track(settings: Settings) -> FramePacket:
 
 def run_self_test(folder: Path) -> int:
     folder.mkdir(parents=True, exist_ok=True)
+    stuck = (folder / "stuck.txt").open("w", encoding="utf-8")
+    faulthandler.dump_traceback_later(PATIENCE_S, exit=True, file=stuck)  # where every thread is, if it hangs
+
+    def step(name: str) -> None:
+        with (folder / "steps.txt").open("a", encoding="utf-8") as steps:
+            steps.write(f"{name}\n")
+
+    step("begin")
     problems = _Problems()
     logging.getLogger().addHandler(problems)
     prepare()
     app = QGuiApplication(sys.argv[:1])
     settings = Settings()
     packet = _track(settings)
+    step("tracked")
     interface = Interface(settings, lambda _: None)
     window, screen = interface.window, app.primaryScreen()
 
     def picture(name: str) -> None:
         window.grabWindow().save(str(folder / f"{name}.png"))
+        step(name)
 
     _wait(1500)
     picture("start")
@@ -90,7 +103,9 @@ def run_self_test(folder: Path) -> int:
     window.showMinimized()
     _wait(1200)
     screen.grabWindow(0).save(str(folder / "desktop.png"))
+    step("desktop")
     interface.close()
+    step("closed")
     for message in problems.found:
         log.error("self-test: %s", message)
     (folder / "result.txt").write_text("\n".join(problems.found) or "ok\n", encoding="utf-8")

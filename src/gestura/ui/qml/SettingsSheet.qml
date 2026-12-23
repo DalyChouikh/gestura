@@ -6,7 +6,7 @@ Sheet {
     property bool aiming: reach.active       // shows the active region on the camera
     property real reachShown: reach.shown
     readonly property var o: app.options
-    sheetHeight: 456
+    sheetHeight: 484
 
     Flickable {
         anchors { fill: parent; leftMargin: 22; rightMargin: 22; topMargin: 14; bottomMargin: 12 }
@@ -69,6 +69,16 @@ Sheet {
                     from: 0.25; to: 2.5
                     value: sheet.o.scroll
                     onCommitted: value => sheet.app.setOption("scroll", value)
+                }
+            }
+            SettingRow {
+                name: "Flick up or down"
+                Choice {
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: "Flick up or down"
+                    labels: ["Page", "Scroll"]
+                    current: sheet.o.flickPages ? 0 : 1
+                    onChosen: index => sheet.app.setOption("flickPages", index === 0)
                 }
             }
             SettingRow {

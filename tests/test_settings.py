@@ -3,7 +3,7 @@ import logging
 
 import pytest
 
-from gestura.core.settings import CameraBackend, CameraSettings, Settings, TrackingSettings
+from gestura.core.settings import CameraBackend, CameraSettings, ControlSettings, Settings, TrackingSettings
 
 
 def test_missing_file_gives_defaults(tmp_path):
@@ -64,3 +64,23 @@ def test_corrupt_file_gives_defaults(tmp_path, content):
 def test_camera_validation(kwargs):
     with pytest.raises(ValueError):
         CameraSettings(**kwargs)
+
+
+def test_the_file_holds_only_what_was_changed(tmp_path):
+    path = tmp_path / "settings.json"
+    Settings().save(path)
+    assert json.loads(path.read_text()) == {"version": 1}
+    Settings(control=ControlSettings(precision=0.5)).save(path)
+    assert json.loads(path.read_text()) == {"version": 1, "control": {"precision": 0.5}}
+
+
+def test_a_file_from_before_versions_gives_way_to_better_defaults(tmp_path):
+    path = tmp_path / "settings.json"
+    old = {"enabled_on_start": False, "smoothing_min_cutoff": 1.0, "smoothing_beta": 14.0, "pinch_on": 0.18}
+    path.write_text(json.dumps({"control": old}))
+    control = Settings.load(path).control
+    assert control.enabled_on_start
+    assert control.smoothing_min_cutoff == ControlSettings().smoothing_min_cutoff
+    assert (control.smoothing_beta, control.pinch_on) == (14.0, 0.18), "chosen values stay"
+    path.write_text(json.dumps({"version": 1, "control": {"enabled_on_start": False}}))
+    assert not Settings.load(path).control.enabled_on_start, "the switch, turned off, stays off"

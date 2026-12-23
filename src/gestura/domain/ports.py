@@ -102,9 +102,11 @@ class SystemKey(StrEnum):
     VOLUME_DOWN = "volume_down"
     NEXT_TRACK = "next_track"
     PREVIOUS_TRACK = "previous_track"
+    NEXT_PAGE = "next_page"
+    PREVIOUS_PAGE = "previous_page"
 
 
 class KeyOutput(Protocol):
-    """Presses system keys (media and volume keys: they act on the whole system, whatever window is in front)."""
+    """Presses keys: media and volume keys act on the whole system, page keys on the window in front."""
 
     def tap(self, key: SystemKey) -> None: ...

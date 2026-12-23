@@ -131,6 +131,7 @@ class Backend(QObject):
             "reach": reach_of(s.control),
             "scroll": s.control.scroll_gain / _BASE.scroll_gain,
             "natural": s.control.natural_scroll,
+            "flickPages": s.control.swipe_sends == "page",
             "overlay": s.interface.screen_overlay,
             "region": [left, top, right, bottom],
         }
@@ -156,6 +157,8 @@ class Backend(QObject):
                 s = replace(s, control=replace(s.control, scroll_gain=round(float(value) * _BASE.scroll_gain)))
             case "natural":
                 s = replace(s, control=replace(s.control, natural_scroll=bool(value)))
+            case "flickPages":
+                s = replace(s, control=replace(s.control, swipe_sends="page" if value else "wheel"))
             case "overlay":
                 s = replace(s, interface=replace(s.interface, screen_overlay=bool(value)))
             case _:

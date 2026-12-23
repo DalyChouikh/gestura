@@ -892,3 +892,49 @@ The app now runs round 15's models (shipped in the package, checked by SHA-256):
 The app's controller reproduces both numbers exactly. On test, 34 of the 45 remaining switches are in `no_swipe` (hands waved on purpose), 5 in `relaxed`, 5 in `fist_cycles` (a replay artifact: the replay wakes at once after each sleep).
 
 **What it doesn't fix.** An open hand resting still in front of the camera for 1.2 s still switches: stillness can't tell it from a deliberate switch. A dedicated switch gesture, to be recorded, will. Accidental sleeps from a fist the model names by mistake: 0.63 a minute on training, 0.68 on test, mostly in `no_swipe`. Whether a held switch works first time for a user was not measurable from these recordings (people formed the pose in the pause before the segment); it was tried live by the team, who found it fine for now.
+
+## 2026-12-23 · The cursor, the clicks and the swipes: what made them feel bad
+
+The complaint: the cursor isn't smooth, left and right clicks often fail, swipes are unreliable. The team's recordings stay on the team's computers, so this round was measured on what the repository holds (the check samples inside the shipped models: 9 real pinches and 32 real motion windows), on real photos of hands moved along known paths through the real tracker, and on a simulated user with a trembling hand. **None of it replaces a test on the recordings**; what still needs one is listed at the end.
+
+**Would LiteRT predict better than NumPy? No.** The same weights give the same answers: the NumPy runner matches Keras within 1e-4. It isn't slow either (pose 0.05 ms, motion 3.8 ms per frame), and MediaPipe already runs LiteRT inside for the hand model. Going back would add about 43 MB and the Visual C++ runtime for nothing. What limits recognition is the rules around the models and the number of people they were trained on.
+
+**The cursor moved in 30 steps a second.** Every camera frame placed the cursor once, so on a 120 Hz screen it stood still for three pictures and jumped on the fourth. The 1€ filter also ran on x and y separately, each with its own cut-off, which bends diagonal lines, and `time.monotonic` moves in steps of 15.6 ms on Windows before Python 3.13, which reads as the hand changing speed. Now one filter with a shared cut-off feeds a glide (critically damped, 144 steps a second, aimed a little ahead by the measured speed), timed with `perf_counter`.
+
+| Tracked photo on known paths, 120 Hz screen | Before | After |
+|---|---|---|
+| Unevenness between display steps | 150% | 32% |
+| Distance from the path | 18.6 px | 12.4 px |
+| Jitter at rest | 1.35 px | 1.06 px |
+| Lag | 41 ms | 41 ms |
+
+The first tuning (stiffness 60) was smoother but lagged 58 ms; 100 was chosen because it costs no lag.
+
+**Clicks became drags, and pinches weren't seen.** Two causes.
+- The hand moves while the fingers close, and the cursor followed it during the press, so most clicks were tiny drags. The cursor is now pinned while the button is down until the hand moves more than `drag_start` (0.025 of the screen's height), and pinned again for the second click of a double click.
+- The pinch was read from the 3-D distance between the fingertips, whose depth is an estimate that can be off by centimetres: it missed 4 of the 9 real pinches. The pose model saw them and was never asked. Now the distance is measured flat in the image and the pose model's opinion moves the threshold.
+
+| Simulated trembling user | Before | After |
+|---|---|---|
+| A click stays a click (under 4 px) | 27% | 100% |
+| Both clicks of a double click land together | 21% | 100% |
+| Press lands on a 16 px target | 95% | 100% |
+| Time to reach a 16 / 24 / 40 px target | 1.80 / 1.23 / 0.92 s | 1.64 / 1.27 / 1.01 s |
+
+The cursor also slows down with a slow hand (`precision` 0.7): small targets come faster, large ones a little slower. 0.5 was tried and was slower everywhere.
+
+**Swipes: the model alone decided, at 0.95.** The misses listed on 2026-12-09 are mostly strokes the model names right below that. `StrokeSwipeDetector` now lets the movement speak too: at 0.95 the model is enough, from 0.50 and from 0.30 it needs a stroke that is long, fast and straight enough. A stroke counts once, and the way back to where the hand rests is not a swipe. On the 32 real windows it finds the same swipes as the first rule, one or two frames earlier, plus one more in one window, and nothing in the free movements. A rule on the movement alone was tried and dropped: it fired in about 10 of the 30 windows named `none`.
+
+Simulated strokes were also tried (0% found by the first rule, 7-43% by the new one). They say little: real swipes turn the hand by 43-58° around the elbow and start from a wound-up tilt, which the simulation doesn't have. That the model scores clean synthetic strokes low suggests it knows only the way two people swipe, which can't be shown here.
+
+**Scrolling and tracks by pinching (new in swipe mode).** A pinch that pulls the page can't be mistaken for a swipe and gives exact control, so it is offered beside the flick.
+
+**A flick could jump three slides.** A swipe up or down turned the wheel by three notches. That suits a feed, but a presentation takes each notch as a slide. It now sends Page Down or Page Up, as a presenter's clicker does; "Flick up or down: Scroll" in the settings brings the wheel back.
+
+**Old settings would have hidden the new defaults.** `settings.json` held every value, so whoever had run Gestura before would have kept control off at the start and the old smoothing. It now holds only what differs from the defaults, and an old file loses the values that were just that time's defaults.
+
+**The window froze.** Drawing the new interface with Qt's render thread could stop the app: items painted in Python made that thread wait for Python's lock while the main thread, holding it, waited for the frame. Reproduced with a screenshot, gone with drawing on the main thread.
+
+**Still to do on the recordings.** `python tools/evaluate_models.py` against `--rule model`: the new rule has to find at least the 395 of 419 cued swipes of the first one without more false ones. Until then `control.swipe_rule: "model"` brings the first rule back.
+
+**Training.** Kaggle's free GPU is enough; a paid cloud would only make the same result arrive sooner. Round 15's 4.5 hours come from small batches (64), 60 epochs, ten networks and `enable_op_determinism`; batches of 512 or more with a falling learning rate and fewer epochs should cut most of it (not measured). What would raise the scores is more people: every recording so far is from the same two.

@@ -1,138 +1,80 @@
-# Gestura
+<p align="center">
+  <img src="src/gestura/ui/assets/icon.png" width="112" alt="">
+</p>
+<h1 align="center">Gestura</h1>
+<p align="center">Control your Windows PC with your hand. All it needs is a webcam.</p>
+<p align="center">
+  <a href="https://github.com/DalyChouikh/gestura/releases/latest"><b>Download for Windows</b></a>
+  &nbsp;·&nbsp; <a href="#your-first-minute">Your first minute</a>
+  &nbsp;·&nbsp; <a href="#how-well-it-works">How well it works</a>
+</p>
 
-**Control your Windows PC with hand gestures, using only a webcam.**
-Computer Vision project · ING-A3-04 · Mohamed Ali CHOUIKH & Younes CHOUIKH
+![A glass hand points, pinches, scrolls and turns a slide, and the screen beside it follows](docs/images/demo.gif)
 
-> **Status: milestone 3 of 7 in progress — gesture dataset and models.** Mouse control works; scroll, media, launcher and custom gestures come next. See [docs/SPEC.md](docs/SPEC.md).
+One cold evening I wanted to use my computer without taking my hands out from under the blanket. In VR you move your hand and the cursor follows. Gestura does that with the webcam you already have.
 
-Everything runs on your computer. No image is saved or sent anywhere.
+## What your hand can do
 
-## What works today
+| | Your hand | In mouse mode | In swipe mode |
+|:-:|---|---|---|
+| <img src="docs/images/hands/point.png" width="56" alt=""> | **Point** | Moves the cursor | **Flick** up or down: next, previous<br>**Flick** left or right: changes the track |
+| <img src="docs/images/hands/pinch_index.png" width="56" alt=""> | **Pinch** with the index finger | Clicks. Twice for a double click, hold on to drag | Takes hold of the page: pull to scroll, throw to keep it rolling |
+| <img src="docs/images/hands/pinch_middle.png" width="56" alt=""> | **Pinch** with the middle finger | Right-clicks |  |
+| <img src="docs/images/hands/two_fingers.png" width="56" alt=""> | **V sign**, up or down | Scrolls |  |
+| <img src="docs/images/hands/thumbs_up.png" width="56" alt=""> | **Thumb** up or down | Volume | Volume |
+| <img src="docs/images/hands/open_palm.png" width="56" alt=""> | **Open hand**, held | Changes to swipe mode | Changes to mouse mode |
+| <img src="docs/images/hands/fist.png" width="56" alt=""> | **Fist**, held | Sleeps, so you can talk with your hands | Sleeps |
 
-### Mouse control
-1. Press **Start**, then **Mouse off → on**. From any app you can also press the global hotkey **Ctrl+Alt+G**.
-2. **Wake it:** hold an open palm (all five fingers spread) for about 1 second. The status panel on the preview shows the progress.
-3. **Move:** move your whole hand. The cursor follows the centre of your knuckles (the ring in the preview), the part of the hand that stays steadiest while you pinch. Gestures are recognised anywhere in the camera view. For the cursor, the dashed rectangle is stretched to the whole screen. It sits on the side where a right hand naturally rests (mirrored for a left hand), so you reach every screen edge with small moves and your hand stays fully visible.
-4. **Click:**
+Gestura starts asleep. Holding up an open hand wakes it.
 
-| Gesture | Action |
+## Who it is for
+
+- **Presenters and teachers.** Turn slides from anywhere in the room, with nothing to hold.
+- **People for whom a mouse is hard to hold.** Moving the arm and pinching replaces gripping and pressing. It takes one hand that can point and pinch. We haven't yet tested it with people who have a disability, so if you try it, [tell us](https://github.com/DalyChouikh/gestura/issues) what got in the way.
+- **Busy, wet or dirty hands.** A recipe while you knead, a manual while you repair, a protocol while you work in the lab.
+- **The sofa and the bed.** The computer plays a film over there, and you are over here.
+- **Musicians.** Turn the page of a score with a flick, without reaching for a key.
+- **Screens nobody should have to touch.** Exhibitions, waiting rooms, shop windows.
+
+## Your first minute
+
+1. [Download](https://github.com/DalyChouikh/gestura/releases/latest) the setup and run it. It needs Windows 10 or 11 and no administrator rights. There is also a zip that runs without installing.
+2. Press **Start**.
+3. Hold up an **open hand** until the ring closes. A green light runs along the edge of your screen.
+4. **Point**, and move your whole hand.
+
+The app isn't signed with a paid certificate, so Windows may say *Windows protected your PC*. Choose **More info**, then **Run anyway**. To check first that the file was built by this repository, run `gh attestation verify Gestura-1.0.0-setup.exe --repo DalyChouikh/gestura`.
+
+**Ctrl+Alt+G** switches control off and on from any app.
+
+**It works best** with light on your hand rather than behind it, and your whole hand in the picture. Sitting far from the camera? Raise **Zoom** in the settings. Does your arm get tired? Lower **Reach**, and smaller movements will cross the screen.
+
+| ![The start screen: a hand of glass over the ridges of a palm print](docs/images/start.jpg) | ![The camera view with the list of gestures open](docs/images/live4.jpg) |
 |---|---|
-| Thumb + index pinch | Left click. Keep pinching and move to drag. Two quick pinches make a double click |
-| Thumb + middle pinch | Right click |
-| Fist held for 1 s | Back to sleep (a fist never clicks and freezes the cursor) |
-| Hand out of view for 2.5 s | Back to sleep |
-| Ctrl+Alt+G | Mouse control on/off at any time |
 
-Only the hand chosen in **Mouse hand** (right by default) controls the mouse. The cursor is smoothed with the 1€ filter, so it stays steady when your hand is still. Windows doesn't let Gestura click inside apps running as administrator unless Gestura runs as administrator too.
+## Private by design
 
-### Hand tracking
+The camera's picture is read in memory and thrown away. Nothing is recorded, nothing is uploaded, there is no account, and the app never needs the internet.
 
-- A live webcam preview with the 21-point hand skeleton. Each hand has its own colour and a label: left or right, and how confident the model is.
-- Live numbers for frame rate, model latency, number of hands found and confidence.
-- Settings for camera index, 1 or 2 hands, and mirror view. They are saved automatically and applied instantly.
-- A headless benchmark mode to measure performance.
+## How well it works
 
-**Measured on our test laptop** (4-core CPU, no GPU, 640×480 webcam). With a hand in view, the app showed 30.7 fps and 9 ms model latency. Headless benchmark, no hand in view, 10 s per run:
-
-| Camera API | Frame rate | Model latency (median / p95) |
+| | Result | Measured on |
 |---|---|---|
-| Media Foundation | 30.0 fps | 10.8 / 11.6 ms |
-| DirectShow | 30.0 fps | 10.9 / 12.1 ms |
+| Hand shapes named correctly | 93.9% or more for every shape | Recordings the models never trained on |
+| Swipes found | 94.3% of 419 | The same |
+| Swipes counted that were really meant | 96.1% | The same |
+| Time to find the hand in a picture | 11 ms, at 30 pictures a second | A 4-core laptop without a graphics card |
 
-30 fps is the webcam's own limit. The model uses about a third of each frame's time budget.
+Those recordings come from two people, the two of us. Other hands, cameras and rooms may do worse. The swipe rule has changed since this measurement, and has yet to be measured the same way.
 
-## Install
+**What it can't do yet:** control apps that run as administrator (Windows forbids it), work without light, or tell a deliberate open hand from one that happens to rest in view. The cursor suits buttons and links better than pixel-precise drawing.
 
-Requires Windows 10/11, Python 3.12 or newer, and a webcam.
+## How it works
 
-```powershell
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-pip install -e . --no-deps
-```
+The webcam's picture goes to Google's [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker), which finds 21 points on the hand. Two small neural networks that we trained on our own recordings read those points: one names the hand's shape, one recognises swipes. Ordinary geometry and filters turn them into a steady cursor and clicks that land where you aimed.
 
-On first start, Gestura downloads Google's MediaPipe Hand Landmarker model (7.8 MB). It checks the file against a pinned SHA-256 hash before every use.
+Every decision came from a measurement, including the ones that failed: read the [project log](docs/DIFFICULTIES.md), the [specification](docs/SPEC.md), how the [dataset](docs/DATASET.md) was made, or how to [run and change the code](docs/DEVELOPMENT.md).
 
-## Run
+## Made by
 
-```powershell
-gestura                                # open the app
-python -m gestura --camera 1           # use another webcam
-python -m gestura --benchmark 10       # measure FPS and latency for 10 s, print JSON
-```
-
-Settings and logs live in `%LOCALAPPDATA%\Gestura\`. Advanced mouse settings are in `settings.json`, in the `control` section. For example:
-- `pinch_on` / `pinch_off`: thumb-to-fingertip distance, in palm lengths, that starts and ends a click;
-- `click_rollback_s`: a click is placed where the cursor was just before your fingers started closing, looking back at most this long;
-- `region_*`: the active rectangle, as fractions of the image;
-- `smoothing_min_cutoff` / `smoothing_beta`: steadiness versus lag of the cursor;
-- `wake_hold_s`, `sleep_hold_s` and `sleep_after_s`: timings;
-- `hotkey`: the global shortcut.
-
-## Architecture
-
-Clean architecture: dependencies only point inwards, and only `bootstrap.py` knows which concrete adapters are used.
-
-```
-src/gestura/
-  domain/          Hand model, scale-invariant features, poses, 1€ filter, hysteresis, ports. NumPy only.
-  application/     TrackingEngine, MouseController (sleep/armed state machine), Session, benchmark.
-  infrastructure/  Adapters: OpenCV camera, MediaPipe tracker, verified model download, Windows SendInput.
-  core/            Settings (typed, validated, atomic save), paths, logging, performance meters.
-  ui/              PySide6: main window, preview with vector overlays and HUD, worker thread, global hotkey.
-  bootstrap.py     Composition root: wires the adapters to the engine.
-```
-
-Design notes:
-- **Non-blocking UI.** Capture and inference run on a background `QThread`. The worker only sends a new frame once the window has painted the previous one, so lag can never pile up.
-- **Fast hand tracking.** The landmarker runs in VIDEO mode. It follows the hand from frame to frame and only re-runs the palm detector when tracking is lost.
-- **Testable core.** The engine depends on protocols, so the tests drive it with fake cameras and trackers.
-- **No extra libraries for input.** Mouse input goes straight through the Windows `SendInput` API in absolute desktop coordinates, so it works the same at any display scaling. The global hotkey uses `RegisterHotKey`. Both are checked on real hardware.
-- **No accidental clicks.** Pinches use hysteresis (different press and release thresholds), so a finger hovering near a threshold can't trigger a burst of clicks. The hand still moves a little while the fingers close, so when a click fires the cursor goes back to where it was just before the pinch began; after that it catches up with the hand only while the hand moves, so it never drifts on its own and double clicks stay in place. Any held button is always released when control sleeps, is switched off, or tracking stops.
-- **Tuned on real data.** `tools/capture.py` records only hand landmarks while the user follows on-screen steps; `tools/analyze_capture.py` replays that recording through the real controller to count wanted and unwanted clicks and measure cursor steadiness for each candidate setting. The defaults come from those numbers (see docs/DIFFICULTIES.md).
-- **Settings can't break startup.** A settings file with bad or unknown values falls back to defaults, field by field, with a warning.
-
-## Development
-
-```powershell
-pip install -r requirements-dev.txt
-pytest                 # unit tests + integration tests on the real model
-ruff check src tests tools   # lint
-ruff format src tests tools  # format
-mypy                   # strict type checking
-pip-audit              # known-vulnerability scan of the environment
-```
-
-Measuring and tuning with real hands:
-
-```powershell
-python tools/capture.py          # guided 2-minute recording of hand landmarks (no images saved)
-python tools/capture.py --script sleep   # 1 minute: fist vs pinches and normal use
-python tools/analyze_capture.py  # tracking quality, jitter, pinch distances, replayed clicks, filter trade-offs
-```
-
-Recording training data for the gesture models (about 10 minutes per person at their own pace: Space starts each gesture, R redoes, Esc stops; landmarks only, see [docs/DATASET.md](docs/DATASET.md)):
-
-```powershell
-python tools/record_gestures.py --participant P1
-```
-
-Training: list the recordings to use in [dataset/recordings.toml](dataset/recordings.toml), build the dataset, then run [notebooks/train_gestures.ipynb](notebooks/train_gestures.ipynb) on Kaggle or Colab with that file:
-
-```powershell
-python tools/build_dataset.py    # -> %LOCALAPPDATA%\Gestura\datasets\gestura-<date>.npz
-```
-
-Testing the trained models on recordings they never saw (the `[[test]]` entries), the way the app runs them:
-
-```powershell
-python tools/evaluate_models.py --models D:/Downloads
-```
-
-## Credits
-
-- [MediaPipe Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) (Google)
-- [PySide6 / Qt for Python](https://doc.qt.io/qtforpython-6/)
-- [OpenCV](https://opencv.org/)
-- [NumPy](https://numpy.org/)
+Mohamed Ali CHOUIKH and Younes CHOUIKH, first as a computer vision project at university (ING-A3-04). Built on [MediaPipe](https://github.com/google-ai-edge/mediapipe), [Qt for Python](https://doc.qt.io/qtforpython-6/), [OpenCV](https://opencv.org/), [NumPy](https://numpy.org/) and the [Inter](https://rsms.me/inter/) typeface. The hands in the pictures of the app are MediaPipe's sample photos.

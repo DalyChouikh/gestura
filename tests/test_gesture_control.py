@@ -161,15 +161,18 @@ def test_swipes_act_only_in_swipe_mode_like_a_phone():
     for label in ("swipe_up", "swipe_down", "swipe_left", "swipe_right"):
         rig.swipes.queue.append(Recognition(label, 0.99))
         status = rig.hold(Pose.POINT, 0.1)
-    assert rig.scrolls() == [-3 * NOTCH, 3 * NOTCH]  # swipe up = scroll down, as on a phone
-    assert rig.keys.taps == [SystemKey.PREVIOUS_TRACK, SystemKey.NEXT_TRACK]
+    assert rig.scrolls() == []  # one key, so one slide
+    assert rig.keys.taps == [  # swipe up = next, as on a phone
+        SystemKey.NEXT_PAGE, SystemKey.PREVIOUS_PAGE, SystemKey.PREVIOUS_TRACK, SystemKey.NEXT_TRACK,
+    ]  # fmt: skip
     assert status.action == "Next track"
 
-    scroll_bar = Rig(natural_scroll=False, swipe_notches=1)
+    scroll_bar = Rig(natural_scroll=False, swipe_sends="wheel", swipe_notches=1)
     scroll_bar.to_swipe()
     scroll_bar.swipes.queue.append(Recognition("swipe_up", 0.99))
     scroll_bar.hold(Pose.POINT, 0.1)
     assert scroll_bar.scrolls() == [NOTCH]
+    assert scroll_bar.keys.taps == []
 
 
 def test_thumbs_change_the_volume_while_held_in_both_modes():
@@ -235,7 +238,7 @@ def test_in_swipe_mode_a_pinch_drags_the_page_and_swipes_wait():
     rig.hold(Pose.POINT, 1.0)
     rig.swipes.queue.append(Recognition("swipe_up", 0.99))
     rig.hold(Pose.POINT, 0.1)
-    assert rig.scrolls()[-1] == -3 * NOTCH, "swipes count again after a moment"
+    assert rig.keys.taps == [SystemKey.NEXT_PAGE], "swipes count again after a moment"
 
 
 def test_in_swipe_mode_a_pinch_flicked_sideways_changes_track():
