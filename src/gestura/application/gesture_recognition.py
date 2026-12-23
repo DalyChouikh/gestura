@@ -24,6 +24,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 
 import numpy as np
+import numpy.typing as npt
 
 from gestura.domain.features import MOTION_SECONDS, MOTION_STEPS, POSE_SIZE, motion_window, pose_vector, view_points
 from gestura.domain.geometry import HandFeatures
@@ -55,9 +56,9 @@ OPPOSITE_MS = 2000.0
 SETTLE_MS = 300.0
 _STROKE_MS = 600  # how far back a stroke is measured, for settle_ms
 # a swipe direction's axis in view coordinates (x to the user's right as seen in the preview, y down) and its sign
-_DIRECTION = {"swipe_left": (0, -1.0), "swipe_right": (0, 1.0), "swipe_up": (1, -1.0), "swipe_down": (1, 1.0)}
+DIRECTION = {"swipe_left": (0, -1.0), "swipe_right": (0, 1.0), "swipe_up": (1, -1.0), "swipe_down": (1, 1.0)}
 _MISSING = np.full((NUM_LANDMARKS, 3), np.nan, np.float32)
-_KNUCKLES = [5, 9, 13, 17]  # the knuckle centre: where the hand is, whatever the fingers do
+KNUCKLES = [5, 9, 13, 17]  # the knuckle centre: where the hand is, whatever the fingers do
 _HISTORY_MARGIN_MS = 300  # frames kept beyond the window, for interpolating at its start
 
 
@@ -170,7 +171,7 @@ class PoseGate:
     def update(self, t_ms: int, hand: Hand | None) -> None:
         if hand is not None:
             r = self._recognizer.recognize(hand)
-            x, y = hand.landmarks[_KNUCKLES, :2].mean(axis=0)
+            x, y = hand.landmarks[KNUCKLES, :2].mean(axis=0)
             self._frames.append((t_ms, r.label in self.poses and r.confidence >= self._confidence, float(x), float(y)))
         while self._frames and t_ms - self._frames[0][0] > self._lookback_ms:
             self._frames.popleft()
@@ -206,8 +207,56 @@ class PoseGate:
         return bool((xy.max(axis=0) - xy.min(axis=0)).max() < self._still)
 
 
+class MotionStream:
+    """The last moments of the hand's movement, and what the motion model makes of them."""
+
+    def __init__(self, model: GestureClassifier, *, mirrored: bool) -> None:
+        _check(model, (MOTION_STEPS, POSE_SIZE), "motion")
+        if NONE not in model.classes:
+            raise ValueError(f"the motion model has no {NONE!r} class")
+        self._model = model
+        self._mirrored = mirrored
+        self._frames: deque[tuple[int, FloatArray]] = deque()
+        self.aspect = 1.0
+
+    @property
+    def classes(self) -> tuple[str, ...]:
+        return self._model.classes
+
+    def reset(self) -> None:
+        self._frames.clear()
+
+    def push(self, t_ms: int, hand: Hand | None) -> FloatArray | None:
+        """The frame at ``t_ms`` (increasing); returns one probability per class, or None when the hand was missing
+        for too much of the window."""
+        if self._frames and t_ms <= self._frames[-1][0]:
+            raise ValueError("frame times must increase")
+        if hand is not None:
+            self.aspect = hand.aspect
+        self._frames.append((t_ms, hand.landmarks if hand is not None else _MISSING))
+        while t_ms - self._frames[0][0] > MOTION_SECONDS * 1000 + _HISTORY_MARGIN_MS:
+            self._frames.popleft()
+        window = motion_window(self.times, self.points, float(t_ms), self.aspect, mirrored=self._mirrored)
+        return None if window is None else np.asarray(self._model.predict(window[None])[0], np.float32)
+
+    @property
+    def times(self) -> npt.NDArray[np.int64]:
+        return np.fromiter((t for t, _ in self._frames), np.int64, len(self._frames))
+
+    @property
+    def points(self) -> FloatArray:
+        """(frames, 21, 3) image landmarks, NaN where no hand was found."""
+        return np.stack([p for _, p in self._frames])
+
+    def view(self) -> FloatArray:
+        """The same as the user sees them, in image heights."""
+        return view_points(self.points, self.aspect, mirrored=self._mirrored)
+
+
 class SwipeDetector:
-    """Feed it every frame; it returns a swipe when one has just been made."""
+    """Feed it every frame; it returns a swipe when one has just been made.
+
+    The team's first rule, kept to compare against. The app uses ``gestura.application.swipes``."""
 
     def __init__(
         self,
@@ -220,27 +269,22 @@ class SwipeDetector:
         gate: PoseGate | None = None,
         settle_ms: float = 0.0,
     ) -> None:
-        _check(model, (MOTION_STEPS, POSE_SIZE), "motion")
-        if NONE not in model.classes:
-            raise ValueError(f"the motion model has no {NONE!r} class")
+        self._stream = MotionStream(model, mirrored=mirrored)
         if not 0 < threshold <= 1 or cooldown_ms < 0 or opposite_ms < 0 or settle_ms < 0:
             raise ValueError("threshold must be in (0, 1], cooldown_ms, opposite_ms and settle_ms >= 0")
         self._model = model
-        self._mirrored = mirrored
         self._threshold = threshold
         self._cooldown_ms = cooldown_ms
         self._opposite_ms = opposite_ms
         self._gate = gate
         self._settle_ms = settle_ms
         self._held: tuple[Recognition, int] | None = None  # a swipe waiting settle_ms, and when it was seen
-        self._frames: deque[tuple[int, FloatArray]] = deque()
-        self._aspect = 1.0
         self._last_swipe_ms = -np.inf
         self._last_label = ""
         self._armed = True
 
     def reset(self) -> None:
-        self._frames.clear()
+        self._stream.reset()
         if self._gate is not None:
             self._gate.reset()
         self._last_swipe_ms = -np.inf
@@ -250,21 +294,11 @@ class SwipeDetector:
 
     def update(self, t_ms: int, hand: Hand | None) -> Recognition | None:
         """The frame at ``t_ms`` (increasing) with the tracked hand, or None when no hand was found."""
-        if self._frames and t_ms <= self._frames[-1][0]:
-            raise ValueError("frame times must increase")
+        probs = self._stream.push(t_ms, hand)
         if self._gate is not None:
             self._gate.update(t_ms, hand)
-        if hand is not None:
-            self._aspect = hand.aspect
-        self._frames.append((t_ms, hand.landmarks if hand is not None else _MISSING))
-        while t_ms - self._frames[0][0] > MOTION_SECONDS * 1000 + _HISTORY_MARGIN_MS:
-            self._frames.popleft()
-        times = np.fromiter((t for t, _ in self._frames), np.int64, len(self._frames))
-        points = np.stack([p for _, p in self._frames])
-        window = motion_window(times, points, float(t_ms), self._aspect, mirrored=self._mirrored)
-        probs = None if window is None else self._model.predict(window[None])[0]
         if self._held is not None:
-            return self._settle(t_ms, probs, times, points)
+            return self._settle(t_ms, probs)
         swipe = None if probs is None else self._candidate(t_ms, probs)
         if swipe is None:
             return None
@@ -297,7 +331,7 @@ class SwipeDetector:
             self._gate.swiped(seen_ms)
         return swipe
 
-    def _settle(self, t_ms: int, probs: FloatArray | None, times: np.ndarray, points: FloatArray) -> Recognition | None:
+    def _settle(self, t_ms: int, probs: FloatArray | None) -> Recognition | None:
         """A swipe is held: count the opposite instead if it comes with a bigger stroke, else the held one once
         ``settle_ms`` is up."""
         if self._held is None:
@@ -308,9 +342,9 @@ class SwipeDetector:
                 self._armed = True
             opposite = OPPOSITE[held.label]
             p = float(probs[self._model.classes.index(opposite)])
-            if p >= self._threshold and self._stroke(
-                times, points, opposite, t_ms - _STROKE_MS, whole=False
-            ) >= self._stroke(times, points, held.label, seen_ms - _STROKE_MS, whole=True):
+            if p >= self._threshold and self._stroke(opposite, t_ms - _STROKE_MS, whole=False) >= self._stroke(
+                held.label, seen_ms - _STROKE_MS, whole=True
+            ):
                 self._held = None
                 self._armed = False
                 return self._count(Recognition(opposite, p, t_ms), t_ms)
@@ -319,14 +353,15 @@ class SwipeDetector:
             return self._count(held, seen_ms)
         return None
 
-    def _stroke(self, times: np.ndarray, points: FloatArray, label: str, since_ms: float, *, whole: bool) -> float:
+    def _stroke(self, label: str, since_ms: float, *, whole: bool) -> float:
         """Along ``label``'s direction, over the frames since ``since_ms``: the whole stroke (from its start to its far
         end), or the stroke so far (from its start to now). In view units: only compared with another stroke."""
-        keep = (times >= since_ms) & ~np.isnan(points[:, 0, 0])
+        view = self._stream.view()
+        keep = (self._stream.times >= since_ms) & ~np.isnan(view[:, 0, 0])
         if not keep.any():
             return 0.0
-        view = view_points(points[keep], self._aspect, mirrored=self._mirrored)
-        axis, sign = _DIRECTION[label]
-        v = sign * view[:, _KNUCKLES, axis].mean(axis=1)
+        axis, sign = DIRECTION[label]
+        view = view[keep]
+        v = sign * view[:, KNUCKLES, axis].mean(axis=1)
         end = int(v.argmax()) if whole else len(v) - 1
         return float(v[end] - v[: end + 1].min())

@@ -100,6 +100,9 @@ class ControlSettings:
     volume_repeat_s: float = 0.25  # then one step every this long while held
     scroll_start_s: float = 0.2  # V sign held this long before its movement scrolls
     scroll_gain: float = 4000.0  # wheel units (120 per notch) per image height of hand movement, V sign
+    swipe_rule: str = (
+        "stroke"  # "stroke": the movement counts too (gestura.application.swipes); "model": the first rule
+    )
     swipe_notches: int = 3  # wheel notches per up/down swipe in swipe mode
     natural_scroll: bool = True  # like a phone: the content follows the hand (hand or swipe up = scroll down)
 
@@ -122,6 +125,7 @@ class ControlSettings:
             "gesture timings must not be negative (volume_repeat_s and switch_max_speed > 0)",
         )
         _require(self.scroll_gain > 0 and self.swipe_notches > 0, "scroll_gain and swipe_notches must be positive")
+        _require(self.swipe_rule in ("stroke", "model"), 'control.swipe_rule must be "stroke" or "model"')
 
 
 @dataclass(frozen=True, slots=True)

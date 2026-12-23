@@ -9,6 +9,7 @@ from gestura.application.engine import TrackingEngine
 from gestura.application.gesture_control import GestureController
 from gestura.application.gesture_recognition import ModelPoseClassifier, PoseGate, PoseRecognizer, SwipeDetector
 from gestura.application.session import Session
+from gestura.application.swipes import StrokeSwipeDetector
 from gestura.core.paths import models_dir
 from gestura.core.settings import Settings
 from gestura.domain.ports import KeyOutput, PointerOutput
@@ -46,15 +47,16 @@ def build_keys() -> KeyOutput:
 
 
 def build_controller(settings: Settings) -> GestureController:
-    """The trained models (shipped in the package) behind the gesture controller. The swipe rule is the one measured
-    on the test recordings: threshold 0.95, cooldown 800 ms, opposite 2 s, a swipe pose held first, no settle."""
+    """The trained models (shipped in the package) behind the gesture controller. ``control.swipe_rule`` chooses
+    between the swipe rule that also looks at the movement and the first one, the model at 0.95 alone."""
     mirrored = settings.camera.mirror
-    pose_model = load_bundled(POSE_MODEL)
-    swipes = SwipeDetector(
-        load_bundled(MOTION_MODEL), mirrored=mirrored, gate=PoseGate(PoseRecognizer(pose_model, mirrored=mirrored))
+    poses = PoseRecognizer(load_bundled(POSE_MODEL), mirrored=mirrored)
+    motion = load_bundled(MOTION_MODEL)
+    rule = StrokeSwipeDetector if settings.control.swipe_rule == "stroke" else SwipeDetector
+    swipes = rule(motion, mirrored=mirrored, gate=PoseGate(poses))
+    return GestureController(
+        settings.control, build_pointer(), build_keys(), ModelPoseClassifier(poses), swipes, mirrored=mirrored
     )
-    classifier = ModelPoseClassifier(PoseRecognizer(pose_model, mirrored=mirrored))
-    return GestureController(settings.control, build_pointer(), build_keys(), classifier, swipes, mirrored=mirrored)
 
 
 def build_session(settings: Settings, progress: ProgressCallback | None = None) -> Session:

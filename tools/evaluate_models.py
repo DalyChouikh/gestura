@@ -42,6 +42,7 @@ from gestura.application.gesture_recognition import (
     Recognition,
     SwipeDetector,
 )
+from gestura.application.swipes import StrokeSwipeDetector
 from gestura.core.paths import data_dir
 from gestura.domain.geometry import hand_features
 from gestura.domain.gestures import Pose, RulePoseClassifier
@@ -133,7 +134,7 @@ def print_poses(r: dict[str, Any]) -> None:
 
 
 # -------------------------------------------------------------------------------------------------- swipes
-def detect(rec: Recording, detector: SwipeDetector) -> list[tuple[int, Recognition]]:
+def detect(rec: Recording, detector: SwipeDetector | StrokeSwipeDetector) -> list[tuple[int, Recognition]]:
     detector.reset()
     found = []
     for t, hand in zip(rec.t_ms, rec.hands(), strict=True):
@@ -284,8 +285,11 @@ def evaluate(
     gate_keep_ms: float = 0.0,
     settle_ms: float = 0.0,
     target: float = TARGET,
+    rule: str = "model",
 ) -> dict[str, Any]:
-    """``gate``: the poses, one of which held before a swipe makes it count (None: any), named at ``gate_confidence``
+    """``rule``: "stroke" is the app's (``gestura.application.swipes``), which has no use for the threshold, cooldown,
+    opposite and settle values; "model" is the first one, which they describe.
+    ``gate``: the poses, one of which held before a swipe makes it count (None: any), named at ``gate_confidence``
     or more, for ``gate_hold_ms``, still (``gate_still``) if given; the gate stays open ``gate_keep_ms`` after a swipe
     (``PoseGate``). ``settle_ms``: a swipe is held that long to catch a wind-up (``SwipeDetector``); a held swipe is
     scored where its movement was made. The hand held before pointing swipes is scored right when named one of them
@@ -303,6 +307,7 @@ def evaluate(
             for m in (pose_model, motion_model)
         },
         "swipe_rule": {
+            "rule": rule,
             "threshold": threshold,
             "cooldown_ms": cooldown_ms,
             "opposite_ms": opposite_ms,
@@ -328,14 +333,8 @@ def evaluate(
             )
             print_poses(result["pose"])
         if test.use & {"motion", "natural"}:
-            detector = SwipeDetector(
-                motion_model,
-                mirrored=rec.mirrored,
-                threshold=threshold,
-                cooldown_ms=cooldown_ms,
-                opposite_ms=opposite_ms,
-                settle_ms=settle_ms,
-                gate=None
+            pose_gate = (
+                None
                 if gate is None
                 else PoseGate(
                     PoseRecognizer(pose_model, mirrored=rec.mirrored),
@@ -344,8 +343,21 @@ def evaluate(
                     hold_ms=gate_hold_ms,
                     still=gate_still,
                     keep_ms=gate_keep_ms,
-                ),
+                )
             )
+            detector: SwipeDetector | StrokeSwipeDetector
+            if rule == "stroke":
+                detector = StrokeSwipeDetector(motion_model, mirrored=rec.mirrored, gate=pose_gate)
+            else:
+                detector = SwipeDetector(
+                    motion_model,
+                    mirrored=rec.mirrored,
+                    threshold=threshold,
+                    cooldown_ms=cooldown_ms,
+                    opposite_ms=opposite_ms,
+                    settle_ms=settle_ms,
+                    gate=pose_gate,
+                )
             found = detect(rec, detector)
             if "motion" in test.use:
                 m = result["motion"] = evaluate_motion(rec, found, test.skip)
@@ -381,6 +393,9 @@ def main() -> int:
     parser.add_argument("--models", type=Path, default=data_dir() / "models", help="folder with gestura_*.npz")
     parser.add_argument("--manifest", type=Path, default=MANIFEST)
     parser.add_argument("--data", type=Path, default=data_dir(), help="folder the manifest paths are relative to")
+    parser.add_argument(
+        "--rule", choices=("stroke", "model"), default="stroke", help="stroke: the app's; model: the first one"
+    )
     parser.add_argument("--threshold", type=float, default=SWIPE_THRESHOLD, help="swipe probability needed")
     parser.add_argument("--cooldown", type=float, default=800.0, help="ms after a swipe before the next one")
     parser.add_argument("--opposite", type=float, default=OPPOSITE_MS, help="ms after a swipe its opposite is ignored")
@@ -415,6 +430,7 @@ def main() -> int:
             gate_keep_ms=args.gate_keep,
             settle_ms=args.settle,
             target=args.target,
+            rule=args.rule,
         )
     except (OSError, ValueError, KeyError, ModelError) as exc:
         print(f"Could not evaluate: {exc}")
