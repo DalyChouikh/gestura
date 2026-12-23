@@ -44,6 +44,10 @@ def prepare() -> None:
     holding it, waits for the render thread to finish the frame: the app freezes. So Qt draws from the main thread.
     """
     os.environ["QSG_RENDER_LOOP"] = "basic"
+    if sys.platform == "linux" and os.environ.get("DISPLAY"):
+        # Wayland lets no window choose its place or stay on top, which the overlay needs; X11 windows still may, also
+        # on a Wayland desktop. An explicit QT_QPA_PLATFORM wins.
+        os.environ.setdefault("QT_QPA_PLATFORM", "xcb;wayland")
 
 
 class Interface:

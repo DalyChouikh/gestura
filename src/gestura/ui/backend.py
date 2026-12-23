@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from collections.abc import Callable
 from dataclasses import replace
 from enum import StrEnum
@@ -16,6 +17,8 @@ from gestura.application.gesture_control import ControlState
 from gestura.application.mouse_control import region_in_image
 from gestura.core.settings import ControlSettings, Settings
 from gestura.domain.hand import Hand, Handedness
+from gestura.domain.ports import ControlNotAllowedError
+from gestura.ui.camera_access import DENIED, with_camera_access
 from gestura.ui.gesture_guide import hints
 from gestura.ui.status import StatusModel
 from gestura.ui.worker import FramePacket, TrackingWorker
@@ -62,6 +65,7 @@ class Backend(QObject):
     optionsChanged = Signal()
     frameChanged = Signal()
     statsChanged = Signal()
+    _answered = Signal(bool)  # from the thread that asked for permission
 
     def __init__(
         self, settings: Settings, save_settings: Callable[[Settings], None], parent: QObject | None = None
@@ -75,6 +79,9 @@ class Backend(QObject):
         self._thread: QThread | None = None
         self._worker: TrackingWorker | None = None
         self._restart = False
+        self._refusal: ControlNotAllowedError | None = None
+        self._asking = False
+        self._answered.connect(self._on_answered)
         self._fps = self._latency = 0.0
         self.image: QImage | None = None
         self.hands: tuple[Hand, ...] = ()
@@ -86,6 +93,10 @@ class Backend(QObject):
     # ------------------------------------------------------------------------------------------- properties
     phase = Property(str, lambda self: self._phase.value, notify=phaseChanged)
     message = Property(str, lambda self: self._message, notify=messageChanged)
+    #: After an error: the button asks the system for permission instead of only trying again.
+    canAsk = Property(
+        bool, lambda self: self._refusal is not None and self._refusal.ask is not None, notify=messageChanged
+    )
     fps = Property(float, lambda self: self._fps, notify=statsChanged)
     latency = Property(float, lambda self: self._latency, notify=statsChanged)
     hotkey = Property(str, lambda self: self._settings.control.hotkey, constant=True)
@@ -191,11 +202,15 @@ class Backend(QObject):
     # ------------------------------------------------------------------------------------------- the camera
     @Slot()
     def toggle(self) -> None:
-        if self._thread is None:
-            self._start()
-        else:
+        if self._asking:
+            return
+        if self._thread is not None:
             self._restart = False
             self._stop()
+        elif self._refusal is not None and self._refusal.ask is not None:
+            self._ask(self._refusal.ask)
+        else:
+            self._start()
 
     def _set_phase(self, phase: Phase, message: str = "") -> None:
         if message != self._message:
@@ -206,6 +221,37 @@ class Backend(QObject):
             self.phaseChanged.emit()
 
     def _start(self) -> None:
+        self._refusal = None
+        self._asking = True
+        self._set_phase(Phase.STARTING)
+        with_camera_access(self, self._on_camera_access)
+
+    def _on_camera_access(self, granted: bool) -> None:
+        self._asking = False
+        if granted:
+            self._run()
+        else:
+            self._set_phase(Phase.ERROR, DENIED)
+
+    def _ask(self, ask: Callable[[], bool]) -> None:
+        """Put the question to the system on a thread: it lasts until the user has answered."""
+        self._asking = True
+        self._set_phase(Phase.STARTING, "Waiting for your answer")
+        threading.Thread(target=lambda: self._answered.emit(ask()), name="gestura-permission", daemon=True).start()
+
+    @Slot(bool)
+    def _on_answered(self, granted: bool) -> None:
+        self._asking = False
+        refusal = self._refusal
+        if granted or refusal is None:
+            self._start()
+        elif refusal.then:  # the answer is given elsewhere; look again when the user comes back
+            self._refusal = None
+            self._set_phase(Phase.ERROR, refusal.then)
+        else:
+            self._set_phase(Phase.ERROR, str(refusal))
+
+    def _run(self) -> None:
         self._thread = QThread(self)
         self._worker = TrackingWorker(self._settings, self._enabled)
         self._worker.moveToThread(self._thread)
@@ -213,10 +259,10 @@ class Backend(QObject):
         self._worker.frame_ready.connect(self._on_frame)
         self._worker.status_changed.connect(self._on_status)
         self._worker.failed.connect(self._on_failed)
+        self._worker.refused.connect(self._on_refused)
         self._worker.finished.connect(self._thread.quit)
         self._worker.finished.connect(self._worker.deleteLater)
         self._thread.finished.connect(self._on_thread_finished)
-        self._set_phase(Phase.STARTING)
         self._thread.start()
         self._stats.start()
 
@@ -250,6 +296,11 @@ class Backend(QObject):
         self._restart = False
         self._set_phase(Phase.ERROR, message)
 
+    @Slot(object)
+    def _on_refused(self, refusal: ControlNotAllowedError) -> None:
+        self._refusal = refusal
+        self._on_failed(str(refusal))
+
     @Slot()
     def _on_thread_finished(self) -> None:
         if self._thread is not None:
@@ -270,5 +321,6 @@ class Backend(QObject):
         self._restart = False
         if self._worker is not None:
             self._worker.stop()
+        self._thread.quit()  # the worker's own ``finished`` would arrive on this thread, which waits here
         if not self._thread.wait(STOP_TIMEOUT_MS):
             log.warning("The tracking thread did not stop within %d ms", STOP_TIMEOUT_MS)

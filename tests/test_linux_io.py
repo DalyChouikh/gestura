@@ -1,0 +1,231 @@
+"""Mouse, keys and shortcut on Linux, against a real X server (Xvfb) and, where there is one, the real kernel device."""
+
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+if sys.platform != "linux":
+    pytest.skip("Linux only", allow_module_level=True)
+
+from gestura.domain.ports import ControlNotAllowedError, MouseButton, SystemKey
+from gestura.infrastructure import uinput
+from gestura.infrastructure.camera import linux_cameras
+from gestura.infrastructure.display import Display
+from gestura.infrastructure.x11 import Connection, Wheel, XHotkey, XTestKeys, XTestPointer
+
+WIDTH, HEIGHT = 1280, 720
+
+
+@pytest.fixture(scope="module")
+def x_server():
+    if not shutil.which("Xvfb"):
+        pytest.skip("needs Xvfb")
+    reader, writer = os.pipe()
+    server = subprocess.Popen(  # noqa: S603
+        ["Xvfb", "-displayfd", str(writer), "-screen", "0", f"{WIDTH}x{HEIGHT}x24"],  # noqa: S607
+        pass_fds=[writer],
+        stderr=-3,
+    )
+    os.close(writer)
+    number = os.read(reader, 16).decode().strip()
+    before, os.environ["DISPLAY"] = os.environ.get("DISPLAY"), f":{number}"
+    yield
+    if before is None:
+        del os.environ["DISPLAY"]
+    else:
+        os.environ["DISPLAY"] = before
+    server.terminate()
+    server.wait()
+
+
+class Listener:
+    """Another program: a window over the whole screen that writes down what reaches it."""
+
+    KEY_PRESS, KEY_RELEASE, PRESS, RELEASE, MOTION = 2, 3, 4, 5, 6
+
+    def __init__(self):
+        import ctypes
+
+        self.c = Connection()
+        x = self.c.x
+        x.XCreateSimpleWindow.argtypes = (ctypes.c_void_p, ctypes.c_ulong, *(ctypes.c_int,) * 2, *(ctypes.c_uint,) * 3,
+                                          *(ctypes.c_ulong,) * 2)  # fmt: skip
+        x.XCreateSimpleWindow.restype = ctypes.c_ulong
+        window = x.XCreateSimpleWindow(self.c.display, self.c.root, 0, 0, WIDTH, HEIGHT, 0, 0, 0)
+        x.XSelectInput.argtypes = (ctypes.c_void_p, ctypes.c_ulong, ctypes.c_long)
+        x.XSelectInput(self.c.display, window, 0b1001111)  # keys, buttons, motion
+        x.XMapWindow.argtypes = (ctypes.c_void_p, ctypes.c_ulong)
+        x.XMapWindow(self.c.display, window)
+        x.XSync(self.c.display, 0)
+        x.XSetInputFocus.argtypes = (ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong)
+        x.XSetInputFocus(self.c.display, window, 1, 0)
+        x.XSync(self.c.display, 0)
+
+    def heard(self, wait=0.2):
+        import ctypes
+
+        time.sleep(wait)
+        events, buffer = [], ctypes.create_string_buffer(192)
+        while self.c.x.XPending(self.c.display):
+            self.c.x.XNextEvent(self.c.display, buffer)
+            kind = struct.unpack_from("i", buffer)[0]
+            # XKeyEvent and XButtonEvent: x, y at 64, 68; the button or key code at 84
+            if kind in (self.KEY_PRESS, self.KEY_RELEASE, self.PRESS, self.RELEASE, self.MOTION):
+                events.append((kind, *struct.unpack_from("ii", buffer, 64), struct.unpack_from("I", buffer, 84)[0]))
+        return events
+
+
+@pytest.fixture
+def program(x_server):
+    listener = Listener()
+    listener.heard()
+    yield listener
+    listener.c.close()
+
+
+def test_the_cursor_reaches_every_corner(program):
+    pointer = XTestPointer()
+    assert pointer.aspect == pytest.approx(WIDTH / HEIGHT)
+    for place, pixel in {
+        (0, 0): (0, 0),
+        (1, 1): (WIDTH - 1, HEIGHT - 1),
+        (0.5, 0.5): (640, 360),
+        (2, -1): (1279, 0),
+    }.items():
+        pointer.move_to(*place)
+        time.sleep(0.02)
+        assert program.c.cursor() == pytest.approx(pixel, abs=1)
+    pointer.close()
+    pointer.move_to(0.1, 0.1)  # late, from the gliding thread: must not crash
+
+
+def test_clicks_drags_and_the_wheel_reach_the_program_under_the_cursor(program):
+    pointer = XTestPointer()
+    pointer.move_to(0.25, 0.5)
+    pointer.press(MouseButton.LEFT)
+    pointer.move_to(0.5, 0.5)
+    pointer.release(MouseButton.LEFT)
+    pointer.press(MouseButton.RIGHT)
+    pointer.release(MouseButton.RIGHT)
+    pointer.scroll(240)
+    pointer.scroll(-120)
+    heard = program.heard()
+    buttons = [(kind, x, code) for kind, x, _, code in heard if kind in (Listener.PRESS, Listener.RELEASE)]
+    down, up = Listener.PRESS, Listener.RELEASE
+    assert [(k, c) for k, _, c in buttons] == [
+        (down, 1), (up, 1), (down, 3), (up, 3), *[(down, 4), (up, 4)] * 2, (down, 5), (up, 5)
+    ]  # fmt: skip
+    assert buttons[0][1] == pytest.approx(320, abs=1)
+    assert buttons[1][1] == pytest.approx(640, abs=1), "the drag ends where the cursor went"
+    pointer.close()
+
+
+def test_small_turns_of_the_wheel_add_up():
+    wheel = Wheel()
+    assert [wheel.notches(50) for _ in range(5)] == [0, 0, 1, 0, 1]
+    assert wheel.notches(-60) == 0, "turning back starts from nothing"
+    assert wheel.notches(-60) == -1
+
+
+def test_every_key_exists_and_arrives(program):
+    keys = XTestKeys()
+    for key in SystemKey:
+        keys.tap(key)
+    kinds = [e[0] for e in program.heard()]
+    # Volume and track keys may be held by a desktop; here nobody does.
+    assert kinds.count(Listener.KEY_PRESS) == len(SystemKey) == kinds.count(Listener.KEY_RELEASE)
+
+
+def press_shortcut(c, *keysyms):
+    codes = [c.keycode(k) for k in keysyms]
+    for code in codes:
+        c.test.XTestFakeKeyEvent(c.display, code, True, 0)
+    for code in reversed(codes):
+        c.test.XTestFakeKeyEvent(c.display, code, False, 0)
+    c.flush()
+
+
+CONTROL, ALT, CAPS_LOCK, G = 0xFFE3, 0xFFE9, 0xFFE5, ord("g")
+
+
+def test_the_shortcut_works_in_any_program_and_with_caps_lock(program):
+    called = threading.Semaphore(0)
+    shortcut = XHotkey(frozenset({"ctrl", "alt"}), "G", called.release)
+    assert shortcut.start()
+    press_shortcut(program.c, CONTROL, ALT, G)
+    assert called.acquire(timeout=2)
+    press_shortcut(program.c, CAPS_LOCK)
+    press_shortcut(program.c, CONTROL, ALT, G)
+    assert called.acquire(timeout=2)
+    press_shortcut(program.c, CAPS_LOCK)
+    press_shortcut(program.c, CONTROL, G)
+    assert not called.acquire(timeout=0.3)
+    taken = XHotkey(frozenset({"ctrl", "alt"}), "G", called.release)
+    assert not taken.start(), "somebody else holds it"
+    shortcut.stop()
+    taken = XHotkey(frozenset({"ctrl", "alt"}), "G", called.release)
+    assert taken.start()
+    taken.stop()
+
+
+# ------------------------------------------------------------------------------------------------ the kernel's device
+def test_without_access_the_user_is_asked(monkeypatch, tmp_path):
+    monkeypatch.setattr(uinput, "PATH", str(tmp_path / "missing"))
+    monkeypatch.setattr(uinput.shutil, "which", lambda _: "/usr/bin/pkexec")
+    with pytest.raises(ControlNotAllowedError) as refused:
+        uinput.Device("x", 1, [], pointer=True)
+    assert refused.value.ask is uinput.allow
+    monkeypatch.setattr(uinput.shutil, "which", lambda _: None)
+    with pytest.raises(ControlNotAllowedError) as refused:
+        uinput.Device("x", 1, [], pointer=True)
+    assert refused.value.ask is None
+
+
+def test_the_installed_rule_is_the_one_the_app_writes():
+    rules = Path(__file__).parents[1] / "installer" / "linux" / "70-gestura.rules"
+    assert uinput.RULE in rules.read_text(encoding="utf-8").splitlines()
+
+
+@pytest.mark.skipif(not os.access("/dev/uinput", os.W_OK), reason="needs access to /dev/uinput")
+def test_the_kernel_takes_our_devices_and_passes_everything_on():
+    pointer = uinput.UInputPointer(Display(0, 0, 1000, 1000, (0, 0, 2000, 1000)))
+    keys = uinput.UInputKeys()
+    time.sleep(1.0)  # udev names them
+    found = {}
+    for device in Path("/sys/class/input").glob("event*"):
+        found[(device / "device" / "name").read_text(encoding="utf-8").strip()] = f"/dev/input/{device.name}"
+    assert {"Gestura mouse", "Gestura keys"} <= set(found)
+    mouse = os.open(found["Gestura mouse"], os.O_RDONLY | os.O_NONBLOCK)
+    board = os.open(found["Gestura keys"], os.O_RDONLY | os.O_NONBLOCK)
+    pointer.move_to(1.0, 0.5)
+    pointer.press(MouseButton.LEFT)
+    pointer.release(MouseButton.LEFT)
+    pointer.scroll(-90)
+    pointer.scroll(-90)
+    keys.tap(SystemKey.NEXT_PAGE)
+
+    def read(fd):
+        data = os.read(fd, 24 * 64)
+        return [e[2:] for e in struct.iter_unpack("@llHHi", data) if e[2] != uinput.EV_SYN]
+
+    moved = read(mouse)
+    assert moved[0][:2] == (uinput.EV_ABS, uinput.ABS_X)
+    assert moved[0][2] / 65536 * 2000 == pytest.approx(999.5, abs=0.5), "the last pixel of the left display"
+    assert moved[2:] == [
+        (uinput.EV_KEY, 0x110, 1), (uinput.EV_KEY, 0x110, 0), (uinput.EV_REL, uinput.REL_WHEEL_HI_RES, -90),
+        (uinput.EV_REL, uinput.REL_WHEEL_HI_RES, -90), (uinput.EV_REL, uinput.REL_WHEEL, -1),
+    ]  # fmt: skip
+    assert read(board) == [(uinput.EV_KEY, 109, 1), (uinput.EV_KEY, 109, 0)]
+
+
+def test_things_that_are_no_camera_are_left_out(tmp_path):
+    (tmp_path / "video0").write_bytes(b"")
+    (tmp_path / "video1").write_bytes(b"")
+    assert linux_cameras(tmp_path) == []

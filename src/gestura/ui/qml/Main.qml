@@ -175,7 +175,7 @@ Window {
                 Behavior on color { ColorAnimation { duration: 260 } }
                 Behavior on scale { SpringAnimation { spring: 6; damping: 0.32; epsilon: 0.002 } }
                 Icon { x: power.running ? (power.width - width) / 2 : 16; anchors.verticalCenter: parent.verticalCenter; name: power.running ? "stop" : "play"; color: power.running ? Theme.ink : "#101214" }
-                Label { id: startWords; x: 45; anchors.verticalCenter: parent.verticalCenter; text: root.app.phase === "error" ? "Try again" : "Start"; size: 16; weight: Font.DemiBold; color: "#101214"; opacity: power.running ? 0 : 1; Behavior on opacity { NumberAnimation { duration: 140 } } }
+                Label { id: startWords; x: 45; anchors.verticalCenter: parent.verticalCenter; text: root.app.phase !== "error" ? "Start" : root.app.canAsk ? "Allow" : "Try again"; size: 16; weight: Font.DemiBold; color: "#101214"; opacity: power.running ? 0 : 1; Behavior on opacity { NumberAnimation { duration: 140 } } }
                 Press { id: powerPress; name: power.running ? "Stop" : "Start"; onClicked: root.app.toggle() }
             }
             Item {

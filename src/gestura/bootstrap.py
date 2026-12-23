@@ -12,6 +12,7 @@ from gestura.application.gesture_recognition import ModelPoseClassifier, PoseGat
 from gestura.application.session import Session
 from gestura.application.swipes import StrokeSwipeDetector
 from gestura.core.paths import models_dir
+from gestura.core.session import on_wayland
 from gestura.core.settings import Settings
 from gestura.domain.ports import HandTracker, KeyOutput, PointerOutput
 from gestura.infrastructure.bundled_models import MOTION_MODEL, POSE_MODEL, load_bundled
@@ -42,31 +43,75 @@ def build_engine(settings: Settings, progress: ProgressCallback | None = None) -
     return TrackingEngine(OpenCVCamera(camera), tracker, mirror=camera.mirror, zoom=camera.zoom)
 
 
-def build_pointer() -> PointerOutput:
-    from gestura.infrastructure.smooth_pointer import SmoothPointer
-    from gestura.infrastructure.win_input import NullPointer, SendInputPointer
+def _system_pointer() -> PointerOutput:
+    if sys.platform == "win32":
+        from gestura.infrastructure.win_input import SendInputPointer
 
-    return SmoothPointer(SendInputPointer()) if sys.platform == "win32" else NullPointer()
+        return SendInputPointer()
+    if sys.platform == "darwin":
+        from gestura.infrastructure.mac import QuartzPointer
+
+        return QuartzPointer()
+    from gestura.infrastructure.x11 import Connection, XTestPointer
+
+    if not on_wayland():
+        return XTestPointer()
+    from gestura.infrastructure.uinput import UInputPointer
+
+    # Wayland tells nobody where the displays and the cursor are, but its X server for older programs does.
+    connection = Connection()
+    try:
+        return UInputPointer(connection.display_under_cursor())
+    finally:
+        connection.close()
+
+
+def build_pointer() -> PointerOutput:
+    """The mouse of this system. Raises ``ControlNotAllowedError`` where the user has to permit it first."""
+    from gestura.infrastructure.smooth_pointer import SmoothPointer
+
+    return SmoothPointer(_system_pointer())
 
 
 def build_keys() -> KeyOutput:
-    from gestura.infrastructure.win_input import NullKeys, SendInputKeys
+    if sys.platform == "win32":
+        from gestura.infrastructure.win_input import SendInputKeys
 
-    return SendInputKeys() if sys.platform == "win32" else NullKeys()
+        return SendInputKeys()
+    if sys.platform == "darwin":
+        from gestura.infrastructure.mac import QuartzKeys
+
+        return QuartzKeys()
+    if on_wayland():
+        from gestura.infrastructure.uinput import UInputKeys
+
+        return UInputKeys()
+    from gestura.infrastructure.x11 import XTestKeys
+
+    return XTestKeys()
 
 
-def build_controller(settings: Settings) -> GestureController:
-    """The trained models (shipped in the package) behind the gesture controller. ``control.swipe_rule`` chooses
-    between the swipe rule that also looks at the movement and the first one, the model at 0.95 alone."""
+def build_controller(
+    settings: Settings, pointer: PointerOutput | None = None, keys: KeyOutput | None = None
+) -> GestureController:
+    """The trained models (shipped in the package) behind the gesture controller, driving this system's mouse and keys
+    unless others are given. ``control.swipe_rule`` chooses between the swipe rule that also looks at the movement and
+    the first one, the model at 0.95 alone."""
     mirrored = settings.camera.mirror
     poses = PoseRecognizer(load_bundled(POSE_MODEL), mirrored=mirrored)
     motion = load_bundled(MOTION_MODEL)
     rule = StrokeSwipeDetector if settings.control.swipe_rule == "stroke" else SwipeDetector
     swipes = rule(motion, mirrored=mirrored, gate=PoseGate(poses))
     return GestureController(
-        settings.control, build_pointer(), build_keys(), ModelPoseClassifier(poses), swipes, mirrored=mirrored
+        settings.control,
+        pointer or build_pointer(),
+        keys or build_keys(),
+        ModelPoseClassifier(poses),
+        swipes,
+        mirrored=mirrored,
     )
 
 
 def build_session(settings: Settings, progress: ProgressCallback | None = None) -> Session:
-    return Session(build_engine(settings, progress), build_controller(settings))
+    controller = build_controller(settings)  # first: it says at once if the system doesn't let Gestura move the mouse
+    return Session(build_engine(settings, progress), controller)

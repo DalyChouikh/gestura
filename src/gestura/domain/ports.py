@@ -6,6 +6,7 @@ lets an adapter be swapped (another camera API, another hand model) without touc
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from enum import StrEnum
 from typing import Protocol
 
@@ -69,6 +70,16 @@ class GestureClassifier(Protocol):
 class MouseButton(StrEnum):
     LEFT = "left"
     RIGHT = "right"
+
+
+class ControlNotAllowedError(RuntimeError):
+    """The system won't let Gestura move the mouse until the user says so. The text says what is missing. ``ask``
+    asks for it, may take as long as the user does, and returns whether it is granted now; ``then`` says what is left
+    to do where the answer is given somewhere else."""
+
+    def __init__(self, message: str, ask: Callable[[], bool] | None = None, then: str = "") -> None:
+        super().__init__(message)
+        self.ask, self.then = ask, then
 
 
 class PointerOutput(Protocol):

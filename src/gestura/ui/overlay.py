@@ -1,5 +1,5 @@
 """On the desktop while the camera runs: a thin coloured edge around every screen and the status capsule in the main
-screen's corner (team decision, 2026-12-09).
+screen's corner (decided 2026-12-09).
 
 - The edge shows the mode at a glance: green in mouse mode, blue in swipe mode, amber while a pose that changes the
   mode is held, dim while asleep. Hidden while control is off.
@@ -13,10 +13,11 @@ card, rather than one transparent full-screen window, which Windows would have t
 
 from __future__ import annotations
 
+import sys
 from typing import override
 
 from PySide6.QtCore import QObject, QRect, Qt, Slot
-from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPaintEvent, QRasterWindow, QScreen
+from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPaintEvent, QRasterWindow, QScreen, QWindow
 from PySide6.QtQuick import QQuickWindow
 
 from gestura.ui.backend import Backend
@@ -29,6 +30,18 @@ _FLAGS = (
     | Qt.WindowType.WindowDoesNotAcceptFocus
     | Qt.WindowType.NoDropShadowWindowHint
 )
+if sys.platform == "linux":  # exactly where they are put, over the desktop's own bars too
+    _FLAGS |= Qt.WindowType.BypassWindowManagerHint
+
+
+def _float(window: QWindow) -> None:
+    """Keep ``window`` over every other one, whichever app is in front."""
+    if sys.platform == "darwin" and QGuiApplication.platformName() == "cocoa":
+        from gestura.infrastructure.mac import float_everywhere
+
+        float_everywhere(int(window.winId()))
+    elif sys.platform == "linux":
+        window.raise_()
 
 
 class _Strip(QRasterWindow):
@@ -109,6 +122,7 @@ class ScreenEdges(QObject):
                 strip.set_color(color)
                 strip.setOpacity(opacity)
                 strip.show()
+                _float(strip)
 
     @Slot(QScreen)
     def _forget(self, screen: QScreen) -> None:
@@ -124,6 +138,8 @@ class Overlay(QObject):
         super().__init__(backend)
         self._backend, self._island, self._main = backend, island, main
         self.edges = ScreenEdges(backend.settings.interface.edge_width, self)
+        island.setFlags(_FLAGS)
+        island.visibleChanged.connect(lambda shown: _float(island) if shown else None)
         for signal in (
             backend.phaseChanged, backend.optionsChanged, main.activeChanged,
             island.edgeChanged, island.edgeOpacityChanged,  # type: ignore[attr-defined]

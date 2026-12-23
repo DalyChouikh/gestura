@@ -12,7 +12,7 @@ from PySide6.QtGui import QImage
 from gestura.application.session import Session, SessionFrame
 from gestura.bootstrap import build_controller, build_session
 from gestura.core.settings import Settings
-from gestura.domain.ports import FrameSourceError, ImageArray
+from gestura.domain.ports import ControlNotAllowedError, FrameSourceError, ImageArray
 from gestura.infrastructure.model_store import ModelStoreError
 
 log = logging.getLogger(__name__)
@@ -41,6 +41,7 @@ class TrackingWorker(QObject):
     frame_ready = Signal(object)  # FramePacket
     status_changed = Signal(str)
     failed = Signal(str)
+    refused = Signal(object)  # ControlNotAllowedError
     finished = Signal()
 
     def __init__(self, settings: Settings, control_enabled: bool) -> None:
@@ -86,6 +87,9 @@ class TrackingWorker(QObject):
                     if frame is not None and self._gui_ready.is_set():
                         self._gui_ready.clear()
                         self.frame_ready.emit(FramePacket(to_qimage(frame.frame.frame_rgb), frame))
+        except ControlNotAllowedError as exc:
+            log.warning("%s", exc)
+            self.refused.emit(exc)
         except (FrameSourceError, ModelStoreError) as exc:
             log.error("%s", exc)
             self.failed.emit(str(exc))

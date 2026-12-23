@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import sys
+import time
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -24,8 +25,9 @@ from gestura.application.session import SessionFrame
 from gestura.core.settings import ControlSettings, Settings
 from gestura.domain.gestures import Pose
 from gestura.domain.hand import Handedness, TrackingResult
-from gestura.domain.ports import MouseButton
+from gestura.domain.ports import ControlNotAllowedError, MouseButton
 from gestura.ui import backend as backend_module
+from gestura.ui import worker as worker_module
 from gestura.ui.app import Interface, prepare
 from gestura.ui.backend import REACH_MAX, REACH_MIN, Backend, Phase, reach_of, with_reach
 from gestura.ui.gesture_guide import HINTS, hints, hold_title
@@ -201,6 +203,62 @@ def test_settings_are_saved_and_reach_the_running_camera(backend, saved, monkeyp
 def test_an_unchanged_option_is_not_saved(backend, saved):
     backend.setOption("natural", backend.options["natural"])
     assert saved == []
+
+
+class FakeSession:
+    source_description = "nothing"
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_): ...
+    def set_control_enabled(self, _): ...
+
+    def step(self):
+        time.sleep(0.01)
+
+
+def test_closing_while_the_camera_runs_does_not_hang(backend, monkeypatch):
+    monkeypatch.setattr(worker_module, "build_session", lambda *_, **__: FakeSession())
+    backend.toggle()
+    thread = backend._thread
+    wait(100)
+    began = time.monotonic()
+    backend.close()
+    assert time.monotonic() - began < 1.0
+    assert thread.isFinished()
+
+
+def refuse(error):
+    def build_session(*_, **__):
+        raise error
+
+    return build_session
+
+
+def test_without_permission_the_button_asks_for_it_and_then_starts(backend, monkeypatch):
+    asked = []
+    refusal = ControlNotAllowedError("Please allow it.", ask=lambda: asked.append(1) or True)
+    monkeypatch.setattr(worker_module, "build_session", refuse(refusal))
+    backend.toggle()
+    wait(150)
+    assert (backend.phase, backend.message, backend.canAsk) == ("error", "Please allow it.", True)
+    monkeypatch.setattr(worker_module, "build_session", lambda *_, **__: FakeSession())
+    backend.toggle()
+    wait(150)
+    assert asked
+    assert (backend.phase, backend.canAsk) == ("starting", False), "it runs; no picture has come yet"
+    backend.close()
+
+
+def test_a_permission_given_elsewhere_is_looked_at_again(backend, monkeypatch):
+    refusal = ControlNotAllowedError("Please allow it.", ask=lambda: False, then="Then try again.")
+    monkeypatch.setattr(worker_module, "build_session", refuse(refusal))
+    backend.toggle()
+    wait(150)
+    backend.toggle()
+    wait(150)
+    assert (backend.phase, backend.message, backend.canAsk) == ("error", "Then try again.", False)
 
 
 def test_control_can_be_switched_off_while_the_camera_runs(backend, saved, monkeypatch):
