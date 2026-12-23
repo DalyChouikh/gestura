@@ -14,6 +14,12 @@ A version to try, before 1.1.0. It works on Linux and on Macs too.
 - **Linux.** The `.deb` for Ubuntu, Debian and Mint; the `.tar.gz` for everything else. The shortcut Ctrl+Alt+G works on X11 only.
 - **macOS.** For Macs with an Apple chip and macOS 15 or newer. The app isn't signed with a paid certificate: after the first try to open it, go to System Settings, Privacy & Security, and choose **Open Anyway**. It then asks for the camera, and for Accessibility, which lets it move the mouse.
 
+**Trying it out?** Press Start, hold up an open hand, point, pinch, then close the window with the X. If any of that goes wrong, [tell me](https://github.com/DalyChouikh/gestura/issues) which system you have and add the file `gestura.log`. It holds no pictures, and lies in
+
+- Windows: `%LOCALAPPDATA%\Gestura\logs`
+- macOS: `~/Library/Application Support/Gestura/logs`
+- Linux: `~/.local/share/Gestura/logs`
+
 ## 1.0.1
 
 The setup and the app's details in Windows now show the publisher correctly: Mohamed Ali CHOUIKH. The app itself works exactly like 1.0.0, and the setup replaces it in place.

@@ -57,19 +57,6 @@ jobs:
       - run: python -m pytest
       # The tests draw without a screen; this opens the real windows, with the system's own fonts and graphics.
       - run: ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1600x900x24"' || '' }} python -m gestura --self-test self-test
-      - name: TEMPORARY pictures in the log
-        if: always()
-        shell: python
-        run: |
-          import base64, cv2, glob
-          for f in glob.glob("self-test/*.json") + glob.glob("self-test/*.txt"): print(f, open(f).read())
-          for f in sorted(glob.glob("self-test/*.png")):
-              im = cv2.imread(f)
-              if im is None: continue
-              k = min(1, 1000 / im.shape[1])
-              im = cv2.resize(im, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
-              data = base64.b64encode(cv2.imencode(".jpg", im, [1, 72])[1]).decode()
-              print("PICTURE", f.replace("\\", "/"), data, flush=True)
       - uses: actions/upload-artifact@v7
         if: always()
         with:
