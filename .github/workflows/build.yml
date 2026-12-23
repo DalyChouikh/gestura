@@ -7,9 +7,17 @@ permissions:
   contents: read
 
 jobs:
-  windows:
-    name: Windows package
-    runs-on: windows-latest
+  build:
+    name: ${{ matrix.system }} package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: Windows, runner: windows-latest }
+          # The oldest system Qt runs on: what is built here works on that one and everything newer.
+          - { system: Linux, runner: ubuntu-22.04 }
+          - { system: macOS, runner: macos-15 }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -21,21 +29,54 @@ jobs:
       - run: pip install -r requirements-build.txt
       - run: pip install --no-deps -e .
       - name: Inno Setup
+        if: runner.os == 'Windows'
         run: |
           if (-not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) { choco install innosetup --no-progress -y }
-      - run: python installer/build.py --package
+      - name: What Qt needs, and OpenCV without a second Qt
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends xvfb libxcb-cursor0 libxkbcommon-x11-0 libegl1 \
+            libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xkb1 libxtst6 libxrandr2
+          version=$(pip show opencv-contrib-python | sed -n 's/^Version: //p')
+          pip uninstall -y opencv-contrib-python
+          pip install --no-deps "opencv-contrib-python-headless==$version"
+      - run: ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1600x900x24"' || '' }} python installer/build.py --package
+      - name: Install it, close it, start it again, update it, remove it
+        if: runner.os == 'Windows'
+        run: installer/try.ps1
       - name: Pictures of the packaged app
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: self-test
+          name: self-test-${{ matrix.system }}
           path: build/self-test
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         with:
-          name: Gestura-windows
+          name: Gestura-${{ matrix.system }}
           path: |
             dist/*.zip
             dist/*-setup.exe
-            dist/SHA256SUMS.txt
+            dist/*.deb
+            dist/*.tar.gz
+            dist/*.dmg
           compression-level: 0
+
+  # As people install it: a system that has nothing but itself.
+  install:
+    name: Install on ${{ matrix.image }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:22.04", "ubuntu:24.04", "ubuntu:26.04", "debian:13", "fedora:latest"]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: Gestura-Linux
+          path: dist
+      - run: docker run --rm -v "$PWD:/gestura:ro" ${{ matrix.image }} sh /gestura/installer/linux/try.sh

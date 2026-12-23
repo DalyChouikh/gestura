@@ -2,29 +2,36 @@
 
 from __future__ import annotations
 
+import faulthandler
 import logging
 import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
 from types import TracebackType
-from typing import cast
+from typing import cast, override
 
-from PySide6.QtCore import QUrl
-from PySide6.QtGui import QGuiApplication, QIcon
+from PySide6.QtCore import QEvent, Qt, QUrl
+from PySide6.QtGui import QIcon
 from PySide6.QtQml import QQmlApplicationEngine, QQmlError
 from PySide6.QtQuick import QQuickWindow
+from PySide6.QtWidgets import QApplication
 
 import gestura.ui.items  # noqa: F401 - registers the items painted in Python with QML
 from gestura import APP_NAME, __version__
+from gestura.core.paths import logs_dir
 from gestura.core.settings import Settings
 from gestura.ui.backend import Backend
 from gestura.ui.hotkey import GlobalHotkey
 from gestura.ui.overlay import Overlay
+from gestura.ui.single import OnlyOne
+from gestura.ui.tray import Tray, tray_available
 
 log = logging.getLogger(__name__)
 
 UI = Path(__file__).parent
+ICON = UI / "assets" / "icon.png"
+LAST_WAY_OUT_S = 10  # closing takes well under a second
 
 
 def _log_uncaught(exc_type: type[BaseException], exc: BaseException, tb: TracebackType | None) -> None:
@@ -51,10 +58,16 @@ def prepare() -> None:
 
 
 class Interface:
-    """The windows, over a ``Backend``."""
+    """The windows, over a ``Backend``. ``leave`` ends the app."""
 
-    def __init__(self, settings: Settings, save_settings: Callable[[Settings], None]) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        save_settings: Callable[[Settings], None],
+        leave: Callable[[], None] = lambda: None,
+    ) -> None:
         self.backend = Backend(settings, save_settings)
+        self.backend.has_tray = tray_available
         self._engine = QQmlApplicationEngine()
         self._engine.warnings.connect(_log_qml)
         self.window = self._load("Main.qml", app=self.backend)
@@ -63,6 +76,29 @@ class Interface:
         self._hotkey = GlobalHotkey(settings.control.hotkey, self.backend)
         self._hotkey.activated.connect(self.backend.toggle_control)
         self._hotkey.register()
+        self.tray = Tray(self.backend, QIcon(str(ICON)), self.open, leave)
+        self.backend.quitAsked.connect(leave)
+        self.backend.hideAsked.connect(self._hide)
+
+    def open(self) -> None:
+        """Show the window, wherever it went."""
+        self.backend.shown = True
+        states = self.window.windowStates() & ~Qt.WindowState.WindowMinimized
+        self.window.show()
+        self.window.setWindowStates(states)
+        self.window.raise_()
+        self.window.requestActivate()
+
+    def on_dock_click(self, state: Qt.ApplicationState) -> None:
+        if state == Qt.ApplicationState.ApplicationActive and not self.backend.shown:
+            self.open()
+
+    def _hide(self) -> None:
+        self.backend.shown = False
+        self.window.hide()
+        if not self.backend.settings.interface.stay_explained:
+            self.tray.explain()
+            self.backend.explained()
 
     def _load(self, name: str, **properties: object) -> QQuickWindow:
         before = len(self._engine.rootObjects())
@@ -73,25 +109,55 @@ class Interface:
             raise RuntimeError(f"{name} did not load; the log has the reason")
         return cast(QQuickWindow, roots[-1])
 
-    def close(self) -> None:
+    def close(self) -> bool:
+        """False if the camera didn't stop."""
+        self.tray.close()
         self._hotkey.unregister()
-        self.backend.close()
+        self.window.hide()
         self.overlay.close()
-        self.window.close()
-        del self._engine  # the windows go before the backend they are bound to
+        stopped = self.backend.close()
+        if stopped:
+            del self._engine  # the windows go before the backend they are bound to
+        return stopped
+
+
+class App(QApplication):
+    @override
+    def event(self, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.Quit:
+            # From the system: Command-Q, logging out, a setup that updates Gestura. Qt would close the window first
+            # and give up when that only hides it.
+            self.exit(0)
+            event.accept()
+            return True
+        return super().event(event)
 
 
 def run_gui(settings: Settings, settings_path: Path) -> int:
     sys.excepthook = _log_uncaught
     prepare()
-    app = QGuiApplication(sys.argv)
+    app = App(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(__version__)
-    app.setWindowIcon(QIcon(str(UI / "assets" / "icon.png")))
-    interface = Interface(settings, save_settings=lambda s: s.save(settings_path))
+    app.setWindowIcon(QIcon(str(ICON)))
     app.setQuitOnLastWindowClosed(False)  # the overlay's windows don't keep the app alive, nor end it
-    interface.window.closing.connect(lambda _: app.quit())
-    try:
-        return app.exec()
-    finally:
-        interface.close()
+    only = OnlyOne()
+    if not only.claim():
+        log.info("Gestura runs already; it shows its window")
+        return 0
+    interface = Interface(settings, save_settings=lambda s: s.save(settings_path), leave=lambda: app.exit(0))
+    only.called.connect(interface.open)
+    if sys.platform == "darwin":
+        app.applicationStateChanged.connect(interface.on_dock_click)
+    code = app.exec()
+
+    # From here on nothing may keep the process, and with it the camera, alive. If something hangs, even while Python
+    # itself ends, this writes down where and ends the process.
+    stuck = (logs_dir() / "stuck.txt").open("w", encoding="utf-8")
+    faulthandler.dump_traceback_later(LAST_WAY_OUT_S, exit=True, file=stuck)
+    only.release()
+    if not interface.close():
+        log.error("The camera doesn't answer; ending without it")
+        logging.shutdown()
+        os._exit(code)
+    return code

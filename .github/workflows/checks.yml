@@ -14,9 +14,19 @@ concurrency:
 
 jobs:
   test:
-    name: Tests on Windows
-    runs-on: windows-latest
+    name: Tests on ${{ matrix.system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: Windows, runner: windows-latest }
+          - { system: Linux, runner: ubuntu-24.04 }
+          - { system: macOS, runner: macos-15 }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
+    env:
+      GESTURA_DESKTOP_TESTS: 1  # these computers are nobody's: the tests may move their mouse
+      GESTURA_PICTURES: self-test
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -26,12 +36,45 @@ jobs:
           cache-dependency-path: requirements*.txt
       - run: pip install -r requirements-dev.txt
       - run: pip install --no-deps -e .
+      - name: An X server, what Qt needs, and a virtual mouse
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends xvfb libxcb-cursor0 libxkbcommon-x11-0 libegl1 \
+            libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xkb1 libxtst6 \
+            libxrandr2 libinput-tools "linux-modules-extra-$(uname -r)"
+          echo 'SUBSYSTEM=="input", KERNEL=="event*", MODE="0666"' | sudo tee /etc/udev/rules.d/99-tests.rules
+          sudo cp installer/linux/70-gestura.rules /etc/udev/rules.d/
+          sudo udevadm control --reload-rules
+          sudo modprobe uinput
+          sudo udevadm trigger --action=add --name-match=uinput --settle
+          udevadm info /dev/uinput | grep uaccess  # our rule reached it; it lets in whoever sits at the screen
+          sudo chmod a+rw /dev/uinput              # and here nobody does
       - run: ruff format --check .
       - run: ruff check .
       - run: mypy
+      - run: mkdir -p self-test
       - run: python -m pytest
-      # The tests draw without a screen; this opens the real windows, with Windows' own fonts and graphics.
-      - run: python -m gestura --self-test self-test
+      # The tests draw without a screen; this opens the real windows, with the system's own fonts and graphics.
+      - run: ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1600x900x24"' || '' }} python -m gestura --self-test self-test
+      - name: TEMPORARY pictures in the log
+        if: always()
+        shell: python
+        run: |
+          import base64, cv2, glob
+          for f in sorted(glob.glob("self-test/*.png")):
+              im = cv2.imread(f)
+              if im is None: continue
+              k = min(1, 1000 / im.shape[1])
+              im = cv2.resize(im, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+              data = base64.b64encode(cv2.imencode(".jpg", im, [1, 72])[1]).decode()
+              print("PICTURE", f.replace("\\", "/"), data, flush=True)
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-${{ matrix.system }}
+          path: self-test
+          if-no-files-found: ignore
 
   package:
     name: Build the app

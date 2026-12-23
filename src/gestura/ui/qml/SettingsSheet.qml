@@ -6,7 +6,7 @@ Sheet {
     property bool aiming: reach.active       // shows the active region on the camera
     property real reachShown: reach.shown
     readonly property var o: app.options
-    sheetHeight: 484
+    sheetHeight: o.canStay ? 530 : 484
 
     Flickable {
         anchors { fill: parent; leftMargin: 22; rightMargin: 22; topMargin: 14; bottomMargin: 12 }
@@ -92,6 +92,17 @@ Sheet {
             SettingRow {
                 name: "Show status on the desktop"
                 Toggle { anchors.verticalCenter: parent.verticalCenter; name: "Show status on the desktop"; checked: sheet.o.overlay; onToggled: on => sheet.app.setOption("overlay", on) }
+            }
+            SettingRow {
+                visible: sheet.o.canStay
+                name: "Close button"
+                Choice {
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: "What the window's close button does"
+                    labels: ["Hide", "Quit"]
+                    current: sheet.o.stays ? 0 : 1
+                    onChosen: index => sheet.app.setOption("stays", index === 0)
+                }
             }
             Item {
                 width: parent.width; height: 40

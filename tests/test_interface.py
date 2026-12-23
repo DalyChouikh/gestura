@@ -17,7 +17,8 @@ os.environ["QT_QUICK_BACKEND"] = "software"
 
 import build_shaders
 from PySide6.QtCore import QEventLoop, QRectF, QTimer
-from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter
+from PySide6.QtGui import QColor, QImage, QPainter
+from PySide6.QtWidgets import QApplication
 
 from gestura.application.engine import FrameResult
 from gestura.application.gesture_control import ControlState, ControlStatus
@@ -42,7 +43,7 @@ MOUSE, SWIPE, SLEEPING, OFF = ControlState.MOUSE, ControlState.SWIPE, ControlSta
 @pytest.fixture(scope="module")
 def app():
     prepare()
-    return QGuiApplication.instance() or QGuiApplication(sys.argv[:1])
+    return QApplication.instance() or QApplication(sys.argv[:1])
 
 
 def wait(ms):
@@ -366,7 +367,7 @@ def test_the_self_test_reports_a_problem_and_ends(app, tmp_path, monkeypatch):
     monkeypatch.setattr(self_test, "_track", lambda _: None)
     monkeypatch.setattr(self_test, "_check_fonts", lambda: None)
     monkeypatch.setattr(self_test, "_wait", lambda _: None)
-    monkeypatch.setattr(self_test, "QGuiApplication", lambda _: app)
+    monkeypatch.setattr(self_test, "QApplication", lambda _: app)
     assert self_test.run_self_test(tmp_path) == 1
     assert (tmp_path / "result.txt").read_text(encoding="utf-8") == "a font is missing"
 

@@ -140,6 +140,9 @@ class InterfaceSettings:
     screen_overlay: bool = True
     hint_seconds: float = 4.0  # the card lists the gestures this long after a mode change, then shrinks to a pill
     edge_width: int = 3  # pixels
+    #: Closing the window leaves Gestura beside the clock, where there is such a place. Otherwise it quits.
+    stay_when_closed: bool = True
+    stay_explained: bool = False  # it was said once
 
     def __post_init__(self) -> None:
         _require(self.hint_seconds >= 0, "hint_seconds must not be negative")

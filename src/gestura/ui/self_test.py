@@ -13,7 +13,8 @@ from typing import override
 
 import numpy as np
 from PySide6.QtCore import QEventLoop, QTimer
-from PySide6.QtGui import QFont, QFontDatabase, QFontMetricsF, QGuiApplication
+from PySide6.QtGui import QFont, QFontDatabase, QFontMetricsF
+from PySide6.QtWidgets import QApplication
 
 from gestura.application.engine import FrameResult
 from gestura.application.gesture_control import ControlState, ControlStatus
@@ -94,11 +95,12 @@ def run_self_test(folder: Path) -> int:
     problems = _Problems()
     logging.getLogger().addHandler(problems)
     prepare()
-    app = QGuiApplication(sys.argv[:1])
+    app = QApplication(sys.argv[:1])
     settings = Settings()
     packet = _track(settings)
     step("tracked")
     interface = Interface(settings, lambda _: None)
+    interface.backend.has_tray = lambda: True  # so that the pictures show the same settings everywhere
     window, screen = interface.window, app.primaryScreen()
     window.resize(*SIZE)
 
@@ -109,6 +111,7 @@ def run_self_test(folder: Path) -> int:
     _wait(1500)
     _check_fonts()
     picture("start")
+    interface.backend.optionsChanged.emit()
     window.setProperty("sheet", "settings")
     _wait(2000)
     picture("settings")

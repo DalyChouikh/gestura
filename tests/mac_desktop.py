@@ -10,7 +10,8 @@ import time
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QEventLoop, QRect, Qt, QTimer
-from PySide6.QtGui import QGuiApplication, QRasterWindow
+from PySide6.QtGui import QRasterWindow
+from PySide6.QtWidgets import QApplication
 
 from gestura.domain.ports import ControlNotAllowedError, MouseButton, SystemKey
 from gestura.infrastructure import mac
@@ -57,9 +58,9 @@ def volume():
     return said.stdout.strip()
 
 
-def main():
+def main():  # noqa: PLR0915 - one desktop, one visit
     prepare()
-    app = QGuiApplication(sys.argv[:1])
+    app = QApplication(sys.argv[:1])
     found = {"allowed": mac.may_control(), "platform": app.platformName()}
     try:
         pointer = mac.QuartzPointer()
@@ -157,7 +158,9 @@ def main():
     ]
     found["overlay levels"] = levels
     if len(sys.argv) > 1:
-        subprocess.run(["/usr/sbin/screencapture", "-x", str(Path(sys.argv[1]) / "desktop.png")], check=False)
+        subprocess.run(  # noqa: S603
+            ["/usr/sbin/screencapture", "-x", str(Path(sys.argv[1]) / "desktop.png")], check=False
+        )
     at = interface.island.geometry()
     go(at.center().x(), at.bottom() - 30)
     found["under the capsule"] = [type(w).__name__ for w in [app.topLevelAt(at.center())] if w]

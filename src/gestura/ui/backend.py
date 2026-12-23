@@ -65,6 +65,8 @@ class Backend(QObject):
     optionsChanged = Signal()
     frameChanged = Signal()
     statsChanged = Signal()
+    hideAsked = Signal()
+    quitAsked = Signal()
     _answered = Signal(bool)  # from the thread that asked for permission
 
     def __init__(
@@ -87,6 +89,9 @@ class Backend(QObject):
         self.hands: tuple[Hand, ...] = ()
         self.doing = StatusModel(settings.interface.hint_seconds, self)
         self.doing.natural = settings.control.natural_scroll
+        #: Set by the interface: whether an icon beside the clock can bring the window back, and whether it shows.
+        self.has_tray: Callable[[], bool] = lambda: False
+        self.shown = True
         self._stats = QTimer(self, interval=STATS_REFRESH_MS)
         self._stats.timeout.connect(self.statsChanged)
 
@@ -121,6 +126,10 @@ class Backend(QObject):
     enabled = Property(bool, _get_enabled, _set_enabled, notify=enabledChanged)
 
     @property
+    def state(self) -> Phase:
+        return self._phase
+
+    @property
     def live(self) -> bool:
         return self._phase is Phase.LIVE
 
@@ -144,6 +153,8 @@ class Backend(QObject):
             "natural": s.control.natural_scroll,
             "flickPages": s.control.swipe_sends == "page",
             "overlay": s.interface.screen_overlay,
+            "stays": s.interface.stay_when_closed,
+            "canStay": self.has_tray(),
             "region": [left, top, right, bottom],
         }
 
@@ -172,9 +183,22 @@ class Backend(QObject):
                 s = replace(s, control=replace(s.control, swipe_sends="page" if value else "wheel"))
             case "overlay":
                 s = replace(s, interface=replace(s.interface, screen_overlay=bool(value)))
+            case "stays":
+                s = replace(s, interface=replace(s.interface, stay_when_closed=bool(value)))
             case _:
                 raise ValueError(f"unknown option {name!r}")
         self._apply(s)
+
+    @Slot(result=bool)
+    def windowClosing(self) -> bool:
+        """The window's X was clicked. True if that ends Gestura."""
+        ends = not (self._settings.interface.stay_when_closed and self.has_tray())
+        (self.quitAsked if ends else self.hideAsked).emit()
+        return ends
+
+    def explained(self) -> None:
+        self._settings = replace(self._settings, interface=replace(self._settings.interface, stay_explained=True))
+        self._save()
 
     @Slot(str, result="QVariantList")
     def hintsFor(self, mode: str) -> list[dict[str, str]]:
@@ -315,12 +339,15 @@ class Backend(QObject):
         elif self._phase is not Phase.ERROR:
             self._set_phase(Phase.IDLE)
 
-    def close(self) -> None:
+    def close(self) -> bool:
+        """Turn the camera off. False if it doesn't stop, as when its driver hangs."""
         if self._thread is None:
-            return
+            return True
         self._restart = False
         if self._worker is not None:
             self._worker.stop()
         self._thread.quit()  # the worker's own ``finished`` would arrive on this thread, which waits here
         if not self._thread.wait(STOP_TIMEOUT_MS):
             log.warning("The tracking thread did not stop within %d ms", STOP_TIMEOUT_MS)
+            return False
+        return True

@@ -19,6 +19,8 @@ Window {
     title: "Gestura"
     // The picture reaches under the title bar; Windows keeps its own buttons on top of it.
     flags: Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint
+    // Handled here because Python can't: Qt's close event doesn't exist there.
+    onClosing: close => { close.accepted = root.app.windowClosing() }
 
     GlassStage {
         id: stage
@@ -42,7 +44,7 @@ Window {
             Behavior on trouble { NumberAnimation { duration: 700 } }
             property real wave: 1
             property real time: 0
-            NumberAnimation on time { from: 0; to: 6000; duration: 6000000; running: ridges.visible && root.visibility !== Window.Minimized }
+            NumberAnimation on time { from: 0; to: 6000; duration: 6000000; running: ridges.visible && root.visibility !== Window.Minimized && root.visibility !== Window.Hidden }
             NumberAnimation { id: rippleOut; target: ridges; property: "wave"; from: 0; to: 1; duration: 2200; easing.type: Easing.OutCubic }
         }
 
