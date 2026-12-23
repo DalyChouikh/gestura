@@ -48,8 +48,9 @@ def draw(args: tuple[list[int], tuple[int, int], str, str]) -> None:
     for n, frame in enumerate(frames):
         window.setProperty("t", frame / FPS)
         app.processEvents()
-        if n == 0:
-            window.grabWindow()  # the first frame has no pictures behind the glass yet
+        for _ in range(5 if n == 0 else 0):  # at first it has neither its size nor its pictures
+            window.grabWindow()
+            app.processEvents()
         window.grabWindow().save(f"{folder}/{frame:05d}.png")
     del window, engine
 
