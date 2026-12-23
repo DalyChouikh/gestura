@@ -11,5 +11,8 @@ Gestura itself is under the PolyForm Noncommercial License 1.0.0. These parts ke
 | [Inter](https://rsms.me/inter/), Rasmus Andersson | The typeface (a subset) | SIL Open Font License 1.1 |
 | [Python](https://www.python.org) | Everything | PSF License |
 
+MediaPipe's library (`_internal/mediapipe/tasks/c`) is changed in one place: the address it would send usage reports to
+leads nowhere.
+
 Qt comes as separate, unmodified libraries in the app's folder (`_internal/PySide6`), which can be replaced by another
 build of the same version, as the LGPL asks. Its source is at <https://download.qt.io/official_releases/qt/>.

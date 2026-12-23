@@ -50,6 +50,9 @@ if sys.platform == "linux":
     )
 a.binaries = [entry for entry in a.binaries if not _UNUSED.search(entry[0])]
 a.datas = [entry for entry in a.datas if not _UNUSED.search(entry[0])]
+# MediaPipe's library is the copy that installer/build.py made, which reports to nobody.
+_QUIET = {file.name: str(file) for file in (ROOT / "build" / "mediapipe").iterdir()}
+a.binaries = [(name, _QUIET.get(Path(name).name, source), kind) for name, source, kind in a.binaries]
 
 exe = EXE(
     PYZ(a.pure),

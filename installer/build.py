@@ -10,6 +10,7 @@ for windows Gestura never opens; build with opencv-contrib-python-headless in it
 from __future__ import annotations
 
 import argparse
+import json
 import shutil
 import subprocess
 import sys
@@ -34,6 +35,10 @@ _SHIPPED = {
 #: Mean difference of a small self-test picture from its reference. Another moment of the animations gives 1 to 3.
 MOST_DIFFERENT = 8.0
 _LICENCE_NAMES = ("license", "licence", "copying", "notice")
+#: MediaPipe tells Google each time it ran: its version, the system, for how long, how many pictures and how fast. There
+#: is no option against it. Gestura promises that nothing leaves the computer, so its copy gets an address that leads
+#: nowhere: this computer, at a door nobody answers. Both have to be equally long.
+_REPORTS_TO, _NOWHERE = b"https://play.googleapis.com/log", b"https://127.0.0.1:1/reports-off"
 
 
 def licences() -> None:
@@ -55,6 +60,27 @@ def licences() -> None:
     shutil.copytree(ROOT / "installer" / "licenses", target / "qt")
     shutil.copyfile(ROOT / "installer" / "THIRD_PARTY.md", target / "THIRD_PARTY.md")
     shutil.copyfile(ROOT / "LICENSE.md", target / "Gestura.md")
+
+
+def without_reports() -> None:
+    """A copy of MediaPipe's library that reports to nobody, for gestura.spec."""
+    import mediapipe
+
+    folder = BUILD / "mediapipe"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir()
+    [library] = (Path(mediapipe.__file__).parent / "tasks" / "c").glob("libmediapipe.*")
+    content = library.read_bytes()
+    if content.count(_REPORTS_TO) != 1 or len(_REPORTS_TO) != len(_NOWHERE):
+        raise SystemExit(f"{library.name} has changed: find out where it sends its reports now (see _REPORTS_TO)")
+    (folder / library.name).write_bytes(content.replace(_REPORTS_TO, _NOWHERE))
+
+
+def check_no_reports() -> None:
+    """Nothing in what people get may know the address."""
+    for file in app().rglob("*"):
+        if file.is_file() and b"play.googleapis.com" in file.read_bytes():
+            raise SystemExit(f"{file} would report to Google")
 
 
 def version_file() -> None:
@@ -132,7 +158,65 @@ def windows_package() -> list[Path]:
     iscc = shutil.which("iscc") or r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
     _run(iscc, "/Qp", f"/DVersion={__version__}", f"/O{DIST}", str(ROOT / "installer" / "gestura.iss"))
     made.append(DIST / f"{APP_NAME}-{__version__}-setup.exe")
-    return made
+    return made + store_package()
+
+
+def store_package() -> list[Path]:
+    """What the Microsoft Store takes. It is unsigned, because the Store signs it, so it can't be installed as it is."""
+    kits = Path(r"C:\Program Files (x86)\Windows Kits\10\bin").glob("10.*/x64/makeappx.exe")
+    kit = max(kits, key=lambda p: [int(n) for n in p.parts[-3].split(".")], default=None)
+    if kit is None:
+        print("No package for the Microsoft Store: that needs the Windows SDK")
+        return []
+    files, root, pictures = ROOT / "installer" / "store", BUILD / "store", BUILD / "store-pictures"
+    for folder in (root, pictures):
+        shutil.rmtree(folder, ignore_errors=True)
+    names = json.loads((files / "identity.json").read_text(encoding="utf-8"))
+    names["VERSION"] = __version__.split("-")[0] + ".0"  # the Store keeps the last number for itself
+    manifest = (files / "AppxManifest.xml").read_text(encoding="utf-8")
+    for name, value in names.items():
+        manifest = manifest.replace(f"@{name}@", value)
+
+    store_icons(pictures / "Assets")
+    (pictures / "AppxManifest.xml").write_text(manifest, encoding="utf-8")
+    # An index of the sizes, from which Windows takes the one that suits the screen.
+    makepri, settings = str(kit.with_name("makepri.exe")), str(BUILD / "store-pictures.xml")
+    _run(makepri, "createconfig", "/cf", settings, "/dq", "en-US", "/pv", "10.0.0", "/o", quiet=True)
+    index = str(pictures / "resources.pri")
+    _run(makepri, "new", "/pr", str(pictures), "/cf", settings, "/of", index, "/o", quiet=True)
+
+    shutil.copytree(app(), root)
+    shutil.copytree(pictures, root, dirs_exist_ok=True)
+    made = DIST / f"{APP_NAME}-{__version__}-store.msix"
+    _run(str(kit), "pack", "/d", str(root), "/p", str(made), "/o", quiet=True)
+    return [made]
+
+
+def store_icons(folder: Path) -> None:
+    """The icon in the sizes Windows asks for: whole in the taskbar and lists, with room around it as a tile."""
+    folder.mkdir(parents=True)
+    source = cv2.imread(str(ROOT / "src" / "gestura" / "ui" / "assets" / "icon.png"), cv2.IMREAD_UNCHANGED)
+    if source is None:
+        raise SystemExit("icon.png can't be read")
+    colour = source.astype(np.float32)
+    colour[..., :3] *= colour[..., 3:] / 255  # or the corners' hidden colour would show in smaller sizes
+
+    def write(name: str, size: int, share: float = 1.0) -> None:
+        inner = round(size * share)
+        small = cv2.resize(colour, (inner, inner), interpolation=cv2.INTER_AREA)
+        small[..., :3] /= np.maximum(small[..., 3:], 1) / 255
+        picture = np.zeros((size, size, 4), np.uint8)
+        start = (size - inner) // 2
+        picture[start : start + inner, start : start + inner] = np.clip(small.round(), 0, 255)
+        cv2.imwrite(str(folder / f"{name}.png"), picture)
+
+    for scale in (100, 125, 150, 200, 400):
+        write(f"StoreLogo.scale-{scale}", (50 * scale + 50) // 100)
+        write(f"Square44x44Logo.scale-{scale}", (44 * scale + 50) // 100)
+        write(f"Square150x150Logo.scale-{scale}", (150 * scale + 50) // 100, share=0.66)
+    for size in (16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 256):
+        for form in ("", "_altform-unplated", "_altform-lightunplated"):  # without a coloured square behind it
+            write(f"Square44x44Logo.targetsize-{size}{form}", size)
 
 
 def linux_package() -> list[Path]:
@@ -202,6 +286,7 @@ def main() -> int:
     BUILD.mkdir(exist_ok=True)
     ensure_model(HAND_LANDMARKER, BUILD)
     licences()
+    without_reports()
     if sys.platform == "win32":
         version_file()
     if sys.platform == "darwin":
@@ -212,6 +297,7 @@ def main() -> int:
     )
     size = sum(p.stat().st_size for p in app().rglob("*") if p.is_file() and not p.is_symlink())
     print(f"{app()}: {size / 1e6:.0f} MB")
+    check_no_reports()
     self_test()
     print("The packaged app starts, tracks and draws.")
     for made in package() if args.package else ():

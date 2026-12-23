@@ -2,6 +2,12 @@
 
 What changed in each version, for the people who use Gestura. The section of a version becomes its release page.
 
+## 1.1.1
+
+**Nothing is sent to anyone any more.** MediaPipe, the library by Google that finds the hand, told Google each time the camera had been used: its version, the system, for how long, how many pictures, and how fast. No picture, no hand position and no name was ever in it. That still broke what I promise here, and every version before this one does it, so please update. In 1.1.1 MediaPipe has no address to report to, and every new version is checked for that before it is published.
+
+- **A licence.** Gestura is free for every [noncommercial use](https://github.com/DalyChouikh/gestura#licence).
+
 ## 1.1.0
 
 Gestura now runs on Linux and on Macs too. If you have 1.0.0 or 1.0.1, please update: closed with the X, they keep the camera on.

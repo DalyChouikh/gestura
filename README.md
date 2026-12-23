@@ -49,7 +49,7 @@ Gestura starts asleep. Holding up an open hand wakes it.
 3. Hold up an **open hand** until the ring closes. A green light runs along the edge of your screen.
 4. **Point**, and move your whole hand.
 
-The app isn't signed with a paid certificate, so Windows may say *Windows protected your PC*. Choose **More info**, then **Run anyway**. To check first that the file was built by this repository, run `gh attestation verify Gestura-1.1.0-setup.exe --repo DalyChouikh/gestura`.
+The app isn't signed with a paid certificate, so Windows may say *Windows protected your PC*. Choose **More info**, then **Run anyway**. To check first that the file was built by this repository, run `gh attestation verify Gestura-1.1.1-setup.exe --repo DalyChouikh/gestura`.
 
 **Ctrl+Alt+G** switches control off and on from any app. **Closing the window** leaves Gestura running beside the clock: click its icon to open it, right-click it to quit. If you'd rather have the X quit, choose that in the settings, under Close button.
 
@@ -86,7 +86,7 @@ On Linux, Ctrl+Alt+G works on X11 only, and where the desktop has no place for t
 
 ## Private by design
 
-The camera's picture is read in memory and thrown away. Nothing is recorded, nothing is uploaded, there is no account, and the app never needs the internet.
+The camera's picture is read in memory and thrown away. Nothing is recorded, nothing is uploaded, there is no account, and the app never uses the internet. Until 1.1.0, Google's MediaPipe inside it reported to Google that it had been used, without any picture; since 1.1.1 it can't. More in the [privacy page](docs/PRIVACY.md).
 
 ## How well it works
 

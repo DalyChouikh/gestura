@@ -79,6 +79,10 @@ pip-audit      # known vulnerabilities in the environment
 
 GitHub runs them on Windows, Linux and macOS for every push. There they also move the real mouse (`GESTURA_DESKTOP_TESTS=1`) and use a real `/dev/uinput`. It builds the packages, installs the Windows setup, closes, updates and removes the app (`installer/try.ps1`), does the like with the Mac's disk image (`installer/mac/try.py`), and installs the Linux packages on bare Ubuntu, Debian, Fedora and Arch (`installer/linux/try.sh`).
 
+## MediaPipe's reports
+
+MediaPipe reports each use to Google, and has no option against it. `installer/build.py` gives the packaged copy of its library an address that leads nowhere, and stops if Google's address is still in the package. When you run Gestura from its source, MediaPipe is Google's own copy and does report.
+
 ## Releasing
 
 1. Write the version's section in [CHANGELOG.md](../CHANGELOG.md) and set `__version__` in `src/gestura/__init__.py`.

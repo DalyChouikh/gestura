@@ -45,6 +45,9 @@ jobs:
       - name: Install it, close it, start it again, update it, remove it
         if: runner.os == 'Windows'
         run: installer/try.ps1
+      - name: The same with the package for the Microsoft Store
+        if: runner.os == 'Windows'
+        run: installer/store/try.ps1
       - name: Install it, press Start, close it, open it again, quit it
         if: runner.os == 'macOS'
         run: python installer/mac/try.py
@@ -64,6 +67,13 @@ jobs:
             dist/*.deb
             dist/*.tar.gz
             dist/*.dmg
+          compression-level: 0
+
+      - uses: actions/upload-artifact@v7  # not called Gestura-…, because the release page takes all of those
+        if: runner.os == 'Windows'
+        with:
+          name: Microsoft-Store
+          path: dist/*-store.msix
           compression-level: 0
 
   # As people install it: a system that has nothing but itself.
