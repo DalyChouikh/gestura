@@ -103,6 +103,9 @@ def main() -> None:  # noqa: PLR0915
     click(455 / 900 * 1024, 354 / 900 * 1024 - 7)  # the name in the question for a password
     time.sleep(0.5)
     print(script('tell application "System Events" to keystroke "a" using command down'))
+    time.sleep(1)
+    print(script('tell application "System Events" to key code 51'))  # delete
+    time.sleep(1)
     print(script('tell application "System Events" to keystroke "helper"'))
     print(script('tell application "System Events" to key code 48'))
     time.sleep(0.5)
