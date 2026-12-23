@@ -1,0 +1,20 @@
+{
+  "fps": 30,
+  "end": 53.0,
+  "music": [
+    {"track": "elise", "from": 8.5, "to": 13.0},
+    {"track": "turca", "from": 13.0, "to": 17.0},
+    {"track": "king", "from": 17.0, "to": 18.875},
+    {"track": "turca", "from": 18.875, "to": 26.875},
+    {"track": "king", "from": 26.875, "to": 45.625}
+  ],
+  "at": {
+    "eyes": 0.9, "shiver": 1.5, "wide": 2.6, "front": 4.6, "pop": 5.1, "wake": 5.7, "point": 6.5, "aim": 7.0,
+    "play": 8.5, "groove": 9.25, "over": 11.4,
+    "right1": 13.0, "right2": 17.0, "left": 18.875,
+    "baker": 20.875, "up1": 22.875, "up2": 23.875, "down": 24.875, "right3": 26.875,
+    "stage": 26.875, "slide1": 28.75, "slide2": 30.625, "slide3": 32.5,
+    "volume": 34.375, "drop": 38.125, "app": 41.875, "pause": 45.625, "hide": 46.5, "card": 48.0
+  },
+  "bpm": {"elise": 80, "turca": 120, "king": 128}
+}

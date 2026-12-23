@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>Gestura, the trailer</title><style>body{margin:0;background:#000}canvas{width:100vw;height:auto;display:block}</style>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+<script type="module">
+import { renderer, resize, draw } from './engine.js';
+import * as film from './film.js';
+document.body.append(renderer.domElement);
+window.film = film;
+/** Draws the frame at a time; returns it as a data URL. */
+window.frame = (t, w, h, options, type = 'image/png') => { resize(w, h); const shot = film.shot(t, w / h); if (!shot) return ''; draw(shot, t, options); return renderer.domElement.toDataURL(type, 0.95); };
+window.ready = true;
+</script>
