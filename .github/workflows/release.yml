@@ -1,0 +1,46 @@
+name: Release
+
+# Push a tag such as v1.0.0 and the version is built, checked and published with its section of CHANGELOG.md.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: The tag, the app and the changelog agree
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 installer/release_notes.py "$GITHUB_REF_NAME" > /dev/null
+
+  build:
+    needs: version
+    uses: ./.github/workflows/build.yml
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: Gestura-windows
+          path: dist
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            dist/*.zip
+            dist/*-setup.exe
+      - run: |
+          python3 installer/release_notes.py "$GITHUB_REF_NAME" > notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Gestura ${GITHUB_REF_NAME#v}" \
+            --notes-file notes.md ${{ contains(github.ref_name, '-') && '--prerelease' || '' }} dist/*
+        env:
+          GH_TOKEN: ${{ github.token }}

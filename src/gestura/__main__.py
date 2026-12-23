@@ -8,6 +8,7 @@ import json
 import logging
 import sys
 from dataclasses import replace
+from pathlib import Path
 
 from gestura import APP_NAME, __version__
 from gestura.core.logging_setup import configure_logging
@@ -22,6 +23,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--camera", type=int, help="camera index (overrides the saved setting)")
     parser.add_argument("--backend", choices=[b.value for b in CameraBackend], help="camera API")
     parser.add_argument("--benchmark", type=float, metavar="SECONDS", help="measure FPS/latency headless and exit")
+    parser.add_argument("--self-test", type=Path, metavar="FOLDER", help="start without a camera, write pictures, exit")
     parser.add_argument("--log-level", default="INFO", choices=["DEBUG", "INFO", "WARNING", "ERROR"])
     parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
     return parser.parse_args(argv)
@@ -60,6 +62,10 @@ def main(argv: list[str] | None = None) -> int:
     log.info("%s %s starting", APP_NAME, __version__)
     if args.benchmark is not None:
         return _benchmark(settings, args.benchmark)
+    if args.self_test is not None:
+        from gestura.ui.self_test import run_self_test
+
+        return run_self_test(args.self_test)
     from gestura.ui.app import run_gui
 
     return run_gui(settings, settings_file())

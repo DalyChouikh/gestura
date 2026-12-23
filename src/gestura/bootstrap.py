@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 from dataclasses import replace
+from pathlib import Path
 
 from gestura.application.engine import TrackingEngine
 from gestura.application.gesture_control import GestureController
@@ -12,24 +13,32 @@ from gestura.application.session import Session
 from gestura.application.swipes import StrokeSwipeDetector
 from gestura.core.paths import models_dir
 from gestura.core.settings import Settings
-from gestura.domain.ports import KeyOutput, PointerOutput
+from gestura.domain.ports import HandTracker, KeyOutput, PointerOutput
 from gestura.infrastructure.bundled_models import MOTION_MODEL, POSE_MODEL, load_bundled
 from gestura.infrastructure.model_store import HAND_LANDMARKER, ProgressCallback, ensure_model
 
 
+def build_tracker(settings: Settings, progress: ProgressCallback | None = None) -> HandTracker:
+    """The hand tracker. Its model comes with the packaged app; from source it is downloaded on first use."""
+    from gestura.infrastructure.mediapipe_tracker import MediaPipeHandTracker
+
+    shipped = Path(__file__).parent / "models"
+    folder = shipped if (shipped / HAND_LANDMARKER.filename).is_file() else models_dir()
+    model_path = ensure_model(HAND_LANDMARKER, folder, progress)
+    return MediaPipeHandTracker(model_path, settings.tracking, mirrored=settings.camera.mirror)
+
+
 def build_engine(settings: Settings, progress: ProgressCallback | None = None) -> TrackingEngine:
-    """Create a ready-to-start engine. Downloads the hand model on first use.
+    """Create a ready-to-start engine.
 
     Heavy imports (OpenCV, MediaPipe) happen here, not at module import, so the GUI can appear instantly.
     """
     from gestura.infrastructure.camera import OpenCVCamera
-    from gestura.infrastructure.mediapipe_tracker import MediaPipeHandTracker
 
-    model_path = ensure_model(HAND_LANDMARKER, models_dir(), progress)
+    tracker = build_tracker(settings, progress)
     camera = settings.camera
     if camera.zoom > 1.0:
         camera = replace(camera, width=max(camera.width, 1280), height=max(camera.height, 720))
-    tracker = MediaPipeHandTracker(model_path, settings.tracking, mirrored=camera.mirror)
     return TrackingEngine(OpenCVCamera(camera), tracker, mirror=camera.mirror, zoom=camera.zoom)
 
 

@@ -1,0 +1,97 @@
+"""``gestura --self-test FOLDER``: starts everything but the camera and the mouse, and writes pictures of the windows.
+
+It is how the build checks the packaged app, where a missing file only shows when something first needs it.
+"""
+
+from __future__ import annotations
+
+import logging
+import sys
+from pathlib import Path
+from typing import override
+
+import numpy as np
+from PySide6.QtCore import QEventLoop, QTimer
+from PySide6.QtGui import QGuiApplication
+
+from gestura.application.engine import FrameResult
+from gestura.application.gesture_control import ControlState, ControlStatus
+from gestura.application.session import SessionFrame
+from gestura.core.settings import Settings
+from gestura.domain.gestures import Pose
+from gestura.domain.hand import TrackingResult
+from gestura.ui.app import Interface, prepare
+from gestura.ui.backend import Phase
+from gestura.ui.worker import FramePacket, to_qimage
+
+log = logging.getLogger(__name__)
+
+
+class _Problems(logging.Handler):
+    def __init__(self) -> None:
+        super().__init__(logging.WARNING)
+        self.found: list[str] = []
+
+    @override
+    def emit(self, record: logging.LogRecord) -> None:
+        self.found.append(record.getMessage())
+
+
+def _wait(ms: int) -> None:
+    loop = QEventLoop()
+    QTimer.singleShot(ms, loop.quit)
+    loop.exec()
+
+
+def _track(settings: Settings) -> FramePacket:
+    """A frame through the whole chain: the hand model, the trained models, the controller (which finds no hand)."""
+    from gestura.bootstrap import build_controller, build_tracker
+
+    yy, xx = np.mgrid[0:720, 0:1280]
+    image = np.stack([40 + xx // 12, 60 + yy // 8, 90 + (xx + yy) // 20], axis=-1).astype(np.uint8)
+    tracker = build_tracker(settings)
+    try:
+        hands = tracker.detect(image, 1)
+    finally:
+        tracker.close()
+    controller = build_controller(settings)
+    controller.update(TrackingResult(1, hands, 0.0))
+    controller.close()
+    shown = ControlStatus(ControlState.MOUSE, Pose.POINT, action="Volume up", anchor=(0.45, 0.5))
+    return FramePacket(
+        to_qimage(image), SessionFrame(FrameResult(image, TrackingResult(1, hands, 0.0), 0.0, 0.0), shown)
+    )
+
+
+def run_self_test(folder: Path) -> int:
+    folder.mkdir(parents=True, exist_ok=True)
+    problems = _Problems()
+    logging.getLogger().addHandler(problems)
+    prepare()
+    app = QGuiApplication(sys.argv[:1])
+    settings = Settings()
+    packet = _track(settings)
+    interface = Interface(settings, lambda _: None)
+    window, screen = interface.window, app.primaryScreen()
+
+    def picture(name: str) -> None:
+        window.grabWindow().save(str(folder / f"{name}.png"))
+
+    _wait(1500)
+    picture("start")
+    window.setProperty("sheet", "settings")
+    _wait(1200)
+    picture("settings")
+    window.setProperty("sheet", "")
+    interface.backend._set_phase(Phase.STARTING)
+    interface.backend.show(packet)
+    _wait(1500)
+    picture("live")
+    window.showMinimized()
+    _wait(1200)
+    screen.grabWindow(0).save(str(folder / "desktop.png"))
+    interface.close()
+    for message in problems.found:
+        log.error("self-test: %s", message)
+    (folder / "result.txt").write_text("\n".join(problems.found) or "ok\n", encoding="utf-8")
+    return 1 if problems.found else 0

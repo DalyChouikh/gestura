@@ -1,0 +1,13 @@
+# What Gestura is built on
+
+| Part | Used for | Licence |
+|---|---|---|
+| [MediaPipe](https://github.com/google-ai-edge/mediapipe) and its Hand Landmarker model, Google | Finding the hand's 21 points | Apache 2.0 |
+| [OpenCV](https://opencv.org) | Reading the camera | Apache 2.0 |
+| [Qt 6 / PySide6](https://doc.qt.io/qtforpython-6/), The Qt Company | The interface | LGPL 3.0 |
+| [NumPy](https://numpy.org) | Running the gesture models | BSD 3-Clause |
+| [Inter](https://rsms.me/inter/), Rasmus Andersson | The typeface (a subset) | SIL Open Font License 1.1 |
+| [Python](https://www.python.org) | Everything | PSF License |
+
+Qt comes as separate, unmodified libraries in the app's folder (`_internal/PySide6`), which can be replaced by another
+build of the same version, as the LGPL asks. Its source is at <https://download.qt.io/official_releases/qt/>.
