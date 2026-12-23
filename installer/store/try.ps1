@@ -8,7 +8,8 @@ $name = (Get-Content installer/store/identity.json -Raw | ConvertFrom-Json).NAME
 
 function Check($what, $ok) {
     if (-not $ok) {
-        Get-ChildItem "$env:LOCALAPPDATA\Packages\$name*" -Recurse -Filter *.log -ErrorAction SilentlyContinue | Get-Content -Tail 40
+        $folders = "$env:LOCALAPPDATA\Packages\$name*", "$env:LOCALAPPDATA\Gestura"
+        Get-ChildItem $folders -Recurse -Filter *.log -ErrorAction SilentlyContinue | Get-Content -Tail 40
         throw "NOT TRUE: $what"
     }
     Write-Output "ok: $what"
@@ -19,7 +20,8 @@ function Wait-For($seconds, $condition) {
     return $false
 }
 function Running { @(Get-Process Gestura -ErrorAction SilentlyContinue) }
-function Shown { @(Running | Where-Object { $_.MainWindowHandle -ne 0 }).Count -eq 1 }
+# By its name, because the message about a crash is a window too.
+function Shown { @(Running | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -eq "Gestura" }).Count -eq 1 }
 
 $certificate = New-SelfSignedCertificate -Type Custom -Subject $publisher -KeyUsage DigitalSignature `
     -CertStoreLocation Cert:\CurrentUser\My -TextExtension "2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}"

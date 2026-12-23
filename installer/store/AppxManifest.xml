@@ -3,8 +3,9 @@
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap6="http://schemas.microsoft.com/appx/manifest/uap/windows10/6"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap rescap">
+  IgnorableNamespaces="uap uap6 rescap">
   <Identity Name="@NAME@" Publisher="@PUBLISHER@" Version="@VERSION@" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>@DISPLAY_NAME@</DisplayName>
@@ -32,4 +33,13 @@
     <rescap:Capability Name="runFullTrust" />
     <DeviceCapability Name="webcam" />
   </Capabilities>
+  <Extensions>
+    <!-- Apps from the Store find no library through PATH, which is how Qt's plugins find Qt otherwise. -->
+    <uap6:Extension Category="windows.loaderSearchPathOverride">
+      <uap6:LoaderSearchPathOverride>
+        <uap6:LoaderSearchPathEntry FolderPath="_internal\PySide6" />
+        <uap6:LoaderSearchPathEntry FolderPath="_internal" />
+      </uap6:LoaderSearchPathOverride>
+    </uap6:Extension>
+  </Extensions>
 </Package>

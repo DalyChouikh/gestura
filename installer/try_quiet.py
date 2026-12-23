@@ -1,47 +1,51 @@
 # ruff: noqa
-"""TEMPORARY: which address does Windows give up on at once?"""
+"""TEMPORARY: play.googleapis.com is this computer now (see the workflow). Who calls?"""
 
-import subprocess, sys
+import shutil, socket, subprocess, sys, threading, time
 from pathlib import Path
 
+calls = 0
+server = socket.create_server(("0.0.0.0", 443))
+
+
+def listen():
+    global calls
+    while True:
+        c, _ = server.accept()
+        calls += 1
+        c.close()
+
+
+threading.Thread(target=listen, daemon=True).start()
+print("play.googleapis.com is", socket.gethostbyname("play.googleapis.com"))
 sys.path.insert(0, "installer")
 import build
 import mediapipe
 
 CLOSE = """
-import sys, time, numpy as np
+import time, numpy as np
 from gestura.core.settings import Settings
 from gestura.bootstrap import build_tracker
-for k in range(3):
-    t = build_tracker(Settings())
-    for n in range(1, 60): t.detect(np.full((720, 960, 3), n, np.uint8), n * 33)
-    a = time.time(); t.close(); print("closing took %.2f s" % (time.time() - a), flush=True)
+t = build_tracker(Settings())
+for n in range(1, 90): t.detect(np.full((720, 960, 3), n, np.uint8), n * 33)
+a = time.time(); t.close(); print("  closing took %.2f s" % (time.time() - a), flush=True)
 """
-build.BUILD.mkdir(exist_ok=True)
-build.ensure_model(build.HAND_LANDMARKER, build.BUILD)
+
+
+def run(name, *command):
+    before, start = calls, time.time()
+    done = subprocess.run(command, capture_output=True, text=True, timeout=120)
+    seconds = time.time() - start
+    time.sleep(4)
+    print(f"RESULT {name}: exit {done.returncode}, {seconds:.1f} s, calls to Google: {calls - before}")
+    print("\n".join(l for l in done.stdout.splitlines() if "closing" in l), flush=True)
+
+
+run("as Google made it, self-test", sys.executable, "-m", "gestura", "--self-test", "build/a")
+run("as Google made it", sys.executable, "-c", CLOSE)
+run("the package, self-test", str(build.executable()), "--self-test", "build/b")
 [library] = (Path(mediapipe.__file__).parent / "tasks" / "c").glob("libmediapipe.*")
-content = library.read_bytes()
-for start in (
-    b"https://127.0.0.1:1/",
-    b"https://0.0.0.0:1/",
-    b"https://0.0.0.0/",
-    b"https://255.255.255.255/",
-    b"https://[::]:1/",
-    b"none://off/",
-    b"https:///",
-    b"off",
-):
-    new = start.ljust(len(build._REPORTS_TO), b"x")
-    library.write_bytes(content.replace(build._REPORTS_TO, new))
-    try:
-        done = subprocess.run([sys.executable, "-c", CLOSE], capture_output=True, text=True, timeout=60)
-        print(
-            "RESULT",
-            new.decode(),
-            done.returncode,
-            done.stdout.split(),
-            done.stderr[-300:] if done.returncode else "",
-            flush=True,
-        )
-    except subprocess.TimeoutExpired:
-        print("RESULT", new.decode(), "hangs", flush=True)
+shutil.copyfile(build.BUILD / "mediapipe" / library.name, library)
+if sys.platform == "darwin":
+    subprocess.run(["codesign", "-f", "-s", "-", str(library)], check=True)
+run("the changed library", sys.executable, "-c", CLOSE)

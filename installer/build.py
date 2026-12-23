@@ -36,9 +36,9 @@ _SHIPPED = {
 MOST_DIFFERENT = 8.0
 _LICENCE_NAMES = ("license", "licence", "copying", "notice")
 #: MediaPipe tells Google each time it ran: its version, the system, for how long, how many pictures and how fast. There
-#: is no option against it. Gestura promises that nothing leaves the computer, so its copy gets an address that leads
-#: nowhere: this computer, at a door nobody answers. Both have to be equally long.
-_REPORTS_TO, _NOWHERE = b"https://play.googleapis.com/log", b"https://127.0.0.1:1/reports-off"
+#: is no option against it. Gestura promises that nothing leaves the computer, so its copy gets an address that isn't
+#: one: every system refuses it before a connection is made, and at once. Both have to be equally long.
+_REPORTS_TO, _NOWHERE = b"https://play.googleapis.com/log", b"off://gestura-reports-to-nobody"
 
 
 def licences() -> None:

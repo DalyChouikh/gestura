@@ -97,6 +97,10 @@ python installer/build.py --package    # the Windows setup needs Inno Setup 6
 
 On Linux, first replace OpenCV by its version without windows, which would bring a second Qt: `pip uninstall opencv-contrib-python`, then `pip install --no-deps opencv-contrib-python-headless` in the same version.
 
+## The Microsoft Store
+
+Every Windows build also makes a package for the Store (`store_package` in `installer/build.py`), from the manifest and the names in `installer/store`. GitHub signs a copy with a certificate of its own, installs it, uses it and removes it (`installer/store/try.ps1`). The unsigned one is the file **Microsoft-Store** at the bottom of each *Checks* run; the Store signs it. What to enter there is in [LISTING.md](../installer/store/LISTING.md).
+
 ## Measuring with real hands
 
 ```powershell

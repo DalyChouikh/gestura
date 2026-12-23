@@ -68,7 +68,8 @@ jobs:
           python installer/store/try_hand.py "shell:AppsFolder\$($p.PackageFamilyName)!Gestura"
           Get-ChildItem "$env:LOCALAPPDATA\Packages\$($p.PackageFamilyName)" -Recurse -File | Select-Object -ExpandProperty FullName
           Get-ChildItem "$env:LOCALAPPDATA\Packages\$($p.PackageFamilyName)" -Recurse -Filter gestura.log | Get-Content -Tail 30
-          Test-Path "$env:LOCALAPPDATA\Gestura"
+          Get-ChildItem "$env:LOCALAPPDATA\Gestura" -Recurse -File | Select-Object -ExpandProperty FullName
+          Get-ChildItem "$env:LOCALAPPDATA\Gestura" -Recurse -Filter *.log | Get-Content -Tail 40
           Remove-AppxPackage $p.PackageFullName
       - name: Microsoft's own check
         if: always()
