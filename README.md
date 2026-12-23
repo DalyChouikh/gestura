@@ -13,9 +13,9 @@
 
 One cold evening I wanted to use my computer without taking my hands out from under the blanket. In VR you move your hand and the cursor follows. Gestura does that with the webcam you already have.
 
-[![The trailer: somebody wrapped in a yellow quilt, one hand out](docs/images/trailer.jpg)](https://github.com/DalyChouikh/gestura/releases/download/v1.0.0/gestura-trailer-16x9.mp4)
+[![The trailer: somebody wrapped in a yellow quilt, one hand out](docs/images/trailer.jpg)](https://github.com/DalyChouikh/gestura/releases/download/v1.0.1/gestura-trailer-16x9.mp4)
 
-<p align="center"><a href="https://github.com/DalyChouikh/gestura/releases/download/v1.0.0/gestura-trailer-16x9.mp4"><b>Watch the trailer</b></a> (53 seconds, 67 MB, with sound)</p>
+<p align="center"><a href="https://github.com/DalyChouikh/gestura/releases/download/v1.0.1/gestura-trailer-16x9.mp4"><b>Watch the trailer</b></a> (53 seconds, 67 MB, with sound)</p>
 
 ## What your hand can do
 
