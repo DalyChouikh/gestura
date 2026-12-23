@@ -107,6 +107,12 @@ The webcam's picture goes to Google's [MediaPipe](https://ai.google.dev/edge/med
 
 Every decision came from a measurement, including the ones that failed: read the [project log](docs/DIFFICULTIES.md), the [specification](docs/SPEC.md), how the [dataset](docs/DATASET.md) was made, or how to [run and change the code](docs/DEVELOPMENT.md).
 
+## Licence
+
+Gestura is free for every noncommercial use: at home, for hobby and study, and in schools, charities and public institutions. You may also read the code, change it and pass it on for such uses. The [PolyForm Noncommercial License](LICENSE.md) says so in full, and it covers every version so far.
+
+For work in a company, or in a product you sell, [ask me first](https://github.com/DalyChouikh/gestura/issues). If you send me a change to the code, you agree that I may also offer it under other terms.
+
 ## Made by
 
 Mohamed Ali CHOUIKH, first as a computer vision project at university (ING-A3-04). Built on [MediaPipe](https://github.com/google-ai-edge/mediapipe), [Qt for Python](https://doc.qt.io/qtforpython-6/), [OpenCV](https://opencv.org/), [NumPy](https://numpy.org/) and the [Inter](https://rsms.me/inter/) typeface. The hands in the pictures of the app are MediaPipe's sample photos.

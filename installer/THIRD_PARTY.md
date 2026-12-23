@@ -1,5 +1,7 @@
 # What Gestura is built on
 
+Gestura itself is under the PolyForm Noncommercial License 1.0.0. These parts keep their own licences:
+
 | Part | Used for | Licence |
 |---|---|---|
 | [MediaPipe](https://github.com/google-ai-edge/mediapipe) and its Hand Landmarker model, Google | Finding the hand's 21 points | Apache 2.0 |

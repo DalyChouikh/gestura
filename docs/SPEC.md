@@ -80,7 +80,7 @@ webcam ─► MediaPipe Hand Landmarker ─► 21 points × (x,y,z) per hand
 ## 4. Data and training
 
 - **Our own recordings:** a recorder tool saves landmarks only (no images), labelled per gesture, from two people under several lighting conditions.
-- **Public data:** HaGRID (static gestures). ⚠️ Check the licence file in the official repo before use: the original is listed as CC BY-SA 4.0, and v2 as non-commercial research.
+- **Public data:** none. HaGRID was considered for the static gestures and left out; its second version allows only non-commercial research.
 - **Training:** extracting landmarks from dataset images and training run on **Kaggle or Colab** in a notebook kept in the repo. The laptop only runs inference.
 
 ## 5. Libraries (checked 2026-12-05: latest release, OSV database and pip-audit show no known vulnerabilities)

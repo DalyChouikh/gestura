@@ -37,7 +37,7 @@ _LICENCE_NAMES = ("license", "licence", "copying", "notice")
 
 
 def licences() -> None:
-    """The licences of everything the folder contains, as their terms ask."""
+    """Gestura's licence, and those of everything else the folder contains, as their terms ask."""
     target = BUILD / "licenses"
     shutil.rmtree(target, ignore_errors=True)
     target.mkdir(parents=True)
@@ -54,6 +54,7 @@ def licences() -> None:
         shutil.copyfile(python, target / "python.txt")
     shutil.copytree(ROOT / "installer" / "licenses", target / "qt")
     shutil.copyfile(ROOT / "installer" / "THIRD_PARTY.md", target / "THIRD_PARTY.md")
+    shutil.copyfile(ROOT / "LICENSE.md", target / "Gestura.md")
 
 
 def version_file() -> None:
@@ -62,7 +63,7 @@ def version_file() -> None:
     strings = {
         "FileDescription": APP_NAME, "ProductName": APP_NAME, "FileVersion": __version__,
         "ProductVersion": __version__, "OriginalFilename": f"{APP_NAME}.exe",
-        "CompanyName": "Mohamed Ali CHOUIKH",
+        "CompanyName": "Mohamed Ali CHOUIKH", "LegalCopyright": "Mohamed Ali CHOUIKH. Free for noncommercial use.",
     }  # fmt: skip
     table = ", ".join(f"StringStruct({k!r}, {v!r})" for k, v in strings.items())
     (BUILD / "version.txt").write_text(
@@ -151,6 +152,9 @@ def linux_package() -> list[Path]:
         (root / place).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(files / name, root / place)
         (root / place).chmod(0o755 if place.startswith("DEBIAN") else 0o644)
+    terms = root / "usr/share/doc/gestura/copyright"
+    terms.parent.mkdir(parents=True)
+    shutil.copyfile(ROOT / "LICENSE.md", terms)
     icon = root / "usr/share/icons/hicolor/512x512/apps/gestura.png"
     icon.parent.mkdir(parents=True)
     shutil.copyfile(ROOT / "src" / "gestura" / "ui" / "assets" / "icon.png", icon)
