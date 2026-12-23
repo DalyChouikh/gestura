@@ -28,6 +28,7 @@ from gestura.ui.worker import FramePacket, to_qimage
 log = logging.getLogger(__name__)
 
 FONT = "Gestura Text"  # Inter, see Theme.qml
+SIZE = (960, 640)  # so that the pictures can be compared between computers
 PATIENCE_S = 60  # the whole test takes about 10 s
 
 
@@ -98,6 +99,7 @@ def run_self_test(folder: Path) -> int:
     step("tracked")
     interface = Interface(settings, lambda _: None)
     window, screen = interface.window, app.primaryScreen()
+    window.resize(*SIZE)
 
     def picture(name: str) -> None:
         window.grabWindow().save(str(folder / f"{name}.png"))
@@ -107,7 +109,7 @@ def run_self_test(folder: Path) -> int:
     _check_fonts()
     picture("start")
     window.setProperty("sheet", "settings")
-    _wait(1200)
+    _wait(2000)
     picture("settings")
     window.setProperty("sheet", "")
     interface.backend._set_phase(Phase.STARTING)

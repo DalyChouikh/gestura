@@ -297,7 +297,7 @@ def test_the_self_test_reports_a_problem_and_ends(app, tmp_path, monkeypatch):
             logging.getLogger("gestura").warning("a font is missing")
             self.window = SimpleNamespace(
                 grabWindow=lambda: QImage(4, 4, QImage.Format.Format_RGB32), setProperty=lambda *_: None,
-                showMinimized=lambda: None,
+                showMinimized=lambda: None, resize=lambda *_: None,
             )  # fmt: skip
             self.backend = SimpleNamespace(_set_phase=lambda *_: None, show=lambda _: None)
 
@@ -306,6 +306,7 @@ def test_the_self_test_reports_a_problem_and_ends(app, tmp_path, monkeypatch):
 
     monkeypatch.setattr(self_test, "Interface", Broken)
     monkeypatch.setattr(self_test, "_track", lambda _: None)
+    monkeypatch.setattr(self_test, "_check_fonts", lambda: None)
     monkeypatch.setattr(self_test, "_wait", lambda _: None)
     monkeypatch.setattr(self_test, "QGuiApplication", lambda _: app)
     assert self_test.run_self_test(tmp_path) == 1
