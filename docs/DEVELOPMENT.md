@@ -61,7 +61,7 @@ src/gestura/
 | Permission | none | Accessibility, and the camera | none | `/dev/uinput`, by a udev rule |
 | Global shortcut | yes | yes | yes | no: a program only hears the keys meant for it |
 
-- **Permission.** The mouse adapters raise `ControlNotAllowedError` when the system says no, and the Start button becomes Allow. On Wayland that asks for an administrator's password once and writes `70-gestura.rules`; the `.deb` brings the same file along.
+- **Permission.** The mouse adapters raise `ControlNotAllowedError` when the system says no, and the Start button becomes Allow. On Wayland that asks for an administrator's password once and writes `70-gestura.rules`; the `.deb` brings the same file along. On a Mac the answer is a switch in System Settings, so the app looks every second and starts once it is on. Without a paid certificate every version is a new app to macOS, and the last one's entry in that list has no effect: `ask_for_control` removes it first.
 - **Wayland** lets no window place itself or stay on top, so the windows go through its X server (`ui/app.py`, `prepare`).
 - **Closing the window** is decided in `Backend.windowClosing`: hide behind the icon (`ui/tray.py`) or quit. The handler is in QML, because PySide can't hand Qt's close event to Python. `tests/test_closing.py` runs the app as a process and checks that it ends.
 - **One at a time.** `ui/single.py`: starting Gestura again shows the one that runs.

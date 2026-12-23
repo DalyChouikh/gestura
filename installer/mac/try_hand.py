@@ -83,18 +83,39 @@ def main() -> None:  # noqa: PLR0915
     here = cursor()
     time.sleep(1)
     print("before the switch is on, the cursor rests:", here == cursor())
-    print("switched on:", run("bash", str(ROOT / "allow.sh")))
-    time.sleep(8)
-    places = []
-    for _ in range(80):
-        places.append(cursor())
-        time.sleep(0.05)
-    xs, ys = zip(*places, strict=True)
-    print(f"then it goes to {len(set(places))} places, x {min(xs):.0f}-{max(xs):.0f}, y {min(ys):.0f}-{max(ys):.0f}")
-    picture("mac-6-it-starts")
+
+    def watch(when: str) -> bool:
+        places = []
+        for _ in range(80):
+            places.append(cursor())
+            time.sleep(0.05)
+        xs, ys = zip(*places, strict=True)
+        print(f"{when}: {len(set(places))} places, x {min(xs):.0f}-{max(xs):.0f}, y {min(ys):.0f}-{max(ys):.0f}")
+        return len(set(places)) > 5
 
     def gestura() -> str:
         return run("bash", "-c", "ps -axo pid,command | grep '[A]pplications/Gestura.app/Contents/MacOS'")
+
+    database = "/Library/Application Support/com.apple.TCC/TCC.db"
+    query = "SELECT service, client, auth_value FROM access WHERE client LIKE '%gestura%'"
+    click(825, 249)  # the switch beside Gestura
+    time.sleep(3)
+    picture("mac-5b-switched")
+    print("the switch:", run("sudo", "sqlite3", database, query))
+    time.sleep(9)
+    picture("mac-6-it-starts")
+    if not watch("after the switch"):
+        print("in the database:", run("bash", str(ROOT / "allow.sh")))
+        time.sleep(5)
+        if not watch("after the database"):
+            print(script('tell application "Gestura" to quit'))
+            time.sleep(3)
+            print(run("open", str(APP)))
+            time.sleep(6)
+            click(left + width / 2 - 55, top + height - 58)
+            time.sleep(9)
+            picture("mac-6b-started-anew")
+            watch("after a new start")
 
     red = 'click (first button of window "Gestura" whose subrole is "AXCloseButton")'
     print(script(f'tell application "System Events" to tell process "Gestura" to {red}'))
