@@ -59,8 +59,8 @@ jobs:
           sudo sqlite3 "$db" "SELECT service, client, auth_value FROM access WHERE client LIKE '%gestura%';" 2>&1
           """)
       - run: python installer/build.py --package
-      - name: On this computer that is nobody's, let the switch work without a password
-        run: for r in system.preferences system.preferences.security system.preferences.accessibility; do sudo security authorizationdb write $r allow || true; done
+      - name: On this computer that is nobody's, a password that the switch can be given
+        run: sudo dscl . -passwd "/Users/$USER" gestura
       - run: python installer/mac/try_hand.py pictures
       - run: cat ~/Library/Application\ Support/Gestura/logs/gestura.log; ls dist
         if: always()

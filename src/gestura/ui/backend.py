@@ -289,7 +289,6 @@ class Backend(QObject):
         self._worker.failed.connect(self._on_failed)
         self._worker.refused.connect(self._on_refused)
         self._worker.finished.connect(self._thread.quit)
-        self._worker.finished.connect(self._worker.deleteLater)
         self._thread.finished.connect(self._on_thread_finished)
         self._thread.start()
         self._stats.start()
@@ -339,7 +338,10 @@ class Backend(QObject):
     @Slot()
     def _on_thread_finished(self) -> None:
         if self._thread is not None:
+            self._thread.wait()
             self._thread.deleteLater()
+        # The worker goes with this last reference, on this thread. With deleteLater its own thread would delete it at
+        # the same moment, and the app would crash now and then.
         self._thread = self._worker = None
         self._stats.stop()
         self.hands = ()

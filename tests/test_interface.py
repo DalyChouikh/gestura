@@ -16,7 +16,7 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 os.environ["QT_QUICK_BACKEND"] = "software"
 
 import build_shaders
-from PySide6.QtCore import QEventLoop, QRectF, QTimer
+from PySide6.QtCore import QEventLoop, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QApplication
 
@@ -26,7 +26,7 @@ from gestura.application.session import SessionFrame
 from gestura.core.settings import ControlSettings, Settings
 from gestura.domain.gestures import Pose
 from gestura.domain.hand import Handedness, TrackingResult
-from gestura.domain.ports import ControlNotAllowedError, MouseButton
+from gestura.domain.ports import ControlNotAllowedError, FrameSourceError, MouseButton
 from gestura.ui import backend as backend_module
 from gestura.ui import worker as worker_module
 from gestura.ui.app import Interface, prepare
@@ -78,7 +78,7 @@ class FakeWorkers:
 
     def deleteLater(self): ...
 
-    def wait(self, _):
+    def wait(self, *_):
         return True
 
 
@@ -260,6 +260,25 @@ def test_a_permission_given_elsewhere_is_looked_at_again(backend, monkeypatch):
     backend.toggle()
     wait(150)
     assert (backend.phase, backend.message, backend.canAsk) == ("error", "Then try again.", False)
+
+
+def test_starting_and_stopping_many_times_is_safe(backend, monkeypatch):
+    """The worker used to be deleted on its own thread, while this one let go of it. Now and then the app crashed."""
+
+    def build_session(*_, **__):
+        raise FrameSourceError("no camera")
+
+    monkeypatch.setattr(worker_module, "build_session", build_session)
+    deleted_there = []
+    for _ in range(50):
+        backend.toggle()
+        # Only heard when Qt deletes it, not when Python does.
+        backend._worker.destroyed.connect(lambda: deleted_there.append(1), Qt.ConnectionType.DirectConnection)
+        end = time.monotonic() + 5
+        while backend._thread is not None and time.monotonic() < end:
+            wait(0)
+        assert (backend._thread, backend.message) == (None, "no camera")
+    assert not deleted_there
 
 
 def test_it_starts_by_itself_once_the_permission_is_given(backend, monkeypatch):

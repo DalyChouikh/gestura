@@ -100,6 +100,10 @@ def main() -> None:  # noqa: PLR0915
     query = "SELECT service, client, auth_value FROM access WHERE client LIKE '%gestura%'"
     click(825, 249)  # the switch beside Gestura
     time.sleep(3)
+    print(script('tell application "System Events" to keystroke "gestura"'))
+    time.sleep(1)
+    print(script('tell application "System Events" to key code 36'))
+    time.sleep(3)
     picture("mac-5b-switched")
     print("the switch:", run("sudo", "sqlite3", database, query))
     time.sleep(9)
