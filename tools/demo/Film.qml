@@ -105,7 +105,7 @@ Window {
         readonly property real cx: film.mix(film.width / 2, film.tall ? film.width / 2 : 330 * film.u, film.aside)
         readonly property real cy: film.mix(film.height * (film.tall ? 0.46 : 0.45), film.tall ? 1085 * film.u : 640 * film.u, film.aside)
         x: cx - width / 2 + film.sway.x * film.u * film.aside
-        y: cy - height / 2 + film.sway.y * film.u * film.aside + (1 - film.settle(film.hello[0], 1.0)) * 60 * film.u
+        y: cy - height / 2 + (film.tall ? 16 + film.sway.y * 0.55 : film.sway.y) * film.u * film.aside + (1 - film.settle(film.hello[0], 1.0)) * 60 * film.u
         opacity: film.lin(film.hello[0], film.hello[0] + 0.5) * (1 - film.lin(film.app[0] - 0.35, film.app[0]))
         visible: opacity > 0
     }

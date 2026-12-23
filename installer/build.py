@@ -79,7 +79,11 @@ def self_test() -> None:
     or a shader the graphics card refuses often shows as a black window, not as an error."""
     folder = BUILD / "self-test"
     shutil.rmtree(folder, ignore_errors=True)
-    code = subprocess.run([executable(), "--self-test", str(folder)], check=False, timeout=120).returncode  # noqa: S603
+    try:
+        ended = subprocess.run([executable(), "--self-test", str(folder)], check=False, timeout=120)  # noqa: S603
+        code: int | str = ended.returncode
+    except subprocess.TimeoutExpired:
+        code = "no end at all: it hangs"
     for name in ("steps", "stuck", "result"):
         if (file := folder / f"{name}.txt").is_file() and (text := file.read_text(encoding="utf-8").strip()):
             print(f"--- {name}\n{text}", flush=True)
