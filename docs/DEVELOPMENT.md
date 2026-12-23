@@ -77,7 +77,7 @@ mypy
 pip-audit      # known vulnerabilities in the environment
 ```
 
-GitHub runs them on Windows, Linux and macOS for every push. There they also move the real mouse (`GESTURA_DESKTOP_TESTS=1`) and use a real `/dev/uinput`. It builds the packages, installs the Windows setup, closes, updates and removes the app (`installer/try.ps1`), and installs the Linux packages on bare Ubuntu, Debian and Fedora (`installer/linux/try.sh`).
+GitHub runs them on Windows, Linux and macOS for every push. There they also move the real mouse (`GESTURA_DESKTOP_TESTS=1`) and use a real `/dev/uinput`. It builds the packages, installs the Windows setup, closes, updates and removes the app (`installer/try.ps1`), does the like with the Mac's disk image (`installer/mac/try.py`), and installs the Linux packages on bare Ubuntu, Debian and Fedora (`installer/linux/try.sh`).
 
 ## Releasing
 

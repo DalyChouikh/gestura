@@ -2,7 +2,7 @@ name: TEMPORARY first start on a Mac
 
 on:
   push:
-    paths: ["installer/mac/try.py", ".github/workflows/try-mac.yml"]
+    paths: ["installer/mac/try_hand.py", ".github/workflows/try-mac.yml"]
 
 permissions:
   contents: read
@@ -55,11 +55,11 @@ jobs:
           pathlib.Path("allow.sh").write_text("""db="/Library/Application Support/com.apple.TCC/TCC.db"
           sudo sqlite3 "$db" "SELECT service, client, auth_value FROM access WHERE client LIKE '%gestura%';" 2>&1
           sudo sqlite3 "$db" "UPDATE access SET auth_value = 2 WHERE service = 'kTCCServiceAccessibility' AND client LIKE '%gestura%';" 2>&1
-          sudo launchctl kickstart -k system/com.apple.tccd 2>&1
+          sudo launchctl kickstart -k system/com.apple.tccd.system 2>&1 || sudo killall tccd 2>&1
           sudo sqlite3 "$db" "SELECT service, client, auth_value FROM access WHERE client LIKE '%gestura%';" 2>&1
           """)
       - run: python installer/build.py --package
-      - run: python installer/mac/try.py pictures
+      - run: python installer/mac/try_hand.py pictures
       - run: cat ~/Library/Application\ Support/Gestura/logs/gestura.log; ls dist
         if: always()
       - if: always()
