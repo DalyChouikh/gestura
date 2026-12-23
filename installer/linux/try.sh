@@ -8,7 +8,12 @@ if command -v apt-get >/dev/null; then
     DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends xvfb xauth libgl1-mesa-dri
     test -f /usr/share/applications/gestura.desktop
     app=gestura
-else  # the archive, for everyone else. A desktop has these; a container doesn't.
+elif command -v pacman >/dev/null; then  # the archive. A desktop has these; a container doesn't.
+    pacman -Syu --noconfirm --needed tar gzip xorg-server-xvfb xorg-xauth mesa libglvnd libxtst libxrandr libxi \
+        libxrender wayland fontconfig freetype2 dbus glib2 >/dev/null
+    tar -xzf /gestura/dist/*.tar.gz -C /opt
+    app=/opt/Gestura/Gestura
+else
     dnf install -y -q tar gzip xorg-x11-server-Xvfb xauth mesa-dri-drivers mesa-libEGL mesa-libGL mesa-libgbm \
         mesa-libGLES libXtst libXrandr libXi libXrender libX11-xcb libwayland-cursor libwayland-egl fontconfig freetype \
         dbus-libs glib2
