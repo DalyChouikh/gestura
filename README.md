@@ -17,8 +17,8 @@ One cold evening I wanted to use my computer without taking my hands out from un
 *Yeddin* (يدين) is Tunisian for *hands*. Up to version 1.1.1 the app was called Gestura.
 
 <p align="center">
-  <a href="https://github.com/user-attachments/assets/02e6046e-c503-4a75-ba5a-78b9481c4617"><img src="docs/images/trailer.jpg" alt="The trailer: somebody wrapped in a yellow quilt, one hand out"></a>
-  <br><a href="https://github.com/user-attachments/assets/02e6046e-c503-4a75-ba5a-78b9481c4617"><b>Watch the trailer</b></a> (53 seconds, with sound)
+  <a href="https://github.com/user-attachments/assets/fdfe71dd-55aa-4cb7-9cdf-ccb17ba5184d"><img src="docs/images/trailer.jpg" alt="The trailer: somebody wrapped in a yellow quilt, one hand out"></a>
+  <br><a href="https://github.com/user-attachments/assets/fdfe71dd-55aa-4cb7-9cdf-ccb17ba5184d"><b>Watch the trailer</b></a> (53 seconds, with sound)
 </p>
 
 ## What your hand can do
