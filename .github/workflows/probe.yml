@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [windows-latest, macos-15]
+        runner: [windows-latest]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     env:
@@ -26,4 +26,4 @@ jobs:
           cache-dependency-path: requirements*.txt
       - run: pip install -q -r requirements-dev.txt
       - run: pip install -q --no-deps -e .
-      - run: python -m pytest -s tests/test_overlay.py
+      - run: python tools/probe/clicks.py
