@@ -1,7 +1,6 @@
 """Temporary: real clicks on the window's X on Windows, with other programs in front."""
 import base64, ctypes, faulthandler, subprocess, sys, threading, time
 faulthandler.dump_traceback_later(100, exit=True)
-import numpy as np
 from PySide6.QtCore import QBuffer, QIODevice, QPoint, QRect, QTimer
 from PySide6.QtGui import QCursor
 from yeddin.application.gesture_control import ControlState, ControlStatus
@@ -40,7 +39,7 @@ def picture(name):
     g = w.geometry(); pic = w.screen().grabWindow(0, g.x(), g.y(), g.width(), 34).toImage()
     for side, x in (("left", 0), ("right", pic.width() - 160)):
         buf = QBuffer(); buf.open(QIODevice.OpenModeFlag.WriteOnly); pic.copy(QRect(x, 0, 160, pic.height())).save(buf, "PNG")
-        print("PNG", f"{name}-{side}", base64.b64encode(bytes(buf.data())).decode(), flush=True)
+        print("PNG", f"{name}-{side}".replace(" ", "_"), base64.b64encode(bytes(buf.data())).decode(), flush=True)
 def on_x():
     g = w.geometry(); return g.right() - 22, g.top() + 15
 def look(step):
@@ -53,7 +52,7 @@ def look(step):
 state = [ControlStatus(ControlState.MOUSE)]
 QTimer(app, interval=33, timeout=lambda: b.doing.show(state[0])).start()
 def show(*a): state[0] = ControlStatus(*a)
-wait(1); w.setPosition(60, 60) ; i.open(); wait(0.7)
+wait(1); w.setGeometry(60, 60, 800, 600); i.open(); wait(0.7)
 g = w.geometry(); b._set_phase(Phase.LIVE); wait(0.6); look("live")
 print("title", w.property("titleHeight"), "qt's own visible", qts(), "dpr", w.devicePixelRatio(), g, flush=True)
 QCursor.setPos(500, 400); wait(0.3); picture("normal")
@@ -79,6 +78,7 @@ def round_(name, before=lambda: None, hold=0.08):
     show(ControlState.SLEEPING, Pose.OPEN_PALM, 0.5, ControlState.MOUSE); wait(0.5)
     show(ControlState.MOUSE); wait(0.8); look(f"{name}: awake")
 round_("window in front")
+i.open(); wait(0.6); picture("reopened, mouse still there"); QCursor.setPos(500, 400); wait(0.3); picture("reopened")
 round_("window in front, quick click", hold=0.0)
 others = []
 def other():

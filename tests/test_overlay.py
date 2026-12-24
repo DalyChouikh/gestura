@@ -25,9 +25,14 @@ def seen(tmp_path_factory):
 
 def test_the_capsule_is_there_as_long_as_the_camera_runs(seen):
     assert not seen["open"]["capsule"]
-    for step in ("asleep", "closed", "awake", "opened again", "closed again", "control off", "control on"):
+    for step in ("asleep", "closed", "awake", "opened again", "closed again", "control off", "control on", "camera on"):
         assert seen[step]["capsule"], step
         assert seen[step]["edges"] == (step != "control off"), step
+
+
+def test_the_window_draws_its_own_title_bar_only_on_windows(seen):
+    """Fails when a new version of Qt draws its own somewhere else: then see title_bar.py."""
+    assert (seen["title bar"] > 0) == (sys.platform == "win32")
 
 
 def test_a_closed_window_lets_go_of_the_keyboard(seen):

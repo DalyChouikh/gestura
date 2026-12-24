@@ -80,9 +80,7 @@ class Interface:
         self._hotkey.register()
         self.tray = Tray(self.backend, QIcon(str(ICON)), self.open, leave)
         self.backend.quitAsked.connect(leave)
-        # On Windows, Qt closes the window before the click on its X is over, and the rest of the click would then
-        # activate the hidden window, which keeps the keyboard. So it hides after that.
-        self.backend.hideAsked.connect(self._hide, Qt.ConnectionType.QueuedConnection)
+        self.backend.hideAsked.connect(self._hide)
 
     def open(self) -> None:
         """Show the window, wherever it went."""

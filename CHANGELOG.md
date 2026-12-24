@@ -2,6 +2,11 @@
 
 What changed in each version, for the people who use Yeddin. The section of a version becomes its release page.
 
+## 1.2.1
+
+- **The capsule at the bottom right stays as long as the camera is on.** Until now it made way for Yeddin's own window, and could stay away after that window was closed. It also shows when control is paused.
+- **Windows.** The window's title and buttons are sharp.
+
 ## 1.2.0
 
 **Gestura is now called Yeddin**, which is Tunisian for *hands* (يدين). Another app already has the old name in the Microsoft Store. Nothing else has changed, and your settings come along.
