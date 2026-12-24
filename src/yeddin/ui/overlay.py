@@ -4,8 +4,8 @@ screen's corner (decided 2026-12-09).
 - The edge shows the mode at a glance: green in mouse mode, blue in swipe mode, amber while a pose that changes the
   mode is held, dim while asleep. Hidden while control is off.
 - The capsule (``qml/Island.qml``) shows the mode and the last action, and opens into the gestures of the mode for
-  ``InterfaceSettings.hint_seconds`` after a change. It stays away while Yeddin's own window is in use: that one
-  shows the same.
+  ``InterfaceSettings.hint_seconds`` after a change. Like the light of a webcam, it is there exactly as long as the
+  camera runs, whatever Yeddin's own window does: while that is closed, nothing else shows that a hand is in control.
 
 No window here takes a click or the focus. The edges are four thin windows per screen, painted without the graphics
 card, rather than one transparent full-screen window, which Windows would have to blend over the whole desktop.
@@ -132,16 +132,16 @@ class ScreenEdges(QObject):
 
 
 class Overlay(QObject):
-    """Shows ``island`` and the edges when they are wanted. ``main`` is Yeddin's own window."""
+    """Shows ``island`` and the edges while the camera runs."""
 
-    def __init__(self, backend: Backend, island: QQuickWindow, main: QQuickWindow) -> None:
+    def __init__(self, backend: Backend, island: QQuickWindow) -> None:
         super().__init__(backend)
-        self._backend, self._island, self._main = backend, island, main
+        self._backend, self._island = backend, island
         self.edges = ScreenEdges(backend.settings.interface.edge_width, self)
         island.setFlags(_FLAGS)
         island.visibleChanged.connect(lambda shown: _float(island) if shown else None)
         for signal in (
-            backend.phaseChanged, backend.optionsChanged, main.activeChanged,
+            backend.phaseChanged, backend.optionsChanged,
             island.edgeChanged, island.edgeOpacityChanged,  # type: ignore[attr-defined]
         ):  # fmt: skip
             signal.connect(self._refresh)
@@ -158,7 +158,7 @@ class Overlay(QObject):
     @Slot()
     def _refresh(self) -> None:
         on = self._backend.settings.interface.screen_overlay and self._backend.live
-        self._island.setProperty("wanted", on and not self._main.isActive())
+        self._island.setProperty("wanted", on)
         opacity = float(self._island.property("edgeOpacity"))
         if on and opacity > 0.01:
             self.edges.show(QColor(self._island.property("edge")), round(opacity, 2))

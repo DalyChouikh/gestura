@@ -23,10 +23,17 @@ def seen(tmp_path_factory):
     return json.loads(ended.stdout.splitlines()[-1])
 
 
-def test_the_capsule_is_there_whenever_the_window_is_closed_and_the_camera_runs(seen):
-    for step in ("closed", "awake", "closed again", "control on"):
-        assert seen[step] == {"window": False, "capsule": True, "edges": True}, step
+def test_the_capsule_is_there_as_long_as_the_camera_runs(seen):
+    assert not seen["open"]["capsule"]
+    for step in ("asleep", "closed", "awake", "opened again", "closed again", "control off", "control on"):
+        assert seen[step]["capsule"], step
+        assert seen[step]["edges"] == (step != "control off"), step
+
+
+def test_a_closed_window_lets_go_of_the_keyboard(seen):
+    for step in ("closed", "awake", "closed again"):
+        assert (seen[step]["window"], seen[step]["keyboard"]) == (False, False), step
 
 
 def test_nothing_is_left_once_the_camera_is_off(seen):
-    assert seen["camera off"] == {"window": False, "capsule": False, "edges": False}
+    assert seen["camera off"] == {"window": False, "keyboard": False, "capsule": False, "edges": False}

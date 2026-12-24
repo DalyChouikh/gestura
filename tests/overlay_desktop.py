@@ -5,9 +5,11 @@ Prints what happened line by line, and as the last line what was seen after each
 
 import json
 import sys
+import threading
 import time
 
 from PySide6.QtCore import QRect
+from PySide6.QtGui import QCursor
 
 from yeddin.application.gesture_control import ControlState, ControlStatus
 from yeddin.core.settings import InterfaceSettings, Settings
@@ -32,13 +34,24 @@ def wait(seconds):
 
 
 def close():
-    """As a click on the window's X does it."""
-    if sys.platform == "win32":
-        import ctypes
-
-        ctypes.windll.user32.PostMessageW(ctypes.c_void_p(int(window.winId())), 0x0010, 0, 0)  # WM_CLOSE
-    else:
+    """Click the window's X. On Windows really: there, Qt closes the window before the click is over. Windows then waits
+    in this thread for the button to come up, so the click needs a thread of its own."""
+    if sys.platform != "win32":
         window.close()
+        return
+    from yeddin.domain.ports import MouseButton
+    from yeddin.infrastructure.win_input import SendInputPointer
+
+    def click():
+        mouse = SendInputPointer()
+        mouse.press(MouseButton.LEFT)
+        time.sleep(0.1)
+        mouse.release(MouseButton.LEFT)
+
+    area = window.geometry()
+    QCursor.setPos(area.right() - 20, area.top() + 15)
+    wait(0.2)
+    threading.Thread(target=click).start()
 
 
 def look(step):
@@ -48,12 +61,13 @@ def look(step):
     colors = {picture.pixel(x, y) for x in range(0, picture.width(), 4) for y in range(0, picture.height(), 4)}
     seen[step] = {
         "window": window.isVisible(),
+        "keyboard": window.isActive(),
         "capsule": capsule.isVisible(),
         "edges": interface.overlay.edges.shown is not None,
     }  # fmt: skip
     focus = app.focusWindow()
     print(
-        step, seen[step], "active", window.isActive(), "focus", focus and (focus.title() or type(focus).__name__),
+        step, seen[step], "focus", focus and (focus.title() or type(focus).__name__),
         "wanted", capsule.property("wanted"), "exposed", capsule.isExposed(), "opacity", capsule.opacity(),
         "at", capsule.geometry().getRect(), "colours", len(colors), f"{picture.pixel(20, 20):08x}", flush=True,
     )  # fmt: skip

@@ -25,6 +25,7 @@ from yeddin.ui.backend import Backend
 from yeddin.ui.hotkey import GlobalHotkey
 from yeddin.ui.overlay import Overlay
 from yeddin.ui.single import OnlyOne
+from yeddin.ui.title_bar import TitleBar
 from yeddin.ui.tray import Tray, tray_available
 
 log = logging.getLogger(__name__)
@@ -72,13 +73,16 @@ class Interface:
         self._engine.warnings.connect(_log_qml)
         self.window = self._load("Main.qml", app=self.backend)
         self.island = self._load("Island.qml", status=self.backend.doing)
-        self.overlay = Overlay(self.backend, self.island, self.window)
+        self.title_bar = TitleBar(self.window)
+        self.overlay = Overlay(self.backend, self.island)
         self._hotkey = GlobalHotkey(settings.control.hotkey, self.backend)
         self._hotkey.activated.connect(self.backend.toggle_control)
         self._hotkey.register()
         self.tray = Tray(self.backend, QIcon(str(ICON)), self.open, leave)
         self.backend.quitAsked.connect(leave)
-        self.backend.hideAsked.connect(self._hide)
+        # On Windows, Qt closes the window before the click on its X is over, and the rest of the click would then
+        # activate the hidden window, which keeps the keyboard. So it hides after that.
+        self.backend.hideAsked.connect(self._hide, Qt.ConnectionType.QueuedConnection)
 
     def open(self) -> None:
         """Show the window, wherever it went."""

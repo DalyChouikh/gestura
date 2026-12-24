@@ -5,7 +5,7 @@ import QtQuick
 Window {
     id: island
     required property var status
-    property bool wanted: false          // the camera runs, the overlay is on, and Yeddin's own window isn't in use
+    property bool wanted: false          // the camera runs, and the settings want it
     readonly property color accent: Theme.accent(status.mode, status.hold)
     property color edge: accent          // for the edges of the screens
     property real edgeOpacity: status.mode === "disabled" ? 0 : status.mode === "sleeping" && status.hold === 0 ? 0.45 : 1
@@ -20,13 +20,12 @@ Window {
 
     Item {
         id: body
-        readonly property bool here: island.wanted && island.status.mode !== "disabled"
         readonly property bool open: island.status.expanded && island.status.hints.length > 0
         anchors { right: parent.right; bottom: parent.bottom; margins: 16 }
         width: open ? 352 : face.implicitWidth
         height: face.height + (open ? list.height + 10 : 0)
-        opacity: here ? 1 : 0
-        scale: here ? 1 : 0.9
+        opacity: island.wanted ? 1 : 0
+        scale: island.wanted ? 1 : 0.9
         transformOrigin: Item.BottomRight
         Behavior on opacity { NumberAnimation { duration: 220 } }
         Behavior on scale { SpringAnimation { spring: 4; damping: 0.4; epsilon: 0.001 } }

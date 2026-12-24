@@ -1,5 +1,6 @@
 """The interface without a camera or a graphics card: what the QML binds to, and that every window loads cleanly."""
 
+import gc
 import json
 import logging
 import os
@@ -44,6 +45,13 @@ MOUSE, SWIPE, SLEEPING, OFF = ControlState.MOUSE, ControlState.SWIPE, ControlSta
 def app():
     prepare()
     return QApplication.instance() or QApplication(sys.argv[:1])
+
+
+@pytest.fixture(autouse=True)
+def nothing_left_over():
+    """Destroy the last test's Qt objects here and now. Python would do it whenever it likes, also in a camera thread,
+    and Qt can't stop a timer from another thread: it fires later for an object that is gone, which is a crash."""
+    gc.collect()
 
 
 def wait(ms):
@@ -343,11 +351,11 @@ def test_every_screen_loads_without_a_qml_warning(interface):
     wait(40)
 
 
-def test_the_edges_follow_the_mode_and_the_capsule_makes_way_for_the_window(interface):
+def test_the_edges_follow_the_mode_and_the_capsule_stays_as_long_as_the_camera_runs(interface):
     b, overlay, island = interface.backend, interface.overlay, interface.island
     b._set_phase(Phase.STARTING)
+    assert not island.property("wanted")
     b.show(packet(ControlStatus(MOUSE)))
-    interface.window.hide()
     wait(450)
     color, opacity = overlay.edges.shown
     assert (color.name(), opacity) == ("#7ee6bd", 1.0)
@@ -364,7 +372,11 @@ def test_the_edges_follow_the_mode_and_the_capsule_makes_way_for_the_window(inte
     b.setOption("overlay", True)
     b.show(packet(ControlStatus(OFF)))
     wait(450)
-    assert overlay.edges.shown is None
+    assert overlay.edges.shown is None, "no hand is in control"
+    assert island.isVisible(), "but the camera runs"
+    b._set_phase(Phase.STOPPING)
+    wait(450)
+    assert not island.isVisible()
 
 
 # ---------------------------------------------------------------------------------------------------- the files

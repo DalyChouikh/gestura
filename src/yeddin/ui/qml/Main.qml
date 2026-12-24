@@ -9,6 +9,7 @@ Window {
     readonly property color accent: Theme.accent(status.mode, status.hold)
     property bool usingKeyboard: false
     property string sheet: ""
+    property real titleHeight: 0        // of the title bar we draw ourselves; see title_bar.py
 
     width: 1040
     height: 720
@@ -17,7 +18,7 @@ Window {
     visible: true
     color: "#0a0b0d"
     title: "Yeddin"
-    // The picture reaches under the title bar; Windows keeps its own buttons on top of it.
+    // The picture reaches under the title bar.
     flags: Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint
     // Handled here because Python can't: Qt's close event doesn't exist there.
     onClosing: close => { close.accepted = root.app.windowClosing() }
@@ -208,6 +209,8 @@ Window {
 
     GuideSheet { stage: stage; app: root.app; status: root.status; origin: guideButton; open: root.sheet === "guide"; onClosed: root.sheet = "" }
     SettingsSheet { id: settings; stage: stage; app: root.app; origin: settingsButton; open: root.sheet === "settings"; onClosed: root.sheet = "" }
+
+    TitleBar { anchors { left: parent.left; right: parent.right; top: parent.top } height: root.titleHeight; host: root }
 
     Shortcut { sequences: ["Ctrl+Return"]; onActivated: root.app.toggle() }
 }
