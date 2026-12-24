@@ -37,7 +37,25 @@ def qts():
         u.GetClassNameW(ctypes.c_void_p(h), n, 80)
         if "titlebar" in n.value: return bool(u.IsWindowVisible(ctypes.c_void_p(h)))
 def picture(name):
-    g = w.geometry(); print("title", w.property("titleHeight"), "qt's own visible", qts(), "dpr", w.devicePixelRatio(), g, flush=True)
+    g = w.geometry(); pic = w.screen().grabWindow(0, g.x(), g.y(), g.width(), 34).toImage()
+    for side, x in (("left", 0), ("right", pic.width() - 160)):
+        buf = QBuffer(); buf.open(QIODevice.OpenModeFlag.WriteOnly); pic.copy(QRect(x, 0, 160, pic.height())).save(buf, "PNG")
+        print("PNG", f"{name}-{side}", base64.b64encode(bytes(buf.data())).decode(), flush=True)
+def on_x():
+    g = w.geometry(); return g.right() - 22, g.top() + 15
+def look(step):
+    f = app.focusWindow()
+    r = c.geometry()
+    p = c.screen().grabWindow(0, r.right() - 79, r.bottom() - 71, 40, 40).toImage()
+    shown = len({p.pixel(x, y) for x in range(0, 40, 4) for y in range(0, 40, 4)})
+    bad = (not w.isVisible()) and b.live and not c.isVisible()
+    print(f"{'BUG ' if bad else '    '}{step:44} window={w.isVisible()} active={w.isActive()} focus={f and type(f).__name__} wanted={c.property('wanted')} capsule={c.isVisible()} px={p.pixel(20,20):08x}/{shown} front={front()!r}", flush=True)
+state = [ControlStatus(ControlState.MOUSE)]
+QTimer(app, interval=33, timeout=lambda: b.doing.show(state[0])).start()
+def show(*a): state[0] = ControlStatus(*a)
+wait(1); w.setPosition(60, 60) ; i.open(); wait(0.7)
+g = w.geometry(); b._set_phase(Phase.LIVE); wait(0.6); look("live")
+print("title", w.property("titleHeight"), "qt's own visible", qts(), "dpr", w.devicePixelRatio(), g, flush=True)
 QCursor.setPos(500, 400); wait(0.3); picture("normal")
 for name, x in (("over-close", 22), ("over-max", 70), ("over-min", 115)):
     QCursor.setPos(g.right() - x, g.top() + 15); wait(0.4); picture(name)
