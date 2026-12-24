@@ -1,6 +1,6 @@
 # Difficulties log
 
-Problems that really happened while building Yeddin, written down when they happened. Up to version 1.1.1 it was called Gestura, so datasets from then carry that name. This feeds Part 6 of the presentation.
+Problems that really happened while building Yeddin, written down when they happened. Up to version 1.1.1 it was called Gestura, so datasets from then carry that name.
 
 ---
 

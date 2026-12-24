@@ -1,7 +1,7 @@
 # Yeddin — control your Windows PC with hand gestures
 
 **Mohamed Ali CHOUIKH**
-Status: topic approved by the teacher. Milestones 1, 2 and 3 are done, 4, 6 and 7 partly (see section 6).
+Status: milestones 1, 2 and 3 are done, 4, 6 and 7 partly (see section 6).
 
 ## 1. Goal
 
