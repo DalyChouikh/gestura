@@ -1,7 +1,8 @@
 import QtQuick
 
-// The title and the buttons of the window on Windows, where Qt's own come out jagged (see title_bar.py). They only
-// show: Qt decides what a click does by its place, the last three times `button` of the bar's width.
+// The title and the buttons of the window on Windows, where Qt's own come out jagged (see title_bar.py). Qt still acts
+// on a click by its place, the last three times `button` of the bar's width. It misses one that is over before it
+// looks, like a tap on a touchpad; only those come here.
 Item {
     id: bar
     required property Window host
@@ -36,6 +37,14 @@ Item {
                 width: bar.button; height: bar.height
                 color: !pointer.hovered ? "transparent" : modelData === "close" ? "#c42b1c" : Theme.fill
                 HoverHandler { id: pointer }
+                TapHandler {
+                    onTapped: {
+                        if (place.modelData === "close") bar.host.close()
+                        else if (place.modelData === "minimize") bar.host.showMinimized()
+                        else if (bar.maximized) bar.host.showNormal()
+                        else bar.host.showMaximized()
+                    }
+                }
 
                 Item {
                     id: sign

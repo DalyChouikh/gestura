@@ -1,6 +1,6 @@
 """Temporary: real clicks on the window's X on Windows, with other programs in front."""
 import base64, ctypes, faulthandler, subprocess, sys, threading, time
-faulthandler.dump_traceback_later(100, exit=True)
+faulthandler.dump_traceback_later(170, exit=True)
 from PySide6.QtCore import QBuffer, QIODevice, QPoint, QRect, QTimer
 from PySide6.QtGui import QCursor
 from yeddin.application.gesture_control import ControlState, ControlStatus
@@ -69,43 +69,26 @@ def drag():
     time.sleep(0.05); u.mouse_event(4, 0, 0, 0, 0)
 g = w.geometry(); QCursor.setPos(g.left() + 300, g.top() + 14); wait(0.2); threading.Thread(target=drag).start(); wait(0.8); print("dragged by the title from", g, "to", w.geometry(), flush=True)
 
-def round_(name, before=lambda: None, hold=0.08):
-    show(ControlState.MOUSE); i.open(); wait(0.6)
-    show(ControlState.SLEEPING); wait(0.5)
-    before()
-    look(f"{name}: before closing")
-    click(*on_x(), hold); wait(1.3); look(f"{name}: closed")
-    show(ControlState.SLEEPING, Pose.OPEN_PALM, 0.5, ControlState.MOUSE); wait(0.5)
-    show(ControlState.MOUSE); wait(0.8); look(f"{name}: awake")
-round_("window in front")
-i.open(); wait(0.6); picture("reopened, mouse still there"); QCursor.setPos(500, 400); wait(0.3); picture("reopened")
-round_("window in front, quick click", hold=0.0)
-others = []
-def other():
-    others.append(subprocess.Popen([sys.executable, "-c", OTHER])); wait(2.5)
-    click(120, 160) if front() != "another program" else None; wait(0.4)
-round_("another program in front", other)
-round_("another in front, quick click", lambda: (click(100, 50), wait(0.4)), hold=0.0)
-def menu_then():
-    i.tray.menu.popup(QPoint(700, 500)); wait(0.6); look("   menu open"); i.tray.menu.close(); wait(0.5)
-round_("tray menu opened and closed before", menu_then)
-def menu_after():
-    i.tray.menu.popup(QPoint(700, 500)); wait(0.6); i.tray.menu.close(); wait(0.6); look("tray menu opened and closed after closing")
-menu_after()
-def opened_from_menu():
-    w.hide(); b.shown = False; wait(0.4); i.tray.menu.popup(QPoint(700, 500)); wait(0.5); i.tray.menu.actions()[0].trigger(); i.tray.menu.close(); wait(0.8)
-round_("opened from the tray menu", opened_from_menu)
-def minimized():
-    w.showMinimized(); wait(0.8); look("   minimized"); i.open(); wait(0.8)
-round_("minimized and back", minimized)
-def maximized():
-    w.showMaximized(); wait(0.8)
-round_("maximized", maximized)
-w.showNormal(); wait(0.5)
-def twice():
-    i.open(); i.open(); wait(0.05)
-round_("opened twice, closed at once", twice)
-for k in range(6):
-    i.open(); wait(0.02 * k); u.PostMessageW(ctypes.c_void_p(int(w.winId())), 0x10, 0, 0); wait(1); look(f"closed {20*k} ms after opening")
-b._set_phase(Phase.IDLE); i.close()
-for o in others: o.kill()
+
+from PySide6.QtCore import Qt
+i.window.setGeometry(60, 60, 800, 600); i.open(); wait(0.6)
+other = subprocess.Popen([sys.executable, "-c", OTHER]); wait(2)
+changes = []
+w.windowStateChanged.connect(lambda s: changes.append(s))
+for hold in (0.0, 0.0, 0.01, 0.03, 0.08):
+    done = {"close": 0, "close, other in front": 0, "maximise once": 0, "restore once": 0, "minimise": 0}
+    n = 6
+    for k in range(n):
+        for name in done:
+            if name.startswith("close"):
+                i.open(); wait(0.25)
+                if "other" in name: click(100, 50, 0.05); wait(0.1)
+                click(*on_x(), hold); wait(0.3); done[name] += not w.isVisible()
+            else:
+                i.open(); w.showMaximized() if name == "restore once" else w.showNormal(); wait(0.3); changes.clear()
+                g = w.geometry(); click(g.right() - (115 if name == "minimise" else 70), g.top() + 15, hold); wait(0.3)
+                want = {"maximise once": Qt.WindowState.WindowMaximized, "restore once": Qt.WindowState.WindowNoState, "minimise": Qt.WindowState.WindowMinimized}[name]
+                done[name] += len(changes) == 1 and w.windowState() == want
+                if name == "minimise": i.open(); wait(0.2)
+    print(f"RATE {hold*1000:3.0f} ms of {n}:", done, flush=True)
+b._set_phase(Phase.IDLE); i.close(); other.kill()
