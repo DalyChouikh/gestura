@@ -5,7 +5,7 @@ What to enter in Partner Center for a submission. Fields not named here stay as 
 ## Before the first submission
 
 1. Open the free account: <https://storedeveloper.microsoft.com>, *Individual developer*, with a personal Microsoft account. It asks for an identity document and a selfie.
-2. In Partner Center: *Apps and games*, *New product*, *MSIX or PWA app*. Reserve the name **Yeddin**, or **Yeddin Hand Control** if that isn't available. In Windows the app is called Yeddin either way.
+2. In Partner Center: *Apps and games*, *New product*, *MSIX or PWA app*. Reserve the name **Yeddin**.
 3. Under *Product management*, *Product identity* are three values. They go into [identity.json](identity.json): `Package/Identity/Name` as `NAME`, `Package/Identity/Publisher` as `PUBLISHER`, `Package/Properties/PublisherDisplayName` as `PUBLISHER_NAME`. If you reserved another name, it goes in as `DISPLAY_NAME`, letter for letter. None of them is secret.
 4. Push. The run under *Actions*, *Checks* then has a file **Microsoft-Store** at the bottom. Unpack it; the `.msix` inside is what the Store takes. It is unsigned, because the Store signs it.
 
