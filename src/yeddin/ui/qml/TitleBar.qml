@@ -2,7 +2,7 @@ import QtQuick
 
 // The title and the buttons of the window on Windows, where Qt's own come out jagged (see title_bar.py). Qt still acts
 // on a click by its place, the last three times `button` of the bar's width. It misses one that is over before it
-// looks, like a tap on a touchpad; only those come here.
+// looks (0 of 12 worked with another program in front); only those come here.
 Item {
     id: bar
     required property Window host

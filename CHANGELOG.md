@@ -5,7 +5,7 @@ What changed in each version, for the people who use Yeddin. The section of a ve
 ## 1.2.1
 
 - **The capsule at the bottom right stays as long as the camera is on.** Until now it made way for Yeddin's own window, and could stay away after that window was closed. It also shows when control is paused.
-- **Windows.** The window's title and buttons are sharp, and the buttons no longer miss a quick tap on a touchpad.
+- **Windows.** The window's title and buttons are sharp, and the buttons no longer miss a very short click.
 
 ## 1.2.0
 
