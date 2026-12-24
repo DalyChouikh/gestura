@@ -117,4 +117,4 @@ For work in a company, or in a product you sell, [ask me first](https://github.c
 
 ## Made by
 
-Mohamed Ali CHOUIKH, first as a computer vision project at university (ING-A3-04). Built on [MediaPipe](https://github.com/google-ai-edge/mediapipe), [Qt for Python](https://doc.qt.io/qtforpython-6/), [OpenCV](https://opencv.org/), [NumPy](https://numpy.org/) and the [Inter](https://rsms.me/inter/) typeface. The hands in the pictures of the app are MediaPipe's sample photos.
+Mohamed Ali CHOUIKH. Built on [MediaPipe](https://github.com/google-ai-edge/mediapipe), [Qt for Python](https://doc.qt.io/qtforpython-6/), [OpenCV](https://opencv.org/), [NumPy](https://numpy.org/) and the [Inter](https://rsms.me/inter/) typeface. The hands in the pictures of the app are MediaPipe's sample photos.
