@@ -3,7 +3,7 @@
 The camera's picture reaches under the title bar, so Qt draws the title and the buttons itself, in a small window over
 ours. It hands Windows that picture without its transparency multiplied in, which makes every soft edge solid: the
 letters come out fat and jagged on any screen (seen from Qt 6.10 to 6.12). So that small window is hidden and
-``qml/TitleBar.qml`` draws both. What a click there does is still up to Qt, which looks only at the place.
+``qml/TitleBar.qml`` draws both.
 """
 
 from __future__ import annotations
