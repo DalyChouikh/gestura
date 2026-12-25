@@ -987,4 +987,15 @@ The first two rows are with a surer model than the real one is on these hands, s
 
 **What it doesn't solve.** A hand that rests 2 s or longer at the far end has a new home there, and its way back still counts about as often as before. Movement alone can't tell that from a hand that moved on and swipes on purpose. And when the thumb is near the finger as a swipe begins, about half of the swipes are still missed, mostly because the swipe model isn't sure: it learned from two people. More recordings would help there, not more rules.
 
-**Still to do.** Simulated hands can show that a rule is wrong, not that it is right. `python tools/compare_versions.py` plays the test recordings through the whole app of 1.3.0 and of this code. This change is released only if it is better there too.
+**On the 18 test recordings**, with `python tools/compare_versions.py`: better, by much less than on simulated hands.
+
+| The whole app, in swipe mode for videos | 1.3.0 | Now |
+|---|---|---|
+| Cued swipes found, of 419 | 333 | 345 |
+| Swipes the other way | 10 | 8 |
+| Other swipes nobody asked for | 33 | 33 |
+| Play or pause by accident | 5 | 0 |
+
+The step with quick pinches held none that opened again within half a second, or the tool didn't see them, so the quick pinch is still not measured on a real hand.
+
+**A bigger loss came to light.** On 2026-12-09 the first swipe rule found 395 of these 419 swipes, with 16 nobody asked for. That was the rule alone and this is the whole app, so the two don't compare exactly, but 1.3.0 finds 62 fewer and makes 43 false ones. The two suspects are both from 2026-12-23: the rule that looks at the stroke, which was never scored on the recordings, and the pinch that holds the page, during which swipes don't count. Which one it is isn't known yet. The simulated hands didn't show it: on them the first rule was the worst of all.

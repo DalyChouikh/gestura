@@ -4,14 +4,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 import pytest
-from compare_versions import PLAY, Score, code_of, play, quick_pinches_made, score, verdict
+from compare_versions import OPPOSITE, PLAY, Desk, Score, code_of, play, quick_pinches_made, score, verdict
 from evaluate_models import TestRecording
+from pack_recordings import pack, unpack
 
 from handmaker import POINT, make_hand
 from test_build_dataset import _record
+from test_gesture_control import Rig
+from yeddin.application.gesture_recognition import Recognition
+from yeddin.domain.gestures import Pose
 from yeddin.domain.hand import Handedness, TrackingResult
-from yeddin.infrastructure.recordings import LabelKind, Recording, RecordingWriter, Segment
+from yeddin.infrastructure.recordings import DISCARDED, LabelKind, Recording, RecordingWriter, Segment
 
 FRAME_MS = 33
 
@@ -64,6 +69,31 @@ def test_what_a_mouse_capture_counts(tmp_path: Path) -> None:
 def test_a_recording_plays_through_the_whole_app(tmp_path: Path) -> None:
     _capture(tmp_path / "c.npz")
     assert all(action == PLAY for _, action in play(tmp_path / "c.npz"))
+
+
+def test_every_swipe_is_noted_under_its_own_name() -> None:
+    desk = Desk(notches=3)
+    rig = Rig(pointer=desk, keys=desk, swipes_for="videos")
+    rig.to_swipe()
+    for name in OPPOSITE:
+        rig.swipes.queue.append(Recognition(name, 0.99))
+        rig.hold(Pose.POINT, 0.5)
+    assert [action for _, action in desk.actions] == list(OPPOSITE)
+
+
+def test_a_packed_recording_comes_back(tmp_path: Path) -> None:
+    rec = _record(tmp_path / "r.npz")
+    rec.segment[:5] = DISCARDED
+    rec.image[7:9] = np.nan
+    unpack(pack(rec), tmp_path / "back.npz")
+    back = Recording.load(tmp_path / "back.npz")
+    assert back.t_ms.tolist() == (rec.t_ms - rec.t_ms[0]).tolist()
+    assert back.segment.tolist() == rec.segment.tolist()
+    assert back.found().tolist() == rec.found().tolist()
+    assert np.nanmax(np.abs(back.image - rec.image)) <= 1 / 20000
+    assert (back.mirrored, back.dominant_hand, back.aspect) == (rec.mirrored, rec.dominant_hand, rec.aspect)
+    assert [(s.name, s.label, s.kind) for s in back.segments] == [(s.name, s.label, s.kind) for s in rec.segments]
+    assert "participant" not in back.meta
 
 
 def test_the_verdict() -> None:

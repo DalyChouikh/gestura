@@ -140,6 +140,8 @@ python tools/compare_versions.py                    # 1.3.0 against this code
 python tools/compare_versions.py --before v1.2.1
 ```
 
+`python tools/pack_recordings.py` puts the test recordings into one small file, only the points of the hand, to do this on another computer.
+
 ## Pictures
 
 ```powershell
