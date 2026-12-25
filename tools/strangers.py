@@ -54,7 +54,7 @@ class Video:
 
     @property
     def person(self) -> str:
-        return self.name.rsplit("_", 1)[0]
+        return person(self.name)
 
     @property
     def seen(self) -> npt.NDArray[np.bool_]:
@@ -104,11 +104,19 @@ def load(folder: Path, name: str) -> Video:
     return Video(name, Handedness.RIGHT if used == "Right" else Handedness.LEFT, points, doing)
 
 
+def videos(folder: Path) -> list[str]:
+    return sorted(_holding(folder, "landmarks_mp_hands")[1])
+
+
+def person(video: str) -> str:
+    return video.rsplit("_", 1)[0]
+
+
 def split(names: list[str]) -> tuple[list[str], list[str]]:
     """The videos to train on and those to test on, no person in both."""
-    people = sorted({n.rsplit("_", 1)[0] for n in names})
+    people = sorted({person(n) for n in names})
     kept = set(np.random.default_rng(7).permutation(people)[len(people) - TESTED :].tolist())
-    return [n for n in names if n.rsplit("_", 1)[0] not in kept], [n for n in names if n.rsplit("_", 1)[0] in kept]
+    return [n for n in names if person(n) not in kept], [n for n in names if person(n) in kept]
 
 
 def swipes_nobody_made(video: Video) -> tuple[float, int]:
@@ -177,7 +185,7 @@ def main() -> int:
     parser.add_argument("--videos", type=int, default=4, help="of each person (1 is quicker)")
     parser.add_argument("--jobs", type=int, default=4)
     args = parser.parse_args()
-    train, test = split(sorted(_holding(args.folder, "landmarks_mp_hands")[1]))
+    train, test = split(videos(args.folder))
     with ProcessPoolExecutor(args.jobs) as pool:
         if args.windows:
             found = list(pool.map(partial(_windows, args.folder, args.model), train))
@@ -185,17 +193,12 @@ def main() -> int:
             np.savez_compressed(args.windows, motion_x=np.concatenate(found), motion_group=group)
             print(f"{len(group)} examples of {NONE!r} from {len(train)} videos: {args.windows}")
             return 0
-        chosen = [
-            n
-            for i, n in enumerate(test)
-            if sum(o.rsplit("_", 1)[0] == n.rsplit("_", 1)[0] for o in test[:i]) < args.videos
-        ]
+        chosen = [n for i, n in enumerate(test) if sum(person(o) == person(n) for o in test[:i]) < args.videos]
         minutes: defaultdict[str, float] = defaultdict(float)
         swipes: defaultdict[str, int] = defaultdict(int)
         for name, m, s in pool.map(partial(_measure, args.folder), chosen):
-            person = name.rsplit("_", 1)[0]
-            minutes[person] += m
-            swipes[person] += s
+            minutes[person(name)] += m
+            swipes[person(name)] += s
     total, seen = sum(minutes.values()), sum(swipes.values())
     print(f"{len(minutes)} people pointed for {total:.1f} minutes and never swiped.")
     print(

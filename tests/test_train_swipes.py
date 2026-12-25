@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 import train_swipes
 
+from handmaker import POINT, make_hand
 from yeddin.domain.features import MOTION_STEPS, POSE_SIZE
 
 CLASSES = ["none", "swipe_left", "swipe_right", "swipe_up", "swipe_down"]
@@ -37,10 +38,26 @@ def test_rare_classes_count_more_and_left_as_much_as_right() -> None:
     assert w[3] == pytest.approx(2 * w[4])
 
 
-def test_strangers_are_none(tmp_path: Path) -> None:
-    own, strangers = tmp_path / "own.npz", tmp_path / "strangers.npz"
-    meta = json.dumps({"motion_classes": CLASSES})
-    np.savez(own, motion_x=_moving(1, 3), motion_y=np.array([2, 0, 2]), meta=meta)
+def test_what_strangers_do_is_none_and_lent_swipes_count_as_much_as_recorded_ones(tmp_path: Path) -> None:
+    own, strangers, lent = tmp_path / "own.npz", tmp_path / "strangers.npz", tmp_path / "lent.npz"
+    np.savez(own, motion_x=_moving(1, 3), motion_y=np.array([2, 0, 2]), meta=json.dumps({"motion_classes": CLASSES}))
     np.savez(strangers, motion_x=_moving(1, 2))
-    x, y, found = train_swipes.load(own, [strangers])
-    assert (len(x), y.tolist(), found["motion_classes"]) == (5, [2, 0, 2, 0, 0], CLASSES)
+    np.savez(lent, motion_x=_moving(1, 7), motion_y=np.array([2, 2, 2, 2, 2, 2, 0]))
+    x, y, counts, found = train_swipes.load(train_swipes.Sources(own, strangers, lent))
+    assert (len(x), y.tolist(), found["motion_classes"]) == (12, [2, 0, 2, 0, 0, 2, 2, 2, 2, 2, 2, 0], CLASSES)
+    assert counts[[0, 2]].sum() == pytest.approx(counts[5:11].sum())
+    assert len({float(c) for c in counts[y == 0]}) == 1
+    alone = train_swipes.load(train_swipes.Sources(own))[2]
+    assert counts[y == 2].sum() == pytest.approx(train_swipes.LENT * alone[[0, 2]].sum())
+
+
+def test_the_check_of_the_file_flicks_in_the_four_directions(tmp_path: Path) -> None:
+    hand = make_hand(extended=POINT).landmarks.reshape(1, 1, POSE_SIZE)
+    np.savez(tmp_path / "strangers.npz", motion_x=np.repeat(np.repeat(hand, 64, axis=0), MOTION_STEPS, axis=1))
+    for x in (train_swipes.check_inputs(None), train_swipes.check_inputs(tmp_path / "strangers.npz")):
+        assert x.shape == (32, MOTION_STEPS, POSE_SIZE)
+        points = x.reshape(32, MOTION_STEPS, 21, 3)
+        moved = (points[:, -1] - points[:, 0]).mean(axis=1)
+        for k in range(32):
+            assert np.sign(moved[k, k % 4 // 2]) == (1 if k % 2 else -1)
+            assert moved[k, 1 - k % 4 // 2] == pytest.approx(0, abs=1e-5)

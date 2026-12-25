@@ -1,11 +1,13 @@
 """Trains the swipe model on this computer, without a graphics card.
 
     pip install keras "jax[cpu]" scipy
-    python tools/train_swipes.py DATASET --strangers NONE [NONE ...] --out yeddin_motion.npz
+    python tools/train_swipes.py DATASET --strangers NONE.npz --lent LENT.npz --out yeddin_motion.npz
 
 DATASET is what tools/build_dataset.py writes: the recorded swipes, and what isn't one. NONE is what
 `tools/strangers.py --windows` writes: other people who only move a pointing hand. Without them, the model takes such
-movements for swipes several times a minute (docs/DIFFICULTIES.md, 2026-12-25).
+movements for swipes several times a minute. LENT is what `tools/other_hands.py --train` writes: the recorded swipes
+done by the hands of those people. Without it, the model ignores every hand it doesn't know (docs/DIFFICULTIES.md,
+2026-12-25).
 
 The networks and the random changes are those of notebooks/train_gestures.ipynb, which still trains the pose model.
 Two things differ: the changed copies are made as they are needed instead of all being held in memory, and the learning
@@ -22,6 +24,7 @@ import sys
 import tempfile
 import time
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -33,20 +36,44 @@ from yeddin.domain.features import FEATURES_VERSION, MOTION_SECONDS, MOTION_STEP
 
 Array = npt.NDArray[Any]
 COPIES, EPOCHS, BATCH, SEED = 2, 12, 256, 100
+LENT = 2.0  # with lent swipes, all swipes together count this many times as much as without; half of it is theirs
 TURNS, SIZE, NOISE = (20, 20, 15), 0.1, 0.02  # degrees around x, y and z; share; palm lengths
 
 
-def load(dataset: Path, strangers: list[Path]) -> tuple[Array, Array, dict[str, Any]]:
-    """Inputs and classes, those of ``dataset`` first, and what it says about itself."""
-    with np.load(dataset) as z:
+@dataclass(frozen=True, slots=True)
+class Sources:
+    dataset: Path
+    strangers: Path | None = None
+    lent: Path | None = None
+
+
+def load(sources: Sources) -> tuple[Array, Array, Array, dict[str, Any]]:
+    """Inputs, classes, how much each example counts, and what the dataset says about itself."""
+    with np.load(sources.dataset) as z:
         meta = json.loads(str(z["meta"]))
         xs, ys = [z["motion_x"].astype(np.float16)], [z["motion_y"].astype(int)]
     none = meta["motion_classes"].index("none")
-    for path in strangers:
-        with np.load(path) as z:
+    by_class = weights(ys[0], mirrored(meta["motion_classes"]))
+    swipes = int((ys[0] != none).sum())
+    share = [1.0]
+    if sources.strangers:
+        with np.load(sources.strangers) as z:
             xs.append(z["motion_x"].astype(np.float16))
-            ys.append(np.full(len(xs[-1]), none))
-    return np.concatenate(xs), np.concatenate(ys), meta
+        ys.append(np.full(len(xs[-1]), none))
+        share.append(1.0)
+    if sources.lent:
+        with np.load(sources.lent) as z:
+            xs.append(z["motion_x"].astype(np.float16))
+            ys.append(z["motion_y"].astype(int))
+        share = [LENT / 2, *share[1:], LENT / 2 * swipes / max(1, int((ys[-1] != none).sum()))]
+    counts = [np.where(y == none, 1.0, s) * by_class[y] for y, s in zip(ys, share, strict=True)]
+    return np.concatenate(xs), np.concatenate(ys), np.concatenate(counts).astype(np.float32), meta
+
+
+def mirrored(classes: list[str]) -> Array:
+    """The class of each class's mirror image."""
+    other = {"swipe_left": "swipe_right", "swipe_right": "swipe_left"}
+    return np.array([classes.index(other.get(c, c)) for c in classes])
 
 
 def turns(n: int, rng: np.random.Generator) -> Array:
@@ -76,7 +103,7 @@ def changed(x: Array, y: Array, mirror: Array, rng: np.random.Generator) -> tupl
 
 def weights(y: Array, mirror: Array) -> Array:
     """Rare classes count more; left and right are as rare as each other, because half of the copies are mirrored.
-    ``y`` is without the strangers: counted with them, swipes weighed twice as much, and the hand coming back in a row
+    ``y`` is without the strangers: counted with them, swipes weighed so much more that the hand coming back in a row
     of swipes was taken for one more often."""
     counts = np.bincount(y, minlength=len(mirror))
     return np.asarray(len(y) / (len(mirror) * np.maximum((counts + counts[mirror]) / 2, 1)), np.float32)
@@ -101,16 +128,14 @@ def network(classes: int) -> Any:
     )
 
 
-def train(dataset: Path, strangers: list[Path], folder: Path, seed: int) -> Path:
+def train(sources: Sources, folder: Path, seed: int) -> Path:
     """One network, saved in ``folder``."""
     import keras
 
     started = time.time()
-    x, y, meta = load(dataset, strangers)
+    x, y, counts, meta = load(sources)
     names = meta["motion_classes"]
-    other = {"swipe_left": "swipe_right", "swipe_right": "swipe_left"}
-    mirror = np.array([names.index(other.get(c, c)) for c in names])
-    weight = weights(load(dataset, [])[1], mirror)
+    mirror = mirrored(names)
     rng = np.random.default_rng(SEED + seed)
     keras.utils.set_random_seed(SEED + seed)
 
@@ -133,7 +158,7 @@ def train(dataset: Path, strangers: list[Path], folder: Path, seed: int) -> Path
             some, labels = x[at].astype(np.float32), y[at].copy()
             if copy.any():
                 some[copy], labels[copy] = changed(some[copy], labels[copy], mirror, rng)
-            return some, labels, weight[y[at]]
+            return some, labels, counts[at]
 
     batches, model = Batches(), network(len(names))
     rate = keras.optimizers.schedules.CosineDecay(2e-3, len(batches) * EPOCHS)
@@ -145,16 +170,32 @@ def train(dataset: Path, strangers: list[Path], folder: Path, seed: int) -> Path
     return path
 
 
-def export(paths: list[Path], dataset: Path, strangers: list[Path], out: Path) -> None:
+def check_inputs(strangers: Path | None) -> Array:
+    """Hands for the file's check of its own answers: a hand of the strangers, or an even one, flicked in the four
+    directions, nearer and nearer to the end of the window. The file is published, so nobody's recordings are in it."""
+    if strangers:
+        with np.load(strangers) as z:
+            hands = z["motion_x"][:: max(1, len(z["motion_x"]) // 32)][:32, -1]
+    else:
+        hands = np.random.default_rng(SEED).normal(0, 1, (32, POSE_SIZE))
+    x = np.repeat(hands.reshape(-1, 1, 21, 3).astype(np.float32), MOTION_STEPS, axis=1)
+    reach = np.linalg.norm(x - x[:, :, :1], axis=3)
+    reach /= reach.max(axis=2, keepdims=True)
+    for k in range(len(x)):
+        u = np.clip((np.arange(MOTION_STEPS) - 30 - k // 4) / 9, 0, 1)
+        far = 1.6 * (u * u * (3 - 2 * u))[:, None] * (0.3 + reach[k])
+        x[k, :, :, k % 4 // 2] += far if k % 2 else -far
+    return (x - x[:, :, 0].mean(axis=1)[:, None, None]).reshape(-1, MOTION_STEPS, POSE_SIZE)
+
+
+def export(paths: list[Path], sources: Sources, out: Path) -> None:
     """The file Yeddin runs (yeddin/infrastructure/gesture_model.py), with a check of its answers against Keras's."""
     import keras
 
     models = [keras.models.load_model(p) for p in paths]
-    x, y, meta = load(dataset, strangers)
-    public = np.arange(len(load(dataset, [])[1]), len(y))  # the file is published: no one's own recordings in it
-    rng = np.random.default_rng(SEED)
-    sample = x[rng.choice(public, 32, replace=False)] if len(public) else rng.normal(0, 1, (32, *x.shape[1:]))
-    sample = sample.astype(np.float32)
+    with np.load(sources.dataset) as z:
+        meta = json.loads(str(z["meta"]))
+    sample = check_inputs(sources.strangers)
     described = []
     for layer in models[0].layers:
         kind, spec = type(layer).__name__, {"type": type(layer).__name__, "weights": len(layer.get_weights())}
@@ -176,9 +217,8 @@ def export(paths: list[Path], dataset: Path, strangers: list[Path], out: Path) -
         "motion_steps": MOTION_STEPS,
         "layers": described,
         "created": time.strftime("%Y-%m-%dT%H:%M:%S"),
-        "dataset": dataset.name,
-        "strangers": [p.name for p in strangers],
-        "training": {"epochs": EPOCHS, "batch": BATCH, "changed_copies": COPIES, "seed": SEED},
+        "dataset": sources.dataset.name,
+        "training": {"epochs": EPOCHS, "batch": BATCH, "changed_copies": COPIES, "lent": LENT, "seed": SEED},
     }
     arrays = {
         f"m{m}_layer{i}_{j}": w
@@ -193,7 +233,8 @@ def export(paths: list[Path], dataset: Path, strangers: list[Path], out: Path) -
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("dataset", type=Path)
-    parser.add_argument("--strangers", type=Path, nargs="*", default=[])
+    parser.add_argument("--strangers", type=Path)
+    parser.add_argument("--lent", type=Path)
     parser.add_argument("--out", type=Path, default=Path("yeddin_motion.npz"))
     parser.add_argument("--networks", type=int, default=10, help="their answers are averaged")
     parser.add_argument("--jobs", type=int, default=4, help="networks trained at the same time, about 1.5 GB each")
@@ -203,10 +244,11 @@ def main() -> int:
         os.environ.setdefault("XLA_FLAGS", "--xla_cpu_multi_thread_eigen=false intra_op_parallelism_threads=1")
         os.environ.setdefault("OMP_NUM_THREADS", "1")
     with tempfile.TemporaryDirectory() as folder:
-        one = partial(train, args.dataset, args.strangers, Path(folder))
+        sources = Sources(args.dataset, args.strangers, args.lent)
+        one = partial(train, sources, Path(folder))
         with ProcessPoolExecutor(args.jobs, multiprocessing.get_context("spawn")) as pool:
             paths = list(pool.map(one, range(args.networks)))
-        export(paths, args.dataset, args.strangers, args.out)
+        export(paths, sources, args.out)
 
     from yeddin.infrastructure.gesture_model import GestureModel
 
