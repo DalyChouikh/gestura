@@ -11,6 +11,7 @@ import strangers
 from handmaker import POINT, make_hand
 from yeddin.domain.features import MOTION_STEPS, POSE_SIZE
 from yeddin.domain.hand import Handedness
+from yeddin.infrastructure.bundled_models import MOTION_MODEL, load_bundled
 
 NAME = "1CM1_4_R_#1"
 FRAMES = 240
@@ -53,8 +54,13 @@ def test_examples_of_none_never_hold_a_throw(folder: Path) -> None:
     windows = strangers.none_windows(video)
     assert windows.shape[1:] == (MOTION_STEPS, POSE_SIZE)
     assert 100 < len(windows) <= 200 - 48
+    model = load_bundled(MOTION_MODEL)
+    more = strangers.none_windows(video, model)
+    fooled = 1 - model.predict(more.astype(np.float32))[:, 0] >= 0.1
+    assert len(more) >= len(windows)
+    assert len(more) - fooled.sum() <= len(windows), "one that neither was picked nor fools the model"
     video.doing[:] = 7
-    assert len(strangers.none_windows(video)) == 0
+    assert len(strangers.none_windows(video, model)) == len(strangers.none_windows(video)) == 0
 
 
 def test_nobody_is_in_both_halves() -> None:

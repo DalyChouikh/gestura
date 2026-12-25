@@ -37,6 +37,7 @@ TURNS, SIZE, NOISE = (20, 20, 15), 0.1, 0.02  # degrees around x, y and z; share
 
 
 def load(dataset: Path, strangers: list[Path]) -> tuple[Array, Array, dict[str, Any]]:
+    """Inputs and classes, those of ``dataset`` first, and what it says about itself."""
     with np.load(dataset) as z:
         meta = json.loads(str(z["meta"]))
         xs, ys = [z["motion_x"].astype(np.float16)], [z["motion_y"].astype(int)]
@@ -44,7 +45,7 @@ def load(dataset: Path, strangers: list[Path]) -> tuple[Array, Array, dict[str, 
     for path in strangers:
         with np.load(path) as z:
             xs.append(z["motion_x"].astype(np.float16))
-            ys.append(np.full(len(z["motion_x"]), none))
+            ys.append(np.full(len(xs[-1]), none))
     return np.concatenate(xs), np.concatenate(ys), meta
 
 
@@ -74,7 +75,9 @@ def changed(x: Array, y: Array, mirror: Array, rng: np.random.Generator) -> tupl
 
 
 def weights(y: Array, mirror: Array) -> Array:
-    """Rare classes count more; left and right are as rare as each other, because half of the copies are mirrored."""
+    """Rare classes count more; left and right are as rare as each other, because half of the copies are mirrored.
+    ``y`` is without the strangers: counted with them, swipes weighed twice as much, and the hand coming back in a row
+    of swipes was taken for one more often."""
     counts = np.bincount(y, minlength=len(mirror))
     return np.asarray(len(y) / (len(mirror) * np.maximum((counts + counts[mirror]) / 2, 1)), np.float32)
 
@@ -107,7 +110,7 @@ def train(dataset: Path, strangers: list[Path], folder: Path, seed: int) -> Path
     names = meta["motion_classes"]
     other = {"swipe_left": "swipe_right", "swipe_right": "swipe_left"}
     mirror = np.array([names.index(other.get(c, c)) for c in names])
-    weight = weights(y, mirror)
+    weight = weights(load(dataset, [])[1], mirror)
     rng = np.random.default_rng(SEED + seed)
     keras.utils.set_random_seed(SEED + seed)
 

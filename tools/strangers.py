@@ -1,7 +1,8 @@
 """Fifty people who move a pointing hand about and never swipe: does Yeddin see swipes there?
 
     python tools/strangers.py FOLDER                      # swipes nobody made, on the 20 people kept for testing
-    python tools/strangers.py FOLDER --windows OUT.npz    # examples of "none" from the other 30, to train on
+    python tools/strangers.py FOLDER --windows OUT.npz    # examples of "none" from the other 30, to train on:
+                                                          # some of each person, and all that fool --model
 
 The hands are those of IPN Hand (Benitez-Garcia et al., "IPN Hand: A Video Dataset and Benchmark for Real-Time
 Continuous Hand Gesture Recognition", ICPR 2020), CC BY 4.0, https://gibranbenitez.github.io/IPN_Hand/. FOLDER holds
@@ -33,6 +34,7 @@ from yeddin.application.swipes import StrokeSwipeDetector
 from yeddin.domain.features import MOTION_SECONDS, MOTION_STEPS, POSE_SIZE, motion_window
 from yeddin.domain.hand import Hand, Handedness, Landmark
 from yeddin.infrastructure.bundled_models import MOTION_MODEL, POSE_MODEL, load_bundled
+from yeddin.infrastructure.gesture_model import GestureModel
 
 FPS, ASPECT = 30, 640 / 480
 POINTING, THROWS = 1, (5, 6, 7, 8)  # classes, counted from 0 in the order of the dataset's page
@@ -40,6 +42,7 @@ TESTED = 20  # people never trained on, always the same
 _INSIDE = 24  # frames before a swipe that must all be pointing, so that it isn't a throw or a click
 _MOVES, _RESTS = 260, 60  # windows taken from each video: with a movement as big as a swipe's, and without
 _BIG = 0.3  # palm lengths moved within 0.6 s
+_FOOLED = 0.1  # the model thinks this likely, or more, that it is a swipe
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,8 +127,9 @@ def swipes_nobody_made(video: Video) -> tuple[float, int]:
     return float((pointing & video.seen).sum()) / FPS / 60, count
 
 
-def none_windows(video: Video) -> npt.NDArray[np.float16]:
-    """Inputs of the swipe model where this person moved without swiping, mostly those with a big movement."""
+def none_windows(video: Video, model: GestureModel | None = None) -> npt.NDArray[np.float16]:
+    """Inputs of the swipe model where this person moved without swiping: some, mostly those with a big movement, and
+    all those that ``model`` takes for a swipe, or nearly."""
     points, n = video.points, len(video.points)
     flat = points * [ASPECT, 1, ASPECT]
     palm = np.nanmedian(np.linalg.norm(flat[:, Landmark.MIDDLE_MCP] - flat[:, Landmark.WRIST], axis=1))
@@ -141,34 +145,42 @@ def none_windows(video: Video) -> npt.NDArray[np.float16]:
         rng.permutation(np.flatnonzero(usable & big))[:most]
         for big, most in ((moved > _BIG, _MOVES), (moved <= _BIG, _RESTS))
     ]
+    chosen = set(np.concatenate(picked).tolist())
     t_ms, windows = video.t_ms, []
-    for k in np.sort(np.concatenate(picked)):
-        part = slice(k - length, k + 1)
-        window = motion_window(t_ms[part], points[part], float(t_ms[k]), ASPECT, mirrored=False)
-        if window is not None:
-            windows.append(window.astype(np.float16))
-    return np.stack(windows) if windows else np.empty((0, MOTION_STEPS, POSE_SIZE), np.float16)
+    for some in np.array_split(np.flatnonzero(usable) if model else np.sort(np.concatenate(picked)), n // 256 + 1):
+        parts = [slice(k - length, k + 1) for k in some]
+        made = [motion_window(t_ms[p], points[p], float(t_ms[p][-1]), ASPECT, mirrored=False) for p in parts]
+        there = [(k, w) for k, w in zip(some.tolist(), made, strict=True) if w is not None]
+        if not there:
+            continue
+        inputs = np.stack([w for _, w in there])
+        keep = np.array([k in chosen for k, _ in there])
+        if model:
+            keep |= 1 - model.predict(inputs)[:, model.classes.index(NONE)] >= _FOOLED
+        windows.append(inputs[keep].astype(np.float16))
+    return np.concatenate(windows) if windows else np.empty((0, MOTION_STEPS, POSE_SIZE), np.float16)
 
 
 def _measure(folder: Path, name: str) -> tuple[str, float, int]:
     return name, *swipes_nobody_made(load(folder, name))
 
 
-def _windows(folder: Path, name: str) -> npt.NDArray[np.float16]:
-    return none_windows(load(folder, name))
+def _windows(folder: Path, model: Path | None, name: str) -> npt.NDArray[np.float16]:
+    return none_windows(load(folder, name), GestureModel.load(model) if model else load_bundled(MOTION_MODEL))
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folder", type=Path)
     parser.add_argument("--windows", type=Path, help="write the examples of the 30 training people to this file")
+    parser.add_argument("--model", type=Path, help="the swipe model they should fool (the one in the app)")
     parser.add_argument("--videos", type=int, default=4, help="of each person (1 is quicker)")
     parser.add_argument("--jobs", type=int, default=4)
     args = parser.parse_args()
     train, test = split(sorted(_holding(args.folder, "landmarks_mp_hands")[1]))
     with ProcessPoolExecutor(args.jobs) as pool:
         if args.windows:
-            found = list(pool.map(partial(_windows, args.folder), train))
+            found = list(pool.map(partial(_windows, args.folder, args.model), train))
             group = np.repeat([f"IPN/{n}/{NONE}" for n in train], [len(w) for w in found])
             np.savez_compressed(args.windows, motion_x=np.concatenate(found), motion_group=group)
             print(f"{len(group)} examples of {NONE!r} from {len(train)} videos: {args.windows}")
