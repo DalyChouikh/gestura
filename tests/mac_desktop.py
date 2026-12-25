@@ -153,9 +153,16 @@ def main():  # noqa: PLR0915 - one desktop, one visit
     interface.window.showMinimized()
     program.requestActivate()
     wait(2500)
+    edges, waited = interface.overlay.edges, 0
+    while not edges._strips and waited < 15000:  # a busy machine can be late with the first frames
+        wait(250)
+        waited += 250
+    if not edges._strips:
+        island = {n: str(interface.island.property(n)) for n in ("visible", "wanted", "edgeOpacity", "status")}
+        raise SystemExit(f"no edges on the screens after {2500 + waited} ms: {island}, screens {app.screens()}")
     levels = [
         mac.send(mac.send(int(w.winId()), "window"), "level", returns=mac.c_long)
-        for w in (interface.island, *next(iter(interface.overlay.edges._strips.values())))
+        for w in (interface.island, *next(iter(edges._strips.values())))
     ]
     found["overlay levels"] = levels
     if len(sys.argv) > 1:
