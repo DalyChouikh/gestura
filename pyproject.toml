@@ -64,5 +64,5 @@ packages = ["yeddin"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["mediapipe.*", "cv2.*"]
+module = ["mediapipe.*", "cv2.*", "keras.*"]
 ignore_missing_imports = true
