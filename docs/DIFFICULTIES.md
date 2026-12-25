@@ -1029,3 +1029,26 @@ Now only the points whose movement is measured have to be in the picture: the fo
 **What it costs.** 7 more swipes nobody asked for, in frames that were ignored before. Most of the 27 are slow sweeps of a pointing hand that the model is 30-50% sure of, and the small dip before a swipe up. Asking the model for 70% instead of 30% would give 408 found and 20 of these, but the low bar is there for people the model never saw, and no recording says how it does with them: these are two people, and both are in the training data.
 
 **The lesson.** The rule was judged on simulated hands, which were always whole. The check on the recordings was written down as "still to do" on 2026-12-23, and 1.0.0 to 1.3.0 went out without it. `python tools/compare_versions.py` now has to run before a release that touches gestures.
+
+## 2026-12-25 · Swipes seen on people who only point
+
+Every number above is about two people, both in the training data. [IPN Hand](https://gibranbenitez.github.io/IPN_Hand/) has 50 others in front of their own computers, with MediaPipe's hand points and a licence that allows any use with credit (CC BY 4.0). It has no swipes like Yeddin's: its "throws" close the hand and fling it open. But it has two hours of people moving a pointing hand about, which is how Yeddin moves the cursor, so every swipe seen there is a mistake.
+
+**Their pointing hand is recognised.** In a first look at 19 of them, the check that lets a swipe count was open 96% of the time they pointed (84% for the worst of them).
+
+**Swipes nobody made: 4.6 a minute** (20 people, 45 minutes; 30 of the 80 videos had none). Slides or tracks would change while a new user only moves the cursor. The swipe model had learned what pointing isn't from two people.
+
+**Rules don't solve it.** On other people of the 50, 6.8 a minute became 6.2 when the hand had to be still before a swipe; stricter than that, own swipes were lost. Asking the model for 60% instead of 30% gives 2.8 instead of 4.6, and misses swipes of people it never saw.
+
+**Teaching the model does.** Four small trainings: on one of the two people, with and without 30 of the strangers as examples of "none", tested on the other person's sessions and on the 20 strangers who were left out.
+
+| Trained on | Swipes of the other person found | Other way / nobody asked | Swipes nobody made, a minute |
+|---|---|---|---|
+| Person 1 | 180 of 209 | 1 / 4 | 4.6 |
+| Person 1 and 30 strangers | 169 of 209 | 1 / 3 | 0.8 |
+| Person 2 | 209 of 210 | 5 / 13 | 4.6 |
+| Person 2 and 30 strangers | 210 of 210 | 10 / 21 | 1.1 |
+
+Four to six times fewer, on people the model never saw. It isn't free: 11 fewer swipes found in one direction, and more false ones on person 1 in the other. These trainings had only the 3 to 5 test recordings of that one person, so what it costs with all the training recordings has to be measured. Lending the strangers' hand shapes and other speeds to the swipes was tried too, and was worse: 2.6 to 2.9 a minute on the first video of each of the 20, where the table's last column would say 0.6 and 1.0.
+
+**Next.** Train on all the training recordings and the 30 strangers, and ship it only if the 18 test recordings lose nothing and the 20 strangers gain. How many swipes of a new person are found is still only known for one person at a time: no public recordings of such swipes by many people were found.

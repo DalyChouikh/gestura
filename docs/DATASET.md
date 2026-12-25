@@ -159,6 +159,17 @@ Models are retrained and improved until all three pass. The first models scored 
 
 The app keeps its hand-written rules until a model does clearly better on these recordings.
 
+## People who never swipe
+
+`tools/strangers.py` plays the pointing hands of [IPN Hand](https://gibranbenitez.github.io/IPN_Hand/) through the swipe rule. Nobody swipes there, so every swipe it sees is a mistake. Put the annotations, the hand points and `metadata.csv` from the dataset's page in one folder.
+
+```powershell
+python tools/strangers.py D:/IPN                          # the 20 people kept for testing
+python tools/strangers.py D:/IPN --windows D:/none.npz    # examples of "none" from the other 30
+```
+
+IPN Hand: G. Benitez-Garcia, J. Olivares-Mercado, G. Sanchez-Perez, K. Yanai, "IPN Hand: A Video Dataset and Benchmark for Real-Time Continuous Hand Gesture Recognition", ICPR 2020. Its hand points: G. Benitez-Garcia, J. Olivares-Mercado, G. Sanchez-Perez, H. Takahashi, "IPN HandS: Efficient Annotation Tool and Dataset for Skeleton-Based Hand Gesture Recognition", Applied Sciences 15(11), 6321, 2025. Both [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
 ## Earlier tuning captures
 
 Made with `tools/capture.py`. They use the same layout, but call segments "phases": a `phase` array and `meta.phases`, without `label` or `kind`. `Recording.load` reads them too. They were used to tune the mouse and the fist rule (see DIFFICULTIES.md), not to train.

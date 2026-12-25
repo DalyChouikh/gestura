@@ -1,0 +1,196 @@
+"""Fifty people who move a pointing hand about and never swipe: does Yeddin see swipes there?
+
+    python tools/strangers.py FOLDER                      # swipes nobody made, on the 20 people kept for testing
+    python tools/strangers.py FOLDER --windows OUT.npz    # examples of "none" from the other 30, to train on
+
+The hands are those of IPN Hand (Benitez-Garcia et al., "IPN Hand: A Video Dataset and Benchmark for Real-Time
+Continuous Hand Gesture Recognition", ICPR 2020), CC BY 4.0, https://gibranbenitez.github.io/IPN_Hand/. FOLDER holds
+three downloads from there: the annotations (zip), the hand points found by MediaPipe (zip) and metadata.csv.
+
+Its "throw left/right/up/down" are other movements than Yeddin's swipes (the hand closes, then flings open), so they
+are never used, as swipes or as "none".
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import sys
+import zipfile
+from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass
+from functools import partial
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import numpy.typing as npt
+
+from yeddin.application.gesture_recognition import KNUCKLES, NONE, PoseGate, PoseRecognizer
+from yeddin.application.swipes import StrokeSwipeDetector
+from yeddin.domain.features import MOTION_SECONDS, MOTION_STEPS, POSE_SIZE, motion_window
+from yeddin.domain.hand import Hand, Handedness, Landmark
+from yeddin.infrastructure.bundled_models import MOTION_MODEL, POSE_MODEL, load_bundled
+
+FPS, ASPECT = 30, 640 / 480
+POINTING, THROWS = 1, (5, 6, 7, 8)  # classes, counted from 0 in the order of the dataset's page
+TESTED = 20  # people never trained on, always the same
+_INSIDE = 24  # frames before a swipe that must all be pointing, so that it isn't a throw or a click
+_MOVES, _RESTS = 260, 60  # windows taken from each video: with a movement as big as a swipe's, and without
+_BIG = 0.3  # palm lengths moved within 0.6 s
+
+
+@dataclass(frozen=True, slots=True)
+class Video:
+    name: str
+    side: Handedness
+    points: npt.NDArray[np.float32]  # (frames, 21, 3), NaN where no hand was found
+    doing: npt.NDArray[np.int64]  # class of each frame, -1 between the annotated ones
+
+    @property
+    def person(self) -> str:
+        return self.name.rsplit("_", 1)[0]
+
+    @property
+    def seen(self) -> npt.NDArray[np.bool_]:
+        return ~np.isnan(self.points[:, 0, 0])
+
+    @property
+    def t_ms(self) -> npt.NDArray[np.int64]:
+        return np.rint(np.arange(len(self.points)) * 1000 / FPS).astype(np.int64)
+
+
+def _holding(folder: Path, part: str) -> tuple[Path, dict[str, str]]:
+    """The zip in ``folder`` with files in a folder called ``part``, and those files by video."""
+    for path in sorted(folder.glob("*.zip")):
+        with zipfile.ZipFile(path) as z:
+            found = {Path(n).stem: n for n in z.namelist() if part in Path(n).parts[:-1]}
+        if found:
+            return path, found
+    raise FileNotFoundError(f"no zip with {part} in {folder}")
+
+
+def hands(found: dict[str, Any], name: str) -> npt.NDArray[np.float32]:
+    """One hand per frame: with two in the picture, the one nearest to where it was."""
+    points = np.full((max(int(k[-10:-4]) for k in found), 21, 3), np.nan, np.float32)
+    before: npt.NDArray[np.float32] | None = None
+    for i in range(len(points)):
+        there = (found.get(f"{name}_{i + 1:06d}.jpg") or {}).get("hand_landmarks") or []
+        all_ = [np.array([h["landmarks"][str(j)] for j in range(21)], np.float32) for h in there]
+        if all_:
+            palms = [h[Landmark.MIDDLE_MCP, :2] for h in all_]
+            nearest = 0 if before is None else int(np.argmin([np.linalg.norm(p - before) for p in palms]))
+            points[i], before = all_[nearest], palms[nearest]
+    return points
+
+
+def load(folder: Path, name: str) -> Video:
+    tracks, track = _holding(folder, "landmarks_mp_hands")
+    notes, note = _holding(folder, "temporal_annotations")
+    with zipfile.ZipFile(tracks) as z:
+        points = hands(json.loads(z.read(track[name])), name)
+    doing = np.full(len(points), -1)
+    with zipfile.ZipFile(notes) as z:
+        for line in filter(str.strip, z.read(note[name]).decode().splitlines()):
+            kind, first, last = (int(v) for v in line.split(","))
+            doing[first - 1 : last] = kind
+    with (folder / "metadata.csv").open(encoding="utf-8") as f:
+        used = next(row["Hand"].strip() for row in csv.DictReader(f) if row["Video Name"] == name)
+    return Video(name, Handedness.RIGHT if used == "Right" else Handedness.LEFT, points, doing)
+
+
+def split(names: list[str]) -> tuple[list[str], list[str]]:
+    """The videos to train on and those to test on, no person in both."""
+    people = sorted({n.rsplit("_", 1)[0] for n in names})
+    kept = set(np.random.default_rng(7).permutation(people)[len(people) - TESTED :].tolist())
+    return [n for n in names if n.rsplit("_", 1)[0] not in kept], [n for n in names if n.rsplit("_", 1)[0] in kept]
+
+
+def swipes_nobody_made(video: Video) -> tuple[float, int]:
+    """Minutes with a pointing hand in the picture, and the swipes Yeddin saw in them."""
+    detector = StrokeSwipeDetector(
+        load_bundled(MOTION_MODEL),
+        mirrored=False,
+        gate=PoseGate(PoseRecognizer(load_bundled(POSE_MODEL), mirrored=False)),
+    )
+    pointing, t_ms, count = video.doing == POINTING, video.t_ms, 0
+    for t, p, seen in zip(t_ms, video.points, video.seen, strict=True):
+        swipe = detector.update(int(t), Hand(p, p, video.side, 1.0, ASPECT) if seen else None)
+        if swipe is not None:
+            at = int(np.searchsorted(t_ms, swipe.seen_ms or t))
+            count += bool(pointing[max(0, at - _INSIDE) : at + 1].all())
+    return float((pointing & video.seen).sum()) / FPS / 60, count
+
+
+def none_windows(video: Video) -> npt.NDArray[np.float16]:
+    """Inputs of the swipe model where this person moved without swiping, mostly those with a big movement."""
+    points, n = video.points, len(video.points)
+    flat = points * [ASPECT, 1, ASPECT]
+    palm = np.nanmedian(np.linalg.norm(flat[:, Landmark.MIDDLE_MCP] - flat[:, Landmark.WRIST], axis=1))
+    at = (flat[:, KNUCKLES, :2].mean(axis=1) + flat[:, Landmark.INDEX_TIP, :2]) / 2 / palm
+    moved = np.zeros(n)
+    for lag in (6, 9, 12, 18):
+        moved[lag:] = np.maximum(moved[lag:], np.nan_to_num(np.abs(at[lag:] - at[:-lag]).max(axis=1)))
+    length = int(np.ceil(MOTION_SECONDS * FPS)) + 2
+    unusable = np.isin(video.doing, (-1, *THROWS))
+    usable = np.array([k >= length and not unusable[k - length : k + 1].any() for k in range(n)]) & video.seen
+    rng = np.random.default_rng(sum(map(ord, video.name)))
+    picked = [
+        rng.permutation(np.flatnonzero(usable & big))[:most]
+        for big, most in ((moved > _BIG, _MOVES), (moved <= _BIG, _RESTS))
+    ]
+    t_ms, windows = video.t_ms, []
+    for k in np.sort(np.concatenate(picked)):
+        part = slice(k - length, k + 1)
+        window = motion_window(t_ms[part], points[part], float(t_ms[k]), ASPECT, mirrored=False)
+        if window is not None:
+            windows.append(window.astype(np.float16))
+    return np.stack(windows) if windows else np.empty((0, MOTION_STEPS, POSE_SIZE), np.float16)
+
+
+def _measure(folder: Path, name: str) -> tuple[str, float, int]:
+    return name, *swipes_nobody_made(load(folder, name))
+
+
+def _windows(folder: Path, name: str) -> npt.NDArray[np.float16]:
+    return none_windows(load(folder, name))
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("--windows", type=Path, help="write the examples of the 30 training people to this file")
+    parser.add_argument("--videos", type=int, default=4, help="of each person (1 is quicker)")
+    parser.add_argument("--jobs", type=int, default=4)
+    args = parser.parse_args()
+    train, test = split(sorted(_holding(args.folder, "landmarks_mp_hands")[1]))
+    with ProcessPoolExecutor(args.jobs) as pool:
+        if args.windows:
+            found = list(pool.map(partial(_windows, args.folder), train))
+            group = np.repeat([f"IPN/{n}/{NONE}" for n in train], [len(w) for w in found])
+            np.savez_compressed(args.windows, motion_x=np.concatenate(found), motion_group=group)
+            print(f"{len(group)} examples of {NONE!r} from {len(train)} videos: {args.windows}")
+            return 0
+        chosen = [
+            n
+            for i, n in enumerate(test)
+            if sum(o.rsplit("_", 1)[0] == n.rsplit("_", 1)[0] for o in test[:i]) < args.videos
+        ]
+        minutes: defaultdict[str, float] = defaultdict(float)
+        swipes: defaultdict[str, int] = defaultdict(int)
+        for name, m, s in pool.map(partial(_measure, args.folder), chosen):
+            person = name.rsplit("_", 1)[0]
+            minutes[person] += m
+            swipes[person] += s
+    total, seen = sum(minutes.values()), sum(swipes.values())
+    print(f"{len(minutes)} people pointed for {total:.1f} minutes and never swiped.")
+    print(
+        f"Yeddin saw {seen} swipes, {seen / total:.2f} a minute; none for {sum(not swipes[p] for p in minutes)} people."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
