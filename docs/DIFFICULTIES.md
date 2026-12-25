@@ -1026,6 +1026,15 @@ Now only the points whose movement is measured have to be in the picture: the fo
 
 (4 and not 5: the packed points are rounded.)
 
+**On recordings that played no part in the fix.** The seven pointing sessions among the training recordings were looked at only afterwards. The swipe model has learned from them, so the totals flatter it, but it is the same model in both columns: the difference comes from the rules.
+
+| 7 other sessions, the same two people | 1.3.0 | Now |
+|---|---|---|
+| Cued swipes found, of 422 | 375 (89%) | 420 (99.5%) |
+| Swipes the other way | 8 | 2 |
+| Other swipes nobody asked for | 14 | 19 |
+| Play or pause by accident | 4 | 0 |
+
 **What it costs.** 7 more swipes nobody asked for, in frames that were ignored before. Most of the 27 are slow sweeps of a pointing hand that the model is 30-50% sure of, and the small dip before a swipe up. Asking the model for 70% instead of 30% would give 408 found and 20 of these, but the low bar is there for people the model never saw, and no recording says how it does with them: these are two people, and both are in the training data.
 
 **The lesson.** The rule was judged on simulated hands, which were always whole. The check on the recordings was written down as "still to do" on 2026-12-23, and 1.0.0 to 1.3.0 went out without it. `python tools/compare_versions.py` now has to run before a release that touches gestures.
