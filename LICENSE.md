@@ -1,5 +1,11 @@
 Required Notice: Copyright 2026 Mohamed Ali CHOUIKH (https://github.com/DalyChouikh/yeddin)
 
+# Using the app is free for everyone, also at work
+
+In addition to the license below, the licensor allows anyone, including companies and other organizations, to install and use the Yeddin app free of charge, for any purpose. The app means the packaged versions of Yeddin that the licensor publishes, unmodified.
+
+This is about using the app. It doesn't allow selling it, or making the app or any part of its source code part of a product or service that is paid for. For everything not allowed here, only the license below applies, and its section "No Liability" applies to this permission too.
+
 # PolyForm Noncommercial License 1.0.0
 
 <https://polyformproject.org/licenses/noncommercial/1.0.0>

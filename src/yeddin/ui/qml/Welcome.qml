@@ -11,7 +11,7 @@ Item {
         { pose: "pinch_index", words: "Pinch to click" },
         { pose: "two_fingers", words: "Two fingers to scroll" },
         { pose: "thumbs_up", words: "Thumb up for volume" },
-        { pose: "fist", words: "Close your hand to rest" }
+        { pose: "fist", words: "Close your hand to mute" }
     ]
     property int act: 0
     property bool aside: false       // a panel is open: make room for it

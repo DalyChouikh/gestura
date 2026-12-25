@@ -89,7 +89,7 @@ def version_file() -> None:
     strings = {
         "FileDescription": APP_NAME, "ProductName": APP_NAME, "FileVersion": __version__,
         "ProductVersion": __version__, "OriginalFilename": f"{APP_NAME}.exe",
-        "CompanyName": "Mohamed Ali CHOUIKH", "LegalCopyright": "Mohamed Ali CHOUIKH. Free for noncommercial use.",
+        "CompanyName": "Mohamed Ali CHOUIKH", "LegalCopyright": "Mohamed Ali CHOUIKH. Free to use.",
     }  # fmt: skip
     table = ", ".join(f"StringStruct({k!r}, {v!r})" for k, v in strings.items())
     (BUILD / "version.txt").write_text(

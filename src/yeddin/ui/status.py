@@ -30,6 +30,7 @@ class StatusModel(QObject):
         super().__init__(parent)
         self._hint_s = hint_seconds
         self.natural = True  # which way pages scroll: decides what a flick up is called
+        self.slides = False  # what swipes are for
         self._status = _OFF
         self._shown: tuple[Any, ...] = ()
         self._pressed_at = -1e9
@@ -104,4 +105,6 @@ class StatusModel(QObject):
     #: the point of the hand that drives the cursor, 0..1 in the camera's image; below 0 when there is none
     anchorX = Property(float, lambda self: self._status.anchor[0] if self._status.anchor else -1.0, notify=changed)
     anchorY = Property(float, lambda self: self._status.anchor[1] if self._status.anchor else -1.0, notify=changed)
-    hints = Property(list, lambda self: hints(self._status.state, natural=self.natural), notify=modeChanged)
+    hints = Property(
+        list, lambda self: hints(self._status.state, natural=self.natural, slides=self.slides), notify=modeChanged
+    )

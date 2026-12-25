@@ -19,6 +19,10 @@ from yeddin.domain.ports import FrameSource, FrameSourceError, HandTracker, Imag
 
 #: Consecutive empty reads tolerated before the source is considered lost (~1 s at 30 fps).
 MAX_CONSECUTIVE_MISSES = 30
+#: Looking for a hand is nearly all of the work (8.6 ms of processor time per picture, everything else 1 ms, measured
+#: 2026-12-25), and most of the day there is none. After this long without one, only every third picture is searched: a
+#: hand is then noticed at most 0.07 s later, and from there on every picture counts again.
+IDLE_AFTER_MS, IDLE_EVERY = 2000, 3
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -67,6 +71,8 @@ class TrackingEngine:
         self._rate = RateMeter(alpha=0.1)
         self._latency = Ema(alpha=0.1)
         self._misses = 0
+        self._hand_at: int | None = None  # when one was last seen, or when it began to look
+        self._unsearched = 0
 
     @property
     def source_description(self) -> str:
@@ -90,9 +96,14 @@ class TrackingEngine:
 
         rgb = to_rgb(zoomed(frame, self._zoom), mirror=self._mirror)
         timestamp = self._clock_ms()
+        if self._skips(timestamp):
+            nothing = TrackingResult(timestamp_ms=timestamp, hands=(), inference_ms=0.0)
+            return FrameResult(rgb, nothing, fps=self._rate.tick(), inference_ms=self._latency.value)
         started = time.perf_counter()
         hands = self._tracker.detect(rgb, timestamp)
         inference_ms = (time.perf_counter() - started) * 1000.0
+        if hands:
+            self._hand_at = timestamp
 
         return FrameResult(
             frame_rgb=rgb,
@@ -100,6 +111,15 @@ class TrackingEngine:
             fps=self._rate.tick(),
             inference_ms=self._latency.update(inference_ms),
         )
+
+    def _skips(self, now: int) -> bool:
+        if self._hand_at is None:
+            self._hand_at = now
+        if now - self._hand_at < IDLE_AFTER_MS or self._unsearched == IDLE_EVERY - 1:
+            self._unsearched = 0
+            return False
+        self._unsearched += 1
+        return True
 
     def close(self) -> None:
         try:

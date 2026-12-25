@@ -17,21 +17,25 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 os.environ["QT_QUICK_BACKEND"] = "software"
 
 import build_shaders
-from PySide6.QtCore import QEventLoop, QRectF, Qt, QTimer
+from PySide6.QtCore import QEventLoop, QPointF, QRectF, QSysInfo, Qt, QTimer, QUrl, QUrlQuery
 from PySide6.QtGui import QColor, QImage, QPainter
+from PySide6.QtQuick import QQuickItem
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
+from yeddin import __version__
 from yeddin.application.engine import FrameResult
 from yeddin.application.gesture_control import ControlState, ControlStatus
+from yeddin.application.practice import STEPS
 from yeddin.application.session import SessionFrame
 from yeddin.core.settings import ControlSettings, Settings
 from yeddin.domain.gestures import Pose
 from yeddin.domain.hand import Handedness, TrackingResult
-from yeddin.domain.ports import ControlNotAllowedError, FrameSourceError, MouseButton
+from yeddin.domain.ports import ControlNotAllowedError, FrameSourceError, MouseButton, SystemKey
 from yeddin.ui import backend as backend_module
 from yeddin.ui import worker as worker_module
 from yeddin.ui.app import Interface, prepare
-from yeddin.ui.backend import REACH_MAX, REACH_MIN, Backend, Phase, reach_of, with_reach
+from yeddin.ui.backend import REACH_MAX, REACH_MIN, Backend, Phase, feedback_url, reach_of, with_reach
 from yeddin.ui.gesture_guide import HINTS, hints, hold_title
 from yeddin.ui.hand_shape import draw_hand
 from yeddin.ui.items import hand_shapes
@@ -65,6 +69,7 @@ class FakeWorkers:
 
     def __init__(self, backend, monkeypatch):
         self.controls, self.starts, self.stops, self.enabled = [], 0, 0, []
+        self.practices, self.states = [], []
         self.backend = backend
         monkeypatch.setattr(backend, "_start", self._start)
 
@@ -76,8 +81,13 @@ class FakeWorkers:
     def stop(self):
         self.stops += 1
 
-    def set_control(self, settings):
+    def set_control(self, settings, practice=None, state=None):
         self.controls.append(settings.control)
+        self.practices.append(practice)
+        self.states.append(state)
+
+    def go_to(self, state):
+        self.states.append(state)
 
     def set_control_enabled(self, enabled):
         self.enabled.append(enabled)
@@ -127,6 +137,8 @@ def test_a_held_pose_says_what_it_leads_to(app):
     status.show(ControlStatus(SLEEPING, Pose.OPEN_PALM, 0.5, MOUSE))
     assert status.title == "Waking up"
     assert hold_title(MOUSE, SLEEPING) == "Going to sleep"
+    status.show(ControlStatus(MOUSE, Pose.FIST, 0.5, SystemKey.MUTE))
+    assert (status.title, status.goal) == ("Mute", "mute")
 
 
 def test_a_click_shows_once_and_stays_readable(app, monkeypatch):
@@ -156,15 +168,22 @@ def test_frames_that_change_nothing_repaint_nothing(app):
 
 
 # ---------------------------------------------------------------------------------------------------- the guide
-def test_every_awake_mode_shows_how_to_sleep_and_the_volume():
+def test_every_awake_mode_shows_how_to_sleep_and_the_sound():
     for state in (MOUSE, SWIPE):
-        assert {"Sleep", "Volume", "Switch mode"} <= {h.action for h in HINTS[state]}
+        assert {"Sleep", "Volume", "Mute", "Switch mode"} <= {h.action for h in HINTS[state]}
     assert [h.action for h in HINTS[SLEEPING]] == ["Wake"]
 
 
 def test_a_flick_up_is_next_only_when_the_page_follows_the_hand():
     assert "Next, previous" in [h["action"] for h in hints(SWIPE)]
     assert "Previous, next" in [h["action"] for h in hints(SWIPE, natural=False)]
+
+
+def test_for_slides_the_guide_shows_slides_and_no_music():
+    actions = {h["gesture"]: h["action"] for h in hints(SWIPE, slides=True)}
+    assert actions["Flick right or up"] == "Next slide"
+    assert not {"Change track", "Play, pause"} & set(actions.values())
+    assert "Flick right or down" in [h["gesture"] for h in hints(SWIPE, slides=True, natural=False)]
 
 
 def test_every_pose_has_a_hand_that_can_be_drawn(app):
@@ -323,6 +342,99 @@ def test_an_error_stays_on_screen_after_the_thread_ended(backend, monkeypatch):
     assert (backend.phase, backend.message) == ("error", "No camera")
 
 
+# -------------------------------------------------------------------------------------------------- the practice
+def test_the_first_start_from_the_window_brings_the_practice_and_only_that_one(backend, saved, monkeypatch):
+    workers = FakeWorkers(backend, monkeypatch)
+    backend.start()
+    assert backend.practice is not None
+    assert saved == [], "not shown yet: the camera may fail"
+    backend.show(packet(ControlStatus(SLEEPING)))
+    assert saved[-1].interface.practised
+    backend.endPractice()
+    assert backend.practice is None
+    assert (workers.practices, workers.states) == ([None], [None]), "from here on, the computer, and asleep"
+    backend._on_thread_finished()
+    backend.start()
+    assert backend.practice is None
+
+
+def test_from_the_tray_there_is_no_practice(backend, monkeypatch):
+    FakeWorkers(backend, monkeypatch)
+    backend.toggle()
+    assert backend.practice is None
+
+
+def test_the_practice_can_be_repeated_and_keeps_changed_settings(backend, saved, monkeypatch):
+    workers = FakeWorkers(backend, monkeypatch)
+    backend.toggle()
+    backend.show(packet(ControlStatus(MOUSE)))
+    backend.practise()
+    output = backend._practice.output
+    assert workers.practices == [output]
+    backend.show(packet(ControlStatus(MOUSE)))
+    assert workers.states[-1] is SLEEPING, "it begins with waking up"
+    backend.setOption("leftHand", True)
+    assert workers.practices == [output, output]
+    assert workers.controls[-1].dominant_hand is Handedness.LEFT
+
+
+def test_finished_by_hand_the_hand_is_in_control_at_once(backend, monkeypatch):
+    workers = FakeWorkers(backend, monkeypatch)
+    backend.toggle()
+    backend.show(packet(ControlStatus(MOUSE)))
+    backend.practise()
+    backend._practice._p.by_hand = True
+    backend._practice.finished.emit()
+    assert backend.practice is None
+    assert workers.states[-1] is MOUSE
+
+
+def test_in_the_practice_nothing_reaches_the_computer(backend, monkeypatch):
+    """With the real thread: its controller drives the practice, also while control is switched off."""
+    seen = []
+
+    class Session(FakeSession):
+        def set_control_enabled(self, enabled):
+            seen.append(enabled)
+
+        def replace_control(self, control):
+            seen.append(control)
+
+    def build(_, progress, pointer, keys):
+        seen.append((pointer, keys))
+        return Session()
+
+    monkeypatch.setattr(worker_module, "build_session", build)
+    monkeypatch.setattr(worker_module, "build_controller", lambda *outputs: outputs[1:])
+    backend._enabled = False
+    backend.practise()
+    output = backend._practice.output
+    wait(100)
+    assert seen == [(output, output), True]
+    backend.endPractice()
+    wait(100)
+    assert seen[2:] == [(), False], "the system's own mouse and keys"
+    backend.close()
+
+
+def test_stopping_the_camera_ends_the_practice(backend, monkeypatch):
+    FakeWorkers(backend, monkeypatch)
+    backend.start()
+    backend._on_failed("No camera")
+    backend._on_thread_finished()
+    assert backend.practice is None
+    backend.start()
+    assert backend.practice is not None, "it was never shown"
+
+
+def test_feedback_goes_to_the_projects_page_with_the_version_and_nothing_personal():
+    url = feedback_url()
+    assert url.toString().startswith("https://github.com/DalyChouikh/yeddin/issues/new?body=")
+    body = QUrlQuery(url).queryItemValue("body", QUrl.ComponentFormattingOption.FullyDecoded).split()
+    assert body[:2] == ["Yeddin", f"{__version__},"]
+    assert " ".join(body[2:]) == QSysInfo.prettyProductName()
+
+
 # --------------------------------------------------------------------------------------------------- the windows
 @pytest.fixture
 def interface(app, caplog):
@@ -349,6 +461,48 @@ def test_every_screen_loads_without_a_qml_warning(interface):
     assert b.phase == "live"
     b._set_phase(Phase.ERROR, "The camera stopped sending frames")
     wait(40)
+
+
+def test_the_whole_practice_shows_without_a_qml_warning(interface, monkeypatch):
+    b = interface.backend
+    workers = FakeWorkers(b, monkeypatch)
+    interface.open()
+    b.start()
+    for _ in STEPS:
+        practice = b._practice
+        for status in (ControlStatus(SLEEPING), ControlStatus(MOUSE, Pose.POINT), ControlStatus(SWIPE)):
+            b.show(packet(status))
+            wait(15)
+        assert not interface.island.property("wanted"), "the desktop has nothing to do with it"
+        practice.skip()
+    assert b.practice is None
+    assert interface.island.property("wanted")
+    b.practise()
+    wait(20)
+    interface.window.showMinimized()
+    wait(50)
+    assert b.practice is None, "nobody sees it, and the hand would do nothing"
+    assert workers.practices[-1] is None
+    b._thread = b._worker = None
+
+
+def test_a_rows_tooltip_shows_when_the_mouse_rests_on_it(interface):
+    window = interface.window
+    interface.open()
+    window.setProperty("sheet", "settings")
+    wait(900)
+    rows = [i for i in window.findChildren(QQuickItem) if i.property("tip")]
+    assert len(rows) == 10
+    (row,) = (r for r in rows if r.property("name") == "Reach")
+    tooltip = window.findChild(QQuickItem, "tooltip")
+    QTest.mouseMove(window, row.mapToScene(QPointF(30, 20)).toPoint())
+    wait(150)
+    assert not tooltip.property("open"), "only when it rests there"
+    wait(700)
+    assert (tooltip.property("open"), tooltip.property("text")) == (True, row.property("tip"))
+    window.setProperty("sheet", "")
+    wait(50)
+    assert not tooltip.property("open")
 
 
 def test_the_edges_follow_the_mode_and_the_capsule_stays_as_long_as_the_camera_runs(interface):
@@ -408,7 +562,10 @@ def test_the_self_test_reports_a_problem_and_ends(app, tmp_path, monkeypatch):
                 showMinimized=lambda: None, resize=lambda *_: None,
             )  # fmt: skip
             signal = SimpleNamespace(emit=lambda: None)
-            self.backend = SimpleNamespace(_set_phase=lambda *_: None, show=lambda _: None, optionsChanged=signal)
+            self.backend = SimpleNamespace(
+                _set_phase=lambda *_: None, show=lambda _: None, optionsChanged=signal,
+                _begin_practice=lambda: None, endPractice=lambda: None,
+            )  # fmt: skip
 
         def close(self) -> None:
             pass

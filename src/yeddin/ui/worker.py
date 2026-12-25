@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from PySide6.QtCore import QObject, Signal, Slot
 from PySide6.QtGui import QImage
 
+from yeddin.application.gesture_control import ControlState, GestureController
+from yeddin.application.practice import PracticeOutput, practice_settings
 from yeddin.application.session import Session, SessionFrame
 from yeddin.bootstrap import build_controller, build_session
 from yeddin.core.settings import Settings
@@ -30,9 +32,17 @@ def to_qimage(rgb: ImageArray) -> QImage:
     return QImage(rgb.data, width, height, rgb.strides[0], QImage.Format.Format_RGB888).copy()
 
 
+def _controller(settings: Settings, practice: PracticeOutput | None) -> GestureController:
+    if practice is None:
+        return build_controller(settings)
+    return build_controller(practice_settings(settings), practice, practice)
+
+
 class TrackingWorker(QObject):
-    """Lives on a ``QThread``. ``stop``, ``frame_consumed`` and the ``set_control…`` methods may be called from any
-    thread; ``finished`` is emitted exactly once.
+    """Lives on a ``QThread``. ``stop``, ``frame_consumed``, ``go_to`` and the ``set_control…`` methods may be called
+    from any thread; ``finished`` is emitted exactly once.
+
+    With ``practice``, what the hand does goes there and not to the computer, also while control is switched off.
 
     Back-pressure: a frame is only sent to the GUI after it called ``frame_consumed()``, so if painting is ever
     slower than the camera, frames are dropped for display. The mouse controller still runs on every frame.
@@ -44,13 +54,14 @@ class TrackingWorker(QObject):
     refused = Signal(object)  # ControlNotAllowedError
     finished = Signal()
 
-    def __init__(self, settings: Settings, control_enabled: bool) -> None:
+    def __init__(self, settings: Settings, control_enabled: bool, practice: PracticeOutput | None = None) -> None:
         super().__init__()
         self._settings = settings
         self._control_enabled = control_enabled
+        self._practice = practice
         self._session: Session | None = None
         self._stop = threading.Event()
-        self._new_control: Settings | None = None
+        self._new_control: tuple[Settings, PracticeOutput | None, ControlState | None] | None = None
         self._gui_ready = threading.Event()
         self._gui_ready.set()
 
@@ -63,26 +74,43 @@ class TrackingWorker(QObject):
     def set_control_enabled(self, enabled: bool) -> None:
         self._control_enabled = enabled
         if (session := self._session) is not None:
-            session.set_control_enabled(enabled)
+            session.set_control_enabled(enabled or self._practice is not None)
 
-    def set_control(self, settings: Settings) -> None:
-        """Use other control settings from the next frame on, without stopping the camera."""
-        self._new_control = settings
+    def set_control(
+        self, settings: Settings, practice: PracticeOutput | None = None, state: ControlState | None = None
+    ) -> None:
+        """Use other control settings from the next frame on, without stopping the camera, and begin in ``state``."""
+        self._new_control = settings, practice, state
+
+    def go_to(self, state: ControlState) -> None:
+        if (session := self._session) is not None:
+            session.go_to(state)
+
+    def _replace_control(self, session: Session) -> None:
+        if (new := self._new_control) is None:
+            return
+        self._new_control = None
+        settings, practice, state = new
+        session.replace_control(_controller(settings, practice))
+        self._practice = practice
+        session.set_control_enabled(self._control_enabled or practice is not None)
+        if state is not None:
+            session.go_to(state)
 
     @Slot()
     def run(self) -> None:
         try:
             self.status_changed.emit("Getting ready")
-            session = build_session(self._settings, progress=self._report_download)
+            practice = self._practice
+            settings = self._settings if practice is None else practice_settings(self._settings)
+            session = build_session(settings, progress=self._report_download, pointer=practice, keys=practice)
             self._session = session  # publish first, then apply: no lost update from set_control_enabled
-            session.set_control_enabled(self._control_enabled)
+            session.set_control_enabled(self._control_enabled or practice is not None)
             self.status_changed.emit("Opening the camera")
             with session:
                 log.info("Tracking from %s", session.source_description)
                 while not self._stop.is_set():
-                    if (new := self._new_control) is not None:
-                        self._new_control = None
-                        session.replace_control(build_controller(new))
+                    self._replace_control(session)
                     frame = session.step()
                     if frame is not None and self._gui_ready.is_set():
                         self._gui_ready.clear()

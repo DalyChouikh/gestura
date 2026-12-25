@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from types import TracebackType
 
 from yeddin.application.engine import FrameResult, TrackingEngine
-from yeddin.application.gesture_control import ControlStatus, GestureController
+from yeddin.application.gesture_control import ControlState, ControlStatus, GestureController
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -17,7 +17,7 @@ class SessionFrame:
 
 class Session:
     """Owns the engine and the gesture controller. Same threading rule as the engine: one thread only, except
-    ``set_control_enabled``, which may be called from any thread."""
+    ``set_control_enabled`` and ``go_to``, which may be called from any thread."""
 
     def __init__(self, engine: TrackingEngine, control: GestureController) -> None:
         self._engine = engine
@@ -29,6 +29,9 @@ class Session:
 
     def set_control_enabled(self, enabled: bool) -> None:
         self._control.set_enabled(enabled)
+
+    def go_to(self, state: ControlState) -> None:
+        self._control.go_to(state)
 
     def replace_control(self, control: GestureController) -> None:
         """Go on with another controller (changed settings), in the mode the user chose: on or off."""

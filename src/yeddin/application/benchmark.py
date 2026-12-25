@@ -37,7 +37,8 @@ def run_benchmark(engine: TrackingEngine, seconds: float, warmup_frames: int = 1
             if result is None:
                 continue
             frames += 1
-            latencies.append(result.tracking.inference_ms)
+            if result.tracking.inference_ms > 0:  # without a hand, the engine doesn't search every picture
+                latencies.append(result.tracking.inference_ms)
             with_hand += bool(result.tracking.hands)
         source = engine.source_description
     lat = np.asarray(latencies or [0.0])

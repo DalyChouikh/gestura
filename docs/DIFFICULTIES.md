@@ -940,3 +940,19 @@ Simulated strokes were also tried (0% found by the first rule, 7-43% by the new 
 **Still to do on the recordings.** `python tools/evaluate_models.py` against `--rule model`: the new rule has to find at least the 395 of 419 cued swipes of the first one without more false ones. Until then `control.swipe_rule: "model"` brings the first rule back.
 
 **Training.** Kaggle's free GPU is enough; a paid cloud would only make the same result arrive sooner. Round 15's 4.5 hours come from small batches (64), 60 epochs, ten networks and `enable_op_determinism`; batches of 512 or more with a falling learning rate and fewer epochs should cut most of it (not measured). What would raise the scores is more people: every recording so far is from the same two.
+
+## 2026-12-25 · Mute, play and pause, without new recordings
+
+**The question.** Mute and play/pause were missing, and every pose the model knows was taken. New poses need recordings from many people. So the poses there are had to do more.
+
+**What other apps do.** A fist is the most common gesture for mute (HandVol, hand-control and others), and an open palm or a tap the most common for play/pause. Sleep has no common gesture. One app uses the "rock" sign, which is an insult around the Mediterranean and hard to make for some hands.
+
+**The fist mutes, the open palm sleeps.** The palm already switched the mode after 1.2 s. Kept up 2 s longer, it now puts Yeddin to sleep. This also makes the most common accident harmless: an open hand resting in view used to end up in the other mode, and now ends asleep.
+
+**The fist has to be still.** The recordings showed 0.63 to 0.68 fists a minute named by mistake and held for 1 s, mostly in hands waved on purpose. Sleeping by accident was easy to miss, the sound going away isn't. The palm switch had the same trouble, and asking for a still hand cut it from 1.97 to 0.25 a minute, so the fist uses the same limit (`switch_max_speed`). **Not measured for the fist**: the recordings aren't on this computer.
+
+**A quick pinch plays or pauses, in swipe mode only.** It counts when it is over within 0.5 s, moves less than 0.2 palm lengths, and the pose model itself names an index pinch in at least half of its pictures, because a pointing hand rests its thumb near the fingertips. It doesn't count right after a swipe, when the hand comes back, nor when it stops a page that is still rolling. Also **not measured on recordings**.
+
+**Slides or videos.** "Flick up or down: Page or Scroll" asked the user how the computer should do something. The setting now asks what they are doing. For slides, all four flicks turn pages, since a sideways flick is what people try first, and a quick pinch does nothing, since people pinch the air while they talk.
+
+**An animation that outlived its item.** Qt warned about "an invalid context" after mode changes. The small hands in the list of gestures moved by an endless animation with a script in it, and Qt kept it running after the list was replaced: one or two more after every change of mode, for as long as the app ran. 1.2.1 has this too. They now move by a timer, which ends with its item.

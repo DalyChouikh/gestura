@@ -1,0 +1,259 @@
+"""The one-minute practice: one gesture after the other, made for real and answered inside the window.
+
+The controller is the real one, with the same models, holds and thresholds as in use, so what works here works
+afterwards. Only its outputs are others (``PracticeOutput``): nothing it does reaches the computer.
+"""
+
+from __future__ import annotations
+
+import math
+from collections import deque
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+
+from yeddin.application.gesture_control import ControlState, ControlStatus
+from yeddin.application.mouse_control import Point
+from yeddin.core.settings import Settings
+from yeddin.domain.gestures import Pose
+from yeddin.domain.hand import Handedness
+from yeddin.domain.ports import MouseButton, SystemKey
+
+PAD_ASPECT = 1.6  # width over height of the surface the cursor moves on
+#: Where the circle appears, and the middle of the button (0..1 on both axes).
+TARGETS: tuple[Point, ...] = ((0.24, 0.32), (0.76, 0.68))
+BUTTON: Point = (0.5, 0.5)
+TARGET_RADIUS = 0.15  # in pad heights
+BUTTON_HALF = (0.22, 0.17)  # 0..1 on both axes
+SCROLL_ENOUGH = 720  # wheel units, either way
+VOLUME_STEP, VOLUME_STEPS = 0.1, 3
+TRACKS = 3
+
+CHEER_S = 1.4  # a gesture that worked is enjoyed for this long before the next one
+STUCK_S = 9.0  # after this long, the step's tip shows
+UNSEEN_S = 2.5
+OTHER_HAND_S = 1.2
+AGAIN_S = 0.6
+
+_NO_HAND = "Raise your hand so that the camera sees it."
+_AGAIN = "Lower your hand, then hold it up again."
+
+
+@dataclass(frozen=True, slots=True)
+class Step:
+    name: str
+    pose: Pose
+    motion: str  # how the drawn hand moves (see ActingHand.qml)
+    words: str
+    tip: str
+    start: ControlState  # the mode it begins in
+    leads_to: ControlState | None = None  # the mode that ends it
+    through: ControlState | None = None  # a mode it may pass on the way
+
+
+_MOUSE, _SWIPE, _ASLEEP = ControlState.MOUSE, ControlState.SWIPE, ControlState.SLEEPING
+STEPS = (
+    Step("wake", Pose.OPEN_PALM, "hold", "Hold up an open hand", "Spread your fingers, palm to the camera.",
+         _ASLEEP, _MOUSE),
+    Step("move", Pose.POINT, "horizontal", "Point, and move into the circle",
+         "Only the index finger up. Move your whole hand.", _MOUSE),
+    Step("click", Pose.PINCH_INDEX, "pinch", "Move to the button and pinch",
+         "Touch your thumb with the tip of your index finger, then let go.", _MOUSE),
+    Step("scroll", Pose.TWO_FINGERS, "vertical", "Two fingers, then move up or down",
+         "Index and middle finger apart, the others closed.", _MOUSE),
+    Step("switch", Pose.OPEN_PALM, "hold", "Hold an open hand to switch mode",
+         "Spread your fingers, and don't move.", _MOUSE, _SWIPE),
+    Step("track", Pose.POINT, "horizontal", "Point, and flick to the right",
+         "Index finger up. Quick and short, like turning a page.", _SWIPE),
+    Step("pause", Pose.PINCH_INDEX, "pinch", "Pinch once, quickly, to pause",
+         "Touch and let go at once, without moving your hand.", _SWIPE),
+    Step("volume", Pose.THUMBS_UP, "", "Thumb up for more volume", "Close your fingers, thumb to the ceiling.", _SWIPE),
+    Step("mute", Pose.FIST, "hold", "Hold a fist to mute", "Close all your fingers, and don't move.", _SWIPE),
+    Step("sleep", Pose.OPEN_PALM, "stay", "Keep an open hand up to sleep",
+         "First it changes the mode. Keep your hand open and still until it sleeps.", _SWIPE, _ASLEEP, _MOUSE),
+    Step("begin", Pose.OPEN_PALM, "hold", "Now for real: hold up an open hand",
+         "From here on, your hand moves the real cursor.", _ASLEEP, _MOUSE),
+)  # fmt: skip
+
+
+def practice_settings(settings: Settings) -> Settings:
+    """The user's own, except that swipes are for videos, which has more to show, and that a hand lowered between two
+    steps doesn't end the mouse mode."""
+    return replace(settings, control=replace(settings.control, swipes_for="videos", sleep_after_s=3600.0))
+
+
+class PracticeOutput:
+    """Takes the place of the system's mouse and keys. It is written on the tracking thread and read on another."""
+
+    aspect = PAD_ASPECT
+
+    def __init__(self) -> None:
+        self.events: deque[tuple[str, object]] = deque()
+
+    def move_to(self, x: float, y: float, velocity: tuple[float, float] = (0.0, 0.0)) -> None:
+        self.events.append(("move", (x, y)))
+
+    def press(self, button: MouseButton) -> None:
+        self.events.append(("press", button))
+
+    def release(self, button: MouseButton) -> None:
+        self.events.append(("release", button))
+
+    def scroll(self, units: int) -> None:
+        self.events.append(("scroll", units))
+
+    def tap(self, key: SystemKey) -> None:
+        self.events.append(("tap", key))
+
+    def close(self) -> None:
+        pass
+
+
+class Practice:
+    """Which step the user is at, and what their hand did to the things on the screen.
+
+    ``go_to`` puts the controller into a mode without a gesture, for a step that was skipped or a mode that was left by
+    accident."""
+
+    def __init__(self, go_to: Callable[[ControlState], None], output: PracticeOutput) -> None:
+        self.output = output
+        self._go_to = go_to
+        self.index = 0
+        self.finished = False
+        self.by_hand = False  # finished with the last gesture, not skipped
+        self.cheering = False
+        self.tip = ""
+        self.other_hand: Handedness | None = None  # the user shows this hand, and Yeddin follows the other one
+        # what the things on the screen show
+        self.cursor: Point = BUTTON
+        self.pressed = False
+        self.target = 0
+        self.scrolled = 0
+        self.track = 0
+        self.playing = True
+        self.volume = 0.4
+        self.muted = False
+        self._settled = False  # the controller is in the step's mode
+        self._since = math.nan  # the step's beginning, then the moment it worked; none before its first picture
+        self._seen_at = 0.0
+        self._other_since: float | None = None
+        self._again_since: float | None = None
+        self._louder = 0
+
+    @property
+    def step(self) -> Step:
+        return STEPS[self.index]
+
+    def skip(self) -> None:
+        self._next()
+
+    def feed(self, now: float, status: ControlStatus, hands: tuple[Handedness, ...], dominant: Handedness) -> None:
+        """One camera picture: the controller's answer to it, and which hands were in it."""
+        if self.finished:
+            return
+        if math.isnan(self._since):
+            self._since = self._seen_at = now
+        worked = self._drain()
+        if self.cheering:
+            if now - self._since >= CHEER_S:
+                self._next()
+            return
+        self._advise(now, status, hands, dominant)
+        step, state = self.step, status.state
+        if not self._settled:
+            if state is not step.start:
+                self._go_to(step.start)
+                return
+            self._settled = True
+        if state is step.leads_to or worked:
+            self.cheering, self._since, self.tip = True, now, ""
+        elif state not in (step.start, step.through):
+            self._settled = False
+
+    # -------------------------------------------------------------------------------------------- internals
+    def _next(self) -> None:
+        if self.index + 1 == len(STEPS):
+            self.finished, self.by_hand = True, self.cheering
+        else:
+            self.index += 1
+        self.cheering = self._settled = False
+        self._since = math.nan
+        self._again_since = None
+        self.tip = ""
+
+    def _advise(self, now: float, status: ControlStatus, hands: tuple[Handedness, ...], dominant: Handedness) -> None:
+        palm = Pose.OPEN_PALM
+        if self.step.pose is palm and status.pose is palm and status.hold_goal is None:
+            # still the hand that ended the step before: it leads nowhere until it is made anew
+            self._again_since = now if self._again_since is None else self._again_since
+        else:
+            self._again_since = None
+        if hands and dominant not in hands:
+            self._other_since = now if self._other_since is None else self._other_since
+            if now - self._other_since > OTHER_HAND_S:
+                self.other_hand = hands[0]
+        elif hands:
+            self._other_since = self.other_hand = None
+        if hands:
+            self._seen_at = now
+        if self.other_hand is not None:
+            self.tip = f"This is your {self.other_hand.value.lower()} hand."
+        elif now - self._seen_at > UNSEEN_S:
+            self.tip = _NO_HAND
+        elif self._again_since is not None and now - self._again_since > AGAIN_S:
+            self.tip = _AGAIN
+        else:
+            self.tip = self.step.tip if now - self._since > STUCK_S else ""
+
+    def _drain(self) -> bool:
+        """Let what the hand did act on the things on the screen. True if it is what the step asks for."""
+        worked = False
+        while self.output.events:
+            kind, what = self.output.events.popleft()
+            did = self._act(kind, what)
+            worked = worked or (did and self._settled and not self.cheering)
+        return worked
+
+    def _act(self, kind: str, what: object) -> bool:
+        name = self.step.name
+        match kind, what:
+            case "move", (float(x), float(y)):
+                self.cursor = (x, y)
+                if name == "move" and self._settled and self._near(TARGETS[self.target]):
+                    if self.target + 1 == len(TARGETS):
+                        return True
+                    self.target += 1
+            case "press", button:
+                self.pressed = True
+                (x, y), (cx, cy), (w, h) = self.cursor, BUTTON, BUTTON_HALF
+                return name == "click" and button is MouseButton.LEFT and abs(x - cx) <= w and abs(y - cy) <= h
+            case "release", _:
+                self.pressed = False
+            case "scroll", int(units):
+                before, self.scrolled = self.scrolled, self.scrolled + units
+                return name == "scroll" and abs(before) < SCROLL_ENOUGH <= abs(self.scrolled)
+            case "tap", SystemKey() as key:
+                return self._tap(name, key)
+        return False
+
+    def _tap(self, name: str, key: SystemKey) -> bool:
+        match key:
+            case SystemKey.NEXT_TRACK | SystemKey.PREVIOUS_TRACK:
+                self.track += 1 if key is SystemKey.NEXT_TRACK else -1
+                return name == "track" and key is SystemKey.NEXT_TRACK
+            case SystemKey.PLAY_PAUSE:
+                self.playing = not self.playing
+                return name == "pause"
+            case SystemKey.VOLUME_UP | SystemKey.VOLUME_DOWN:
+                up = key is SystemKey.VOLUME_UP
+                self.volume = min(max(self.volume + (VOLUME_STEP if up else -VOLUME_STEP), 0.0), 1.0)
+                self.muted = False
+                self._louder += up
+                return name == "volume" and self._louder >= VOLUME_STEPS
+            case SystemKey.MUTE:
+                self.muted = not self.muted
+                return name == "mute"
+        return False
+
+    def _near(self, target: Point) -> bool:
+        dx, dy = (self.cursor[0] - target[0]) * PAD_ASPECT, self.cursor[1] - target[1]
+        return math.hypot(dx, dy) <= TARGET_RADIUS

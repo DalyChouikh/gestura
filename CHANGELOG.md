@@ -2,6 +2,20 @@
 
 What changed in each version, for the people who use Yeddin. The section of a version becomes its release page.
 
+## 1.3.0
+
+**The fist now mutes.** To put Yeddin to sleep, keep your open hand up: after about a second it changes the mode, and two seconds later it sleeps.
+
+- **A one-minute practice.** The first time you press Start, Yeddin goes through the gestures with you, inside its window. The list of gestures has a button to do it again.
+- **Play and pause.** In swipe mode, pinch once, quickly.
+- **Mute.** Hold a fist still for a second, in either mode. The same brings the sound back.
+- **Videos or slides.** Under Swipe mode in the settings, say what your flicks are for. *Videos* is chosen: up or down goes to the next or previous one, sideways changes the track. **If you present, choose *Slides***: every flick then turns one slide, also sideways. This takes the place of the setting "Flick up or down".
+- **Every setting explains itself** when the mouse rests on it.
+- **Send feedback**, at the bottom of the settings, opens a page in your browser where you can write to me.
+- **Easier on the battery.** While no hand is in view, Yeddin looks for one a third as often.
+- **Fixed:** every change of mode left a little work behind that never ended, so Yeddin slowly got heavier the longer it ran.
+- **Free at work too.** Everyone may use Yeddin, companies included. Selling it, or building it into something that is sold, still needs [my permission](https://github.com/DalyChouikh/yeddin#licence).
+
 ## 1.2.1
 
 - **The capsule at the bottom right stays as long as the camera is on.** Until now it made way for Yeddin's own window, and could stay away after that window was closed. It also shows when control is paused.

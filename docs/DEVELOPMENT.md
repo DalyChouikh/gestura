@@ -26,7 +26,8 @@ Settings and logs live in `%LOCALAPPDATA%\Yeddin\`, on a Mac in `~/Library/Appli
 - `drag_start`: how far a pinched hand moves before a click becomes a drag;
 - `precision`: how much the cursor slows down with a slow hand (1 is not at all);
 - `region_*`: the part of the image that stands for the whole screen;
-- `swipe_notches`: how far a flick turns the wheel, when it scrolls instead of turning the page;
+- `swipe_notches`: how far a flick up or down turns the wheel, for the next video;
+- `mute_hold_s`, `sleep_hold_s`: how long the fist is held to mute, and the open hand, after it changed the mode, to sleep;
 - `swipe_rule`: `stroke` (the model and the movement decide together) or `model` (the first rule, the model alone);
 - `hotkey`: the global shortcut.
 
@@ -39,7 +40,7 @@ Dependencies only point inwards, and only `bootstrap.py` knows which concrete ad
 ```
 src/yeddin/
   domain/          Hand model, scale-invariant features, poses, filters, ports. NumPy only.
-  application/     Tracking engine, pinches, scrolling, mouse and gesture control (state machine), swipes, session.
+  application/     Tracking engine, pinches, scrolling, mouse and gesture control (state machine), swipes, practice, session.
   infrastructure/  Adapters: camera, MediaPipe, the trained models in NumPy, each system's mouse and keys, the gliding pointer.
   core/            Settings (typed, validated, saved atomically), paths, logging, performance meters.
   ui/              Qt Quick interface: backend.py and status.py are what the QML in qml/ binds to.
@@ -49,6 +50,8 @@ src/yeddin/
 - **The camera never waits for the window.** Capture and recognition run on their own thread, and send a new frame only once the window has taken the last one.
 - **The cursor doesn't move at the camera's rate.** `SmoothPointer` glides at 144 steps a second towards the hand's last known point, so 30 frames a second don't show as steps.
 - **The application layer has no camera, window or mouse in it.** The tests drive it with drawn hands and fake pointers.
+- **The practice is the real thing with other outputs.** It gives the controller a pointer and keys that write down what they are told (`application/practice.py`), so what works there works afterwards.
+- **Without a hand, it looks less often.** After 2 s, only every third picture is searched, because the search is nearly all of the work (8.6 ms of processor time per picture; everything else takes 1 ms).
 - **Buttons are always released** when control sleeps, is switched off, or tracking stops.
 - **Glass.** `GlassStage` keeps a sharp and a blurred picture of what lies behind; `glass.frag` bends them at the rim by Snell's law. After changing a shader, run `python tools/build_shaders.py` and commit the `.qsb` files.
 - **Qt draws from the main thread** (`ui/app.py`, `prepare`): items painted in Python can deadlock with a render thread.

@@ -40,6 +40,8 @@ KEYEVENTF_KEYUP = 0x0002
 _KEY_CODES = {
     SystemKey.VOLUME_DOWN: 0xAE,
     SystemKey.VOLUME_UP: 0xAF,
+    SystemKey.MUTE: 0xAD,
+    SystemKey.PLAY_PAUSE: 0xB3,
     SystemKey.NEXT_TRACK: 0xB0,
     SystemKey.PREVIOUS_TRACK: 0xB1,
     SystemKey.NEXT_PAGE: 0x22,

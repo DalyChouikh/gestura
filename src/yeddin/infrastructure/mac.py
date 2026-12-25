@@ -68,6 +68,8 @@ _PAGE_KEYS = {SystemKey.PREVIOUS_PAGE: 0x74, SystemKey.NEXT_PAGE: 0x79}
 _MEDIA_KEYS = {
     SystemKey.VOLUME_UP: 0,
     SystemKey.VOLUME_DOWN: 1,
+    SystemKey.MUTE: 7,
+    SystemKey.PLAY_PAUSE: 16,
     SystemKey.NEXT_TRACK: 17,
     SystemKey.PREVIOUS_TRACK: 18,
 }

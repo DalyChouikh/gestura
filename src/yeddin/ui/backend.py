@@ -9,17 +9,19 @@ from dataclasses import replace
 from enum import StrEnum
 from typing import Any
 
-from PySide6.QtCore import Property, QObject, QThread, QTimer, Signal, Slot
-from PySide6.QtGui import QImage
+from PySide6.QtCore import Property, QObject, QSysInfo, QThread, QTimer, QUrl, QUrlQuery, Signal, Slot
+from PySide6.QtGui import QDesktopServices, QImage
 
 from yeddin import __version__
 from yeddin.application.gesture_control import ControlState
 from yeddin.application.mouse_control import region_in_image
+from yeddin.application.practice import PracticeOutput
 from yeddin.core.settings import ControlSettings, Settings
 from yeddin.domain.hand import Hand, Handedness
 from yeddin.domain.ports import ControlNotAllowedError
 from yeddin.ui.camera_access import DENIED, with_camera_access
 from yeddin.ui.gesture_guide import hints
+from yeddin.ui.practice import PracticeModel
 from yeddin.ui.status import StatusModel
 from yeddin.ui.worker import FramePacket, TrackingWorker
 
@@ -29,6 +31,7 @@ STATS_REFRESH_MS = 500
 STOP_TIMEOUT_MS = 3000
 #: The slider "Reach" scales the active region around its centre: a small region crosses the screen with a small move.
 REACH_MIN, REACH_MAX = 0.6, 1.8
+FEEDBACK = "https://github.com/DalyChouikh/yeddin/issues/new"
 _BASE = ControlSettings()
 
 
@@ -58,6 +61,15 @@ def reach_of(control: ControlSettings) -> float:
     return min(max(reach, REACH_MIN), REACH_MAX)
 
 
+def feedback_url() -> QUrl:
+    """A new issue, with what is asked for first already in it. The browser opens it; nothing is sent before the user
+    sends it."""
+    url, query = QUrl(FEEDBACK), QUrlQuery()
+    query.addQueryItem("body", f"\n\n\nYeddin {__version__}, {QSysInfo.prettyProductName()}")
+    url.setQuery(query)
+    return url
+
+
 class Backend(QObject):
     phaseChanged = Signal()
     messageChanged = Signal()
@@ -65,6 +77,7 @@ class Backend(QObject):
     optionsChanged = Signal()
     frameChanged = Signal()
     statsChanged = Signal()
+    practiceChanged = Signal()
     hideAsked = Signal()
     quitAsked = Signal()
     _answered = Signal(bool)  # from the thread that asked for permission
@@ -91,7 +104,8 @@ class Backend(QObject):
         self.image: QImage | None = None
         self.hands: tuple[Hand, ...] = ()
         self.doing = StatusModel(settings.interface.hint_seconds, self)
-        self.doing.natural = settings.control.natural_scroll
+        self._describe(settings.control)
+        self._practice: PracticeModel | None = None
         #: Set by the interface: whether an icon beside the clock can bring the window back, and whether it shows.
         self.has_tray: Callable[[], bool] = lambda: False
         self.shown = True
@@ -110,6 +124,8 @@ class Backend(QObject):
     hotkey = Property(str, lambda self: self._settings.control.hotkey, constant=True)
     status = Property(QObject, lambda self: self.doing, constant=True)
     version = Property(str, lambda _: __version__, constant=True)
+    #: The practice while it runs, else null.
+    practice = Property(QObject, lambda self: self._practice, notify=practiceChanged)
 
     def _get_enabled(self) -> bool:
         return self._enabled
@@ -154,7 +170,7 @@ class Backend(QObject):
             "reach": reach_of(s.control),
             "scroll": s.control.scroll_gain / _BASE.scroll_gain,
             "natural": s.control.natural_scroll,
-            "flickPages": s.control.swipe_sends == "page",
+            "slides": s.control.swipes_for == "slides",
             "overlay": s.interface.screen_overlay,
             "stays": s.interface.stay_when_closed,
             "canStay": self.has_tray(),
@@ -182,8 +198,8 @@ class Backend(QObject):
                 s = replace(s, control=replace(s.control, scroll_gain=round(float(value) * _BASE.scroll_gain)))
             case "natural":
                 s = replace(s, control=replace(s.control, natural_scroll=bool(value)))
-            case "flickPages":
-                s = replace(s, control=replace(s.control, swipe_sends="page" if value else "wheel"))
+            case "slides":
+                s = replace(s, control=replace(s.control, swipes_for="slides" if value else "videos"))
             case "overlay":
                 s = replace(s, interface=replace(s.interface, screen_overlay=bool(value)))
             case "stays":
@@ -205,7 +221,15 @@ class Backend(QObject):
 
     @Slot(str, result="QVariantList")
     def hintsFor(self, mode: str) -> list[dict[str, str]]:
-        return hints(ControlState(mode), natural=self._settings.control.natural_scroll)
+        c = self._settings.control
+        return hints(ControlState(mode), natural=c.natural_scroll, slides=c.swipes_for == "slides")
+
+    def _describe(self, control: ControlSettings) -> None:
+        self.doing.natural, self.doing.slides = control.natural_scroll, control.swipes_for == "slides"
+
+    @Slot()
+    def sendFeedback(self) -> None:
+        QDesktopServices.openUrl(feedback_url())
 
     def _save(self) -> None:
         try:
@@ -222,9 +246,50 @@ class Backend(QObject):
             self._restart = True  # another image: the camera has to be opened again
             self._stop()
         elif self._worker is not None and settings.control != before.control:
-            self._worker.set_control(settings)
-        self.doing.natural = settings.control.natural_scroll
+            self._worker.set_control(settings, self._practice.output if self._practice else None)
+        self._describe(settings.control)
         self.optionsChanged.emit()
+
+    # ----------------------------------------------------------------------------------------- the practice
+    @Slot()
+    def start(self) -> None:
+        """The window's button. The first time, the practice comes with the camera."""
+        if self._thread is None and not self._settings.interface.practised:
+            self._begin_practice()
+        self.toggle()
+
+    @Slot()
+    def practise(self) -> None:
+        if self._practice is not None or self._phase in (Phase.STARTING, Phase.STOPPING):
+            return
+        output = self._begin_practice()
+        if self._worker is not None:
+            self._worker.set_control(self._settings, output)
+        else:
+            self._refusal = None  # nothing here needs the system's permission
+            self.toggle()
+
+    def _begin_practice(self) -> PracticeOutput:
+        self._practice = PracticeModel(self._go_to, self)
+        self._practice.finished.connect(self.endPractice)
+        self.practiceChanged.emit()
+        return self._practice.output
+
+    def _go_to(self, state: ControlState) -> None:
+        if self._worker is not None:
+            self._worker.go_to(state)
+
+    @Slot()
+    def endPractice(self) -> None:
+        """From here on, the hand controls the computer."""
+        if (practice := self._practice) is None:
+            return
+        self._practice = None
+        if self._worker is not None:
+            # The hand that ended it with the gesture for waking up doesn't have to make it again.
+            self._worker.set_control(self._settings, None, ControlState.MOUSE if practice.by_hand else None)
+        self.practiceChanged.emit()
+        practice.deleteLater()
 
     # ------------------------------------------------------------------------------------------- the camera
     @Slot()
@@ -281,7 +346,9 @@ class Backend(QObject):
 
     def _run(self) -> None:
         self._thread = QThread(self)
-        self._worker = TrackingWorker(self._settings, self._enabled)
+        self._worker = TrackingWorker(
+            self._settings, self._enabled, self._practice.output if self._practice is not None else None
+        )
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
         self._worker.frame_ready.connect(self._on_frame)
@@ -311,6 +378,11 @@ class Backend(QObject):
         if self._phase is Phase.STARTING:
             self._set_phase(Phase.LIVE)
         self.doing.show(packet.frame.control)
+        if self._practice is not None:
+            if not self._settings.interface.practised:
+                self._settings = replace(self._settings, interface=replace(self._settings.interface, practised=True))
+                self._save()
+            self._practice.show(frame.tracking, packet.frame.control, self._settings.control.dominant_hand)
         self.frameChanged.emit()
 
     @Slot(str)
@@ -349,7 +421,9 @@ class Backend(QObject):
         if self._restart:
             self._restart = False
             self._start()
-        elif self._phase is not Phase.ERROR:
+            return
+        self.endPractice()
+        if self._phase is not Phase.ERROR:
             self._set_phase(Phase.IDLE)
 
     def close(self) -> bool:

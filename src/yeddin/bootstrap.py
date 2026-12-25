@@ -112,6 +112,12 @@ def build_controller(
     )
 
 
-def build_session(settings: Settings, progress: ProgressCallback | None = None) -> Session:
-    controller = build_controller(settings)  # first: it says at once if the system doesn't let Yeddin move the mouse
+def build_session(
+    settings: Settings,
+    progress: ProgressCallback | None = None,
+    pointer: PointerOutput | None = None,
+    keys: KeyOutput | None = None,
+) -> Session:
+    # first: it says at once if the system doesn't let Yeddin move the mouse
+    controller = build_controller(settings, pointer, keys)
     return Session(build_engine(settings, progress), controller)

@@ -79,7 +79,8 @@ class ControlSettings:
     hotkey: str = "Ctrl+Alt+G"
     wake_hold_s: float = 0.8
     sleep_after_s: float = 2.5
-    sleep_hold_s: float = 1.0  # holding a fist this long puts mouse control to sleep
+    mute_hold_s: float = 0.8  # a fist held still this long switches the sound off, or on again
+    sleep_hold_s: float = 2.0  # an open palm kept up this long after it switched the mode puts Yeddin to sleep
     pinch_on: float = 0.20  # used alone only without a pose model; with one, see yeddin.application.pinch
     pinch_off: float = 0.32  # letting go takes pinch_off - pinch_on more than touching
     click_rollback_s: float = 0.2  # a click lands where the cursor was before the fingers started closing
@@ -102,15 +103,16 @@ class ControlSettings:
     scroll_start_s: float = 0.2  # V sign held this long before its movement scrolls
     scroll_gain: float = 4000.0  # wheel units (120 per notch) per image height of hand movement, V sign
     swipe_rule: str = "stroke"  # "stroke": the movement counts too (yeddin.application.swipes); "model": the first rule
-    #: What an up/down swipe sends. "page": Page Down or Page Up, one slide in any presentation. "wheel": the wheel
-    #: turned by ``swipe_notches``, for feeds that ignore those keys (three notches can be three slides).
-    swipe_sends: str = "page"
+    #: What swipes are for. "videos": up and down turn the wheel by ``swipe_notches`` (many feeds ignore Page Down),
+    #: left and right change track, a quick pinch plays or pauses. "slides": every swipe turns one page with Page Down
+    #: or Page Up, what a presenter's clicker sends; the wheel's three notches can be three slides.
+    swipes_for: str = "videos"
     swipe_notches: int = 3
     natural_scroll: bool = True  # like a phone: the content follows the hand (hand or swipe up = scroll down)
 
     def __post_init__(self) -> None:
         _require(
-            self.wake_hold_s >= 0 and self.sleep_after_s > 0 and self.sleep_hold_s >= 0,
+            min(self.wake_hold_s, self.sleep_hold_s, self.mute_hold_s) >= 0 and self.sleep_after_s > 0,
             "control timings must be positive",
         )
         _require(0 < self.pinch_on < self.pinch_off, "control.pinch_on must be > 0 and < pinch_off")
@@ -127,7 +129,7 @@ class ControlSettings:
             "gesture timings must not be negative (volume_repeat_s and switch_max_speed > 0)",
         )
         _require(self.scroll_gain > 0 and self.swipe_notches > 0, "scroll_gain and swipe_notches must be positive")
-        _require(self.swipe_sends in ("page", "wheel"), 'control.swipe_sends must be "page" or "wheel"')
+        _require(self.swipes_for in ("videos", "slides"), 'control.swipes_for must be "videos" or "slides"')
         _require(self.swipe_rule in ("stroke", "model"), 'control.swipe_rule must be "stroke" or "model"')
 
 
@@ -141,6 +143,7 @@ class InterfaceSettings:
     #: Closing the window leaves Yeddin beside the clock, where there is such a place. Otherwise it quits.
     stay_when_closed: bool = True
     stay_explained: bool = False  # it was said once
+    practised: bool = False  # the practice was shown: it comes by itself only the first time
 
     def __post_init__(self) -> None:
         _require(self.hint_seconds >= 0, "hint_seconds must not be negative")

@@ -25,15 +25,17 @@ One cold evening I wanted to use my computer without taking my hands out from un
 
 | | Your hand | In mouse mode | In swipe mode |
 |:-:|---|---|---|
-| <img src="docs/images/hands/point.png" width="56" alt=""> | **Point** | Moves the cursor | **Flick** up or down: next, previous<br>**Flick** left or right: changes the track |
-| <img src="docs/images/hands/pinch_index.png" width="56" alt=""> | **Pinch** with the index finger | Clicks. Twice for a double click, hold on to drag | Takes hold of the page: pull to scroll, throw to keep it rolling |
+| <img src="docs/images/hands/point.png" width="56" alt=""> | **Point** | Moves the cursor | **Flick** up or down: next, previous video<br>**Flick** left or right: changes the track |
+| <img src="docs/images/hands/pinch_index.png" width="56" alt=""> | **Pinch** with the index finger | Clicks. Twice for a double click, hold on to drag | Quickly: plays or pauses<br>And pull: scrolls. Throw the page to keep it rolling |
 | <img src="docs/images/hands/pinch_middle.png" width="56" alt=""> | **Pinch** with the middle finger | Right-clicks |  |
 | <img src="docs/images/hands/two_fingers.png" width="56" alt=""> | **V sign**, up or down | Scrolls |  |
 | <img src="docs/images/hands/thumbs_up.png" width="56" alt=""> | **Thumb** up or down | Volume | Volume |
-| <img src="docs/images/hands/open_palm.png" width="56" alt=""> | **Open hand**, held | Changes to swipe mode | Changes to mouse mode |
-| <img src="docs/images/hands/fist.png" width="56" alt=""> | **Fist**, held | Sleeps, so you can talk with your hands | Sleeps |
+| <img src="docs/images/hands/open_palm.png" width="56" alt=""> | **Open hand**, held | Changes to swipe mode<br>Kept up: sleeps, so you can talk with your hands | Changes to mouse mode<br>Kept up: sleeps |
+| <img src="docs/images/hands/fist.png" width="56" alt=""> | **Fist**, held | Mutes, or brings the sound back | The same |
 
 Yeddin starts asleep. Holding up an open hand wakes it.
+
+**Presenting, or reading a score?** Choose **Slides** under Swipe mode in the settings. Every flick then turns one page.
 
 ## Who it is for
 
@@ -47,17 +49,19 @@ Yeddin starts asleep. Holding up an open hand wakes it.
 ## Your first minute
 
 1. [Download](https://github.com/DalyChouikh/yeddin/releases/latest) the setup and run it. It needs Windows 10 or 11 and no administrator rights. There is also a zip that runs without installing.
-2. Press **Start**.
-3. Hold up an **open hand** until the ring closes. A green light runs along the edge of your screen.
+2. Press **Start**. A short practice goes through the gestures, inside Yeddin's window. Until it is over, nothing else moves.
+3. Hold up an **open hand** until the ring closes. A green light runs along the edge of your screen: now it's for real.
 4. **Point**, and move your whole hand.
 
-The app isn't signed with a paid certificate, so Windows may say *Windows protected your PC*. Choose **More info**, then **Run anyway**. To check first that the file was built by this repository, run `gh attestation verify Yeddin-1.2.0-setup.exe --repo DalyChouikh/yeddin`.
+To practise again, press **Practice** in the list of gestures.
+
+The app isn't signed with a paid certificate, so Windows may say *Windows protected your PC*. Choose **More info**, then **Run anyway**. To check first that the file was built by this repository, run `gh attestation verify Yeddin-1.3.0-setup.exe --repo DalyChouikh/yeddin`.
 
 **Ctrl+Alt+G** switches control off and on from any app. **Closing the window** leaves Yeddin running beside the clock: click its icon to open it, right-click it to quit. If you'd rather have the X quit, choose that in the settings, under Close button.
 
 **It works best** with light on your hand rather than behind it, and your whole hand in the picture. Sitting far from the camera? Raise **Zoom** in the settings. Does your arm get tired? Lower **Reach**, and smaller movements will cross the screen.
 
-| ![The start screen: a hand of glass over the ridges of a palm print](docs/images/start.jpg) | ![The camera view with the list of gestures open](docs/images/live4.jpg) |
+| ![The start screen: a hand of glass over the ridges of a palm print](docs/images/start.jpg) | ![The practice: two fingers move up, and a page inside the window scrolls](docs/images/practice.jpg) |
 |---|---|
 
 ## Linux and macOS
@@ -88,7 +92,7 @@ On Linux, Ctrl+Alt+G works on X11 only, and where the desktop has no place for t
 
 ## Private by design
 
-The camera's picture is read in memory and thrown away. Nothing is recorded, nothing is uploaded, there is no account, and the app never uses the internet. Until 1.1.0, Google's MediaPipe inside it reported to Google that it had been used, without any picture; since 1.1.1 it can't. More in the [privacy page](docs/PRIVACY.md).
+The camera's picture is read in memory and thrown away. Nothing is recorded, nothing is uploaded, there is no account, and the app never uses the internet: even **Send feedback** in the settings only opens a page in your browser. Until 1.1.0, Google's MediaPipe inside it reported to Google that it had been used, without any picture; since 1.1.1 it can't. More in the [privacy page](docs/PRIVACY.md).
 
 ## How well it works
 
@@ -111,9 +115,9 @@ Every decision came from a measurement, including the ones that failed: read the
 
 ## Licence
 
-Yeddin is free for every noncommercial use: at home, for hobby and study, and in schools, charities and public institutions. You may also read the code, change it and pass it on for such uses. The [PolyForm Noncommercial License](LICENSE.md) says so in full, and it covers every version so far.
+Using Yeddin is free for everyone, at home and at work. You may also read the code, change it and pass it on for any noncommercial use.
 
-For work in a company, or in a product you sell, [ask me first](https://github.com/DalyChouikh/yeddin/issues). If you send me a change to the code, you agree that I may also offer it under other terms.
+To sell Yeddin, or to put it or its code into something people pay for, [ask me first](https://github.com/DalyChouikh/yeddin/issues). The [licence](LICENSE.md) says all this in full, and it covers every version so far. If you send me a change to the code, you agree that I may also offer it under other terms.
 
 ## Made by
 

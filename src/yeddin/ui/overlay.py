@@ -141,7 +141,7 @@ class Overlay(QObject):
         island.setFlags(_FLAGS)
         island.visibleChanged.connect(lambda shown: _float(island) if shown else None)
         for signal in (
-            backend.phaseChanged, backend.optionsChanged,
+            backend.phaseChanged, backend.optionsChanged, backend.practiceChanged,
             island.edgeChanged, island.edgeOpacityChanged,  # type: ignore[attr-defined]
         ):  # fmt: skip
             signal.connect(self._refresh)
@@ -157,7 +157,8 @@ class Overlay(QObject):
 
     @Slot()
     def _refresh(self) -> None:
-        on = self._backend.settings.interface.screen_overlay and self._backend.live
+        practising = self._backend.practice is not None  # only inside the window
+        on = self._backend.settings.interface.screen_overlay and self._backend.live and not practising
         self._island.setProperty("wanted", on)
         opacity = float(self._island.property("edgeOpacity"))
         if on and opacity > 0.01:

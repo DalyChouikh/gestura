@@ -13,7 +13,7 @@ Window {
     Behavior on edgeOpacity { NumberAnimation { duration: 280 } }
 
     width: 392
-    height: 470
+    height: 490
     color: "transparent"
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint
     visible: body.opacity > 0

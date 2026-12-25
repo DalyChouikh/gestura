@@ -21,6 +21,8 @@ Window {
     // The picture reaches under the title bar.
     flags: Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint
     // Handled here because Python can't: Qt's close event doesn't exist there.
+    // Hidden, the practice would go on unseen, and the hand would do nothing.
+    onVisibilityChanged: if (root.visibility === Window.Hidden || root.visibility === Window.Minimized) root.app.endPractice()
     onClosing: close => { close.accepted = root.app.windowClosing() }
 
     GlassStage {
@@ -158,7 +160,9 @@ Window {
     Glass {
         id: dock
         stage: stage
-        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 26 }
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: practice.open ? -100 : 26 }
+        Behavior on anchors.bottomMargin { SpringAnimation { spring: 2.6; damping: 0.34 } }
+        enabled: !practice.open
         height: 64
         width: buttons.width + 20
         Row {
@@ -179,7 +183,7 @@ Window {
                 Behavior on scale { SpringAnimation { spring: 6; damping: 0.32; epsilon: 0.002 } }
                 Icon { x: power.running ? (power.width - width) / 2 : 16; anchors.verticalCenter: parent.verticalCenter; name: power.running ? "stop" : "play"; color: power.running ? Theme.ink : "#101214" }
                 Label { id: startWords; x: 45; anchors.verticalCenter: parent.verticalCenter; text: root.app.phase !== "error" ? "Start" : root.app.canAsk ? "Allow" : "Try again"; size: 16; weight: Font.DemiBold; color: "#101214"; opacity: power.running ? 0 : 1; Behavior on opacity { NumberAnimation { duration: 140 } } }
-                Press { id: powerPress; name: power.running ? "Stop" : "Start"; onClicked: root.app.toggle() }
+                Press { id: powerPress; name: power.running ? "Stop" : "Start"; onClicked: root.app.start() }
             }
             Item {
                 visible: width > 1
@@ -208,9 +212,11 @@ Window {
     }
 
     GuideSheet { stage: stage; app: root.app; status: root.status; origin: guideButton; open: root.sheet === "guide"; onClosed: root.sheet = "" }
+    Practice { id: practice; anchors.fill: parent; stage: stage; app: root.app; onOpenChanged: if (open) root.sheet = "" }
     SettingsSheet { id: settings; stage: stage; app: root.app; origin: settingsButton; open: root.sheet === "settings"; onClosed: root.sheet = "" }
+    Tooltip { stage: stage; row: settings.pointedAt }
 
     TitleBar { anchors { left: parent.left; right: parent.right; top: parent.top } height: root.titleHeight; host: root }
 
-    Shortcut { sequences: ["Ctrl+Return"]; onActivated: root.app.toggle() }
+    Shortcut { sequences: ["Ctrl+Return"]; onActivated: root.app.start() }
 }

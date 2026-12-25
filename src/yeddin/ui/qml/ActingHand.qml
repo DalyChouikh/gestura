@@ -8,6 +8,7 @@ Item {
     property bool acting: false
     property color color: Theme.ink
     readonly property real travel: height * 0.16
+    onPoseChanged: glyph.pose = pose     // acting has set it, which ended its binding
 
     Hand {
         id: glyph
@@ -20,16 +21,18 @@ Item {
         transformOrigin: Item.Bottom
         Behavior on x { SpringAnimation { spring: 4; damping: 0.45 } }
         Behavior on y { SpringAnimation { spring: 4; damping: 0.45 } }
+        Behavior on opacity { NumberAnimation { duration: 460; easing.type: Easing.InOutQuad } }
     }
 
-    SequentialAnimation {
+    // A timer, because an endless animation with a script in it outlives its item, one more after every mode change.
+    Timer {
+        property int way: -1
+        interval: way < 0 && root.motion === "hold" ? 1500 : 620     // mostly the pose itself
+        repeat: true
+        triggeredOnStart: true
         running: root.acting && root.motion !== ""
-        loops: Animation.Infinite
-        onStopped: { glyph.x = 0; glyph.y = 0; glyph.rotation = 0; glyph.scale = 1; glyph.pose = root.pose }
-        ScriptAction { script: root.act(1) }
-        PauseAnimation { duration: 620 }
-        ScriptAction { script: root.act(-1) }
-        PauseAnimation { duration: 620 }
+        onTriggered: { way = -way; root.act(way) }
+        onRunningChanged: if (!running) { way = -1; glyph.x = 0; glyph.y = 0; glyph.opacity = 1; glyph.pose = root.pose }
     }
     Behavior on scale { NumberAnimation { duration: 200 } }
 
@@ -39,5 +42,6 @@ Item {
         else if (motion === "horizontal") glyph.x = way * travel
         else if (motion === "tilt") glyph.pose = way > 0 ? "thumbs_up" : "thumbs_down"
         else if (motion === "hold") glyph.pose = way > 0 ? "relaxed" : pose
+        else if (motion === "stay") glyph.opacity = way > 0 ? 0.35 : 1
     }
 }

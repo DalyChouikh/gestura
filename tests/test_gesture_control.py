@@ -42,18 +42,15 @@ class ScriptedSwipes:
 
 
 class Rig:
-    def __init__(self, **settings):
-        self.pointer, self.keys, self.poses, self.swipes = (
-            RecordingPointer(),
-            RecordingKeys(),
-            ScriptedPoses(),
-            ScriptedSwipes(),
-        )
+    def __init__(self, *, pointer=None, keys=None, **settings):
+        self.pointer, self.keys = pointer or RecordingPointer(), keys or RecordingKeys()
+        self.poses, self.swipes = ScriptedPoses(), ScriptedSwipes()
         defaults = {
             "enabled_on_start": True,
             "wake_hold_s": 0.5,
             "switch_hold_s": 0.5,
-            "sleep_hold_s": 0.5,
+            "mute_hold_s": 0.5,
+            "sleep_hold_s": 1.0,
             "sleep_after_s": 1.0,
         }
         self.ctrl = GestureController(
@@ -73,7 +70,11 @@ class Rig:
             self.y += dy / frames
             hands = (make_hand(extended=POINT, pinch=pinch, image_xy=(self.x, self.y)),) if hand else ()
             status = self.ctrl.update(TrackingResult(self.t_ms, hands, 5.0))
+            self.after(status)
         return status
+
+    def after(self, status):
+        """Called with every frame's status, for those who follow along."""
 
     def gone(self, seconds):
         return self.hold(Pose.NONE, seconds, hand=False)
@@ -119,14 +120,106 @@ def test_switching_needs_a_still_palm_and_a_longer_hold_than_waking():
     assert rig.hold(Pose.OPEN_PALM, 0.6).state is ControlState.SWIPE
 
 
-def test_a_fist_puts_either_mode_to_sleep():
+def test_an_open_palm_kept_up_after_the_switch_puts_either_mode_to_sleep():
+    for enter, other in (("to_mouse", ControlState.SWIPE), ("to_swipe", ControlState.MOUSE)):
+        rig = Rig()
+        getattr(rig, enter)()
+        assert rig.hold(Pose.OPEN_PALM, 0.6).state is other
+        status = rig.hold(Pose.OPEN_PALM, 0.3)
+        assert (status.state, status.hold_progress) == (other, 0.0), "nothing to see yet: this is only a switch"
+        status = rig.hold(Pose.OPEN_PALM, 0.4)
+        assert (status.hold_goal, 0 < status.hold_progress < 1) == (ControlState.SLEEPING, True)
+        assert rig.hold(Pose.OPEN_PALM, 0.3).state is ControlState.SLEEPING
+        assert rig.hold(Pose.OPEN_PALM, 2.0).state is ControlState.SLEEPING, "the same palm doesn't wake it again"
+        rig.hold(Pose.POINT, 0.3)
+        assert rig.hold(Pose.OPEN_PALM, 0.6).state is ControlState.MOUSE
+
+
+def test_the_palm_that_wakes_does_not_go_on_to_sleep():
+    rig = Rig()
+    assert rig.hold(Pose.OPEN_PALM, 5.0).state is ControlState.MOUSE
+
+
+def test_a_fist_held_still_mutes_once_in_both_modes():
+    for enter in ("to_mouse", "to_swipe"):
+        rig = Rig()
+        getattr(rig, enter)()
+        status = rig.hold(Pose.FIST, 0.3)
+        assert status.hold_goal is SystemKey.MUTE
+        assert rig.keys.taps == []
+        assert rig.hold(Pose.FIST, 0.3).action == "Mute"
+        rig.hold(Pose.FIST, 2.0)
+        assert rig.keys.taps == [SystemKey.MUTE], "once, however long it is held"
+        rig.hold(Pose.POINT, 0.3)
+        rig.hold(Pose.FIST, 0.6)
+        assert rig.keys.taps == [SystemKey.MUTE] * 2, "and the next fist brings the sound back"
+
+
+def test_a_fist_that_moves_does_not_mute():
     rig = Rig()
     rig.to_mouse()
-    assert rig.hold(Pose.FIST, 0.6).state is ControlState.SLEEPING
+    for _ in range(4):
+        rig.hold(Pose.FIST, 0.5, dy=0.06)
+        rig.hold(Pose.FIST, 0.5, dy=-0.06)
+    assert rig.keys.taps == []
+    rig.hold(Pose.FIST, 1.0)
+    assert rig.keys.taps == [SystemKey.MUTE]
+
+
+def test_asleep_a_fist_does_nothing():
+    rig = Rig()
+    assert rig.hold(Pose.FIST, 2.0).state is ControlState.SLEEPING
+    assert rig.keys.taps == []
+
+
+def test_a_quick_pinch_in_swipe_mode_plays_or_pauses():
+    rig = Rig()
     rig.to_swipe()
-    status = rig.hold(Pose.FIST, 0.3)
-    assert (status.state, status.hold_goal) == (ControlState.SWIPE, ControlState.SLEEPING)
-    assert rig.hold(Pose.FIST, 0.3).state is ControlState.SLEEPING
+    rig.hold(Pose.PINCH_INDEX, 0.2, pinch="index")
+    assert rig.keys.taps == [], "it may still become a pull"
+    assert rig.hold(Pose.POINT, 0.2).action == "Play, pause"
+    assert rig.keys.taps == [SystemKey.PLAY_PAUSE]
+    assert rig.scrolls() == []
+
+
+def test_what_is_not_a_quick_pinch():
+    def taps(prepare=lambda rig: None, *, pose=Pose.PINCH_INDEX, seconds=0.2, dx=0.0, hand_leaves=False, **settings):
+        rig = Rig(**settings)
+        rig.to_swipe()
+        prepare(rig)
+        before = len(rig.keys.taps)
+        rig.hold(pose, seconds, pinch="index", dx=dx)
+        if hand_leaves:
+            rig.gone(0.2)
+        rig.hold(Pose.POINT, 0.3)
+        return rig.keys.taps[before:]
+
+    def swiped(rig):
+        rig.swipes.queue.append(Recognition("swipe_up", 0.99))
+        rig.hold(Pose.POINT, 0.1)
+
+    def page_runs(rig):
+        rig.hold(Pose.PINCH_INDEX, 0.4, dy=-0.25, pinch="index")
+        rig.hold(Pose.POINT, 0.1)
+
+    assert taps() == [SystemKey.PLAY_PAUSE]
+    assert taps(seconds=0.8) == [], "held"
+    assert taps(dx=0.06) == [], "moved"
+    assert taps(seconds=0.033) == [], "one frame"
+    assert taps(pose=Pose.POINT) == [], "the thumb rests near the index, and the model says it points"
+    assert taps(hand_leaves=True) == [], "the hand left while pinching"
+    assert taps(swiped) == [], "the hand comes back after a swipe"
+    assert taps(page_runs) == [], "it stops the page, as a finger does"
+    assert taps(swipes_for="slides") == [], "people pinch the air while they talk"
+
+
+def test_going_to_a_mode_without_a_gesture():
+    rig = Rig()
+    rig.ctrl.go_to(ControlState.SWIPE)
+    assert rig.hold(Pose.POINT, 0.1).state is ControlState.SWIPE
+    rig.hold(Pose.OPEN_PALM, 0.3)
+    rig.ctrl.go_to(ControlState.MOUSE)
+    assert rig.hold(Pose.OPEN_PALM, 1.0).state is ControlState.MOUSE, "a palm that was up already doesn't count"
 
 
 def test_one_odd_frame_does_not_break_a_hold():
@@ -161,18 +254,32 @@ def test_swipes_act_only_in_swipe_mode_like_a_phone():
     for label in ("swipe_up", "swipe_down", "swipe_left", "swipe_right"):
         rig.swipes.queue.append(Recognition(label, 0.99))
         status = rig.hold(Pose.POINT, 0.1)
-    assert rig.scrolls() == []  # one key, so one slide
-    assert rig.keys.taps == [  # swipe up = next, as on a phone
-        SystemKey.NEXT_PAGE, SystemKey.PREVIOUS_PAGE, SystemKey.PREVIOUS_TRACK, SystemKey.NEXT_TRACK,
-    ]  # fmt: skip
+    assert rig.scrolls() == [-3 * NOTCH, 3 * NOTCH]  # swipe up = next, as on a phone
+    assert rig.keys.taps == [SystemKey.PREVIOUS_TRACK, SystemKey.NEXT_TRACK]
     assert status.action == "Next track"
 
-    scroll_bar = Rig(natural_scroll=False, swipe_sends="wheel", swipe_notches=1)
+    scroll_bar = Rig(natural_scroll=False, swipe_notches=1)
     scroll_bar.to_swipe()
     scroll_bar.swipes.queue.append(Recognition("swipe_up", 0.99))
     scroll_bar.hold(Pose.POINT, 0.1)
     assert scroll_bar.scrolls() == [NOTCH]
     assert scroll_bar.keys.taps == []
+
+
+def test_with_slides_every_swipe_turns_one_page():
+    rig = Rig(swipes_for="slides")
+    rig.to_swipe()
+    for label in ("swipe_up", "swipe_down", "swipe_left", "swipe_right"):
+        rig.swipes.queue.append(Recognition(label, 0.99))
+        status = rig.hold(Pose.POINT, 0.1)
+    assert rig.scrolls() == []  # one key, so one slide
+    assert rig.keys.taps == [
+        SystemKey.NEXT_PAGE, SystemKey.PREVIOUS_PAGE, SystemKey.PREVIOUS_PAGE, SystemKey.NEXT_PAGE,
+    ]  # fmt: skip
+    assert status.action == "Next"
+    rig.hold(Pose.PINCH_INDEX, 0.4, dx=0.15, dy=0.02, pinch="index")
+    rig.hold(Pose.POINT, 0.2)
+    assert rig.keys.taps[4:] == [SystemKey.NEXT_PAGE]
 
 
 def test_thumbs_change_the_volume_while_held_in_both_modes():
@@ -220,7 +327,7 @@ def test_the_cursor_goes_on_from_where_it_was_after_a_scroll():
 
 
 def test_in_swipe_mode_a_pinch_drags_the_page_and_swipes_wait():
-    rig = Rig(scroll_gain=1000.0)
+    rig = Rig(scroll_gain=1000.0, swipes_for="slides")
     rig.to_swipe()
     rig.hold(Pose.PINCH_INDEX, 0.2, pinch="index")
     rig.swipes.queue.append(Recognition("swipe_up", 0.99))  # the same movement also looks like a swipe

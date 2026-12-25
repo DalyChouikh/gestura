@@ -11,7 +11,7 @@ from yeddin.application.mouse_control import (
 from yeddin.core.settings import ControlSettings
 from yeddin.domain.gestures import RulePoseClassifier
 from yeddin.domain.hand import Handedness, TrackingResult
-from yeddin.domain.ports import MouseButton
+from yeddin.domain.ports import MouseButton, SystemKey
 
 FPS = 30
 
@@ -282,26 +282,28 @@ def test_invalid_rollback_is_rejected():
         ControlSettings(click_rollback_s=-1)
 
 
-def test_holding_a_fist_puts_control_to_sleep():
-    h = Harness(sleep_hold_s=1.0)
+def test_holding_a_fist_mutes():
+    h = Harness(mute_hold_s=1.0)
     h.wake()
-    status = h.feed(make_hand(extended=FIST), seconds=0.5)
-    assert status.state is ControlState.MOUSE
+    status = h.feed(make_hand(extended=FIST), seconds=0.6)
+    assert h.keys.taps == []
     assert 0.3 < status.hold_progress < 0.7
-    assert h.feed(make_hand(extended=FIST), seconds=0.6).state is ControlState.SLEEPING
+    assert h.feed(make_hand(extended=FIST), seconds=0.6).state is ControlState.MOUSE
+    assert h.keys.taps == [SystemKey.MUTE]
 
 
-def test_a_short_fist_does_not_sleep_and_resets():
-    h = Harness(sleep_hold_s=1.0)
+def test_a_short_fist_does_not_mute_and_resets():
+    h = Harness(mute_hold_s=1.0)
     h.wake()
     h.feed(make_hand(extended=FIST), seconds=0.6)
     assert h.feed(make_hand(extended=POINT), seconds=0.2).hold_progress == 0
-    assert h.feed(make_hand(extended=FIST), seconds=0.6).state is ControlState.MOUSE
+    h.feed(make_hand(extended=FIST), seconds=0.6)
+    assert h.keys.taps == []
 
 
 def test_fist_never_clicks_and_freezes_the_cursor():
     """A fist folds the thumb onto the index: it must not be taken for a pinch."""
-    h = Harness(sleep_hold_s=5.0)
+    h = Harness(mute_hold_s=5.0)
     h.wake()
     h.feed(make_hand(extended=POINT), seconds=0.5)
     before = len(h.pointer.events)
@@ -311,7 +313,7 @@ def test_fist_never_clicks_and_freezes_the_cursor():
 
 
 def test_after_a_fist_a_click_needs_the_fingers_to_open_first():
-    h = Harness(sleep_hold_s=5.0)
+    h = Harness(mute_hold_s=5.0)
     h.wake()
     h.feed(make_hand(extended=FIST, pinch="index"), seconds=0.3)
     h.feed(make_hand(extended=POINT, pinch="index"), seconds=0.3)  # hand opens, thumb still on the index
@@ -322,7 +324,7 @@ def test_after_a_fist_a_click_needs_the_fingers_to_open_first():
 
 
 def test_fist_releases_a_drag():
-    h = Harness(sleep_hold_s=5.0)
+    h = Harness(mute_hold_s=5.0)
     h.wake()
     h.feed(make_hand(extended=POINT, pinch="index"), seconds=0.3)
     h.feed(make_hand(extended=FIST), seconds=0.2)  # a fist once it is held (hold_grace_s), not one odd frame

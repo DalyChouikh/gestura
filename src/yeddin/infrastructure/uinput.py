@@ -50,6 +50,8 @@ _BUTTONS = {MouseButton.LEFT: 0x110, MouseButton.RIGHT: 0x111}
 _KEYS = {
     SystemKey.VOLUME_DOWN: 114,
     SystemKey.VOLUME_UP: 115,
+    SystemKey.MUTE: 113,
+    SystemKey.PLAY_PAUSE: 164,
     SystemKey.NEXT_TRACK: 163,
     SystemKey.PREVIOUS_TRACK: 165,
     SystemKey.PREVIOUS_PAGE: 104,

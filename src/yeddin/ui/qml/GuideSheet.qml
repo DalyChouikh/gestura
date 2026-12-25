@@ -5,9 +5,9 @@ Sheet {
     required property var app
     required property var status
     property string mode: "mouse"
-    readonly property var rows: { app.options.natural; return app.hintsFor(mode) }
+    readonly property var rows: { app.options; return app.hintsFor(mode) }
     sheetWidth: 384
-    sheetHeight: 74 + rows.length * 52 + 12
+    sheetHeight: 74 + rows.length * 52 + 62
     Behavior on sheetHeight { SpringAnimation { spring: 4; damping: 0.42 } }
     onOpenChanged: if (open) mode = status.mode === "swipe" ? "swipe" : "mouse"
     Connections {
@@ -23,8 +23,15 @@ Sheet {
         current: sheet.mode === "swipe" ? 1 : 0
         onChosen: index => sheet.mode = index ? "swipe" : "mouse"
     }
+    Pill {
+        id: practise
+        anchors { bottom: parent.bottom; bottomMargin: 14; horizontalCenter: parent.horizontalCenter }
+        width: tabs.width
+        text: "Practice"
+        onClicked: { sheet.closed(); sheet.app.practise() }
+    }
     Flickable {
-        anchors { top: tabs.bottom; topMargin: 14; left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 10; rightMargin: 10; bottomMargin: 12 }
+        anchors { top: tabs.bottom; topMargin: 14; left: parent.left; right: parent.right; bottom: practise.top; leftMargin: 10; rightMargin: 10; bottomMargin: 8 }
         contentHeight: list.height
         interactive: contentHeight > height
         clip: true

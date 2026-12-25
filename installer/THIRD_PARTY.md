@@ -1,6 +1,6 @@
 # What Yeddin is built on
 
-Yeddin itself is under the PolyForm Noncommercial License 1.0.0. These parts keep their own licences:
+Yeddin itself is free to use for everyone, and under the PolyForm Noncommercial License 1.0.0 for everything else (`Yeddin.md`). These parts keep their own licences:
 
 | Part | Used for | Licence |
 |---|---|---|

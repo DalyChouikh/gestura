@@ -117,6 +117,8 @@ class PointerOutput(Protocol):
 class SystemKey(StrEnum):
     VOLUME_UP = "volume_up"
     VOLUME_DOWN = "volume_down"
+    MUTE = "mute"  # the sound, off or on again
+    PLAY_PAUSE = "play_pause"
     NEXT_TRACK = "next_track"
     PREVIOUS_TRACK = "previous_track"
     NEXT_PAGE = "next_page"

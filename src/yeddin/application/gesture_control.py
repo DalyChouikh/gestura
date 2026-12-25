@@ -7,11 +7,19 @@ States
   Holding an open palm still for ``switch_hold_s`` goes to swipe mode. The hand gone for ``sleep_after_s`` puts
   Yeddin to sleep.
 - SWIPE: the cursor stays where it is. Pinching takes hold of the page, as a finger on a phone: it follows the hand,
-  a flick keeps it going, and a pinch flicked sideways changes track. A swipe made pointing turns the page (up/down:
-  Page Down and Page Up, what a presenter's clicker sends; or ``swipe_notches`` wheel notches) or changes track
-  (left/right). Holding an open palm still goes back to mouse mode.
+  a flick keeps it going, and a pinch flicked sideways changes track. A swipe made pointing goes to the next or the
+  previous video (up/down: ``swipe_notches`` wheel notches) or track (left/right), and a quick pinch in one place plays
+  or pauses. With ``swipes_for`` "slides", every swipe turns one page instead (Page Down and Page Up, what a presenter's
+  clicker sends) and a quick pinch does nothing: people pinch the air while they talk. Holding an open palm still goes
+  back to mouse mode.
   The hand leaving the image doesn't put it to sleep: watching reels, the hand rests between swipes.
-In both modes, thumbs up or down held changes the volume, and a fist held for ``sleep_hold_s`` puts Yeddin to sleep.
+In both modes, thumbs up or down held changes the volume, a fist held still for ``mute_hold_s`` switches the sound off
+or on again, and an open palm kept up for ``sleep_hold_s`` after it switched the mode puts Yeddin to sleep.
+
+Why the fist mutes and the open palm sleeps (2026-12-25; until then the fist slept): a fist is what most of the other
+apps use to mute. An open hand resting in view was the most common accident, and now the worst it does is to put Yeddin
+to sleep. A fist named by mistake was held for 1 s about 0.65 times a minute in the recordings, mostly in hands waved on
+purpose, so it has to be still as well.
 
 Why two modes: moving the cursor quickly across the screen is the same movement as a swipe. During mouse use, the
 swipe detector found 2 swipes nobody made in 2.8 minutes (docs/DIFFICULTIES.md), so swipes only act in swipe mode.
@@ -22,8 +30,8 @@ open. It is how headsets scroll, and it needs no swipe model.
 
 Holds: the pose model names the right pose in about 97% of the frames, so a strict 0.8 s hold (about 24 frames)
 would often be broken by one wrong frame. A held pose survives other poses for up to ``hold_grace_s``, and a
-single frame named a still pose (a fist, a V sign…) only pauses the cursor. After a hold changes the mode, the pose
-must end before it counts again.
+single frame named a still pose (a fist, a V sign…) only pauses the cursor. After a hold did what it does, the pose must
+end before it counts again; only the palm that switched the mode goes on, towards sleep.
 
 Switching between mouse and swipe mode: an open hand is the most natural resting and moving pose, and with a 0.8 s
 hold the training recordings switched by accident 2 times a minute (5 a minute while people moved their hands
@@ -60,6 +68,12 @@ _AFTER_TOUCH_S = 0.8
 #: A pinch flicked sideways: at least this far (palm lengths), and this much more sideways than up or down.
 _FLICK_TRAVEL, _FLICK_SIDEWAYS = 0.6, 1.5
 _TOUCH_SLOP = 0.12  # palm lengths a pinch moves before the page follows, so a sideways flick doesn't scroll
+#: A quick pinch: at most this long, hardly moving (palm lengths), and named an index pinch by the model in at least two
+#: frames and half of them (a pointing hand rests its thumb near the fingertips). Not right after a swipe, when the hand
+#: comes back.
+_TAP_S, _TAP_TRAVEL, _TAP_SURE = 0.5, 0.2, 0.5
+_TAP_AFTER_SWIPE_S = 0.6
+_STAYING_S = 0.6  # a palm kept up this long after a switch: from here on, the interface shows it leads to sleep
 _SPEED_WINDOW_S = 0.3
 _SPEED_MIN_FRAMES = 4  # fewer frames in the window: speed unknown, so not still
 
@@ -77,8 +91,8 @@ class ControlStatus:
 
     state: ControlState
     pose: Pose = Pose.NONE  # the held pose
-    hold_progress: float = 0.0  # 0..1 while a pose that changes the mode is held
-    hold_goal: ControlState | None = None  # what that hold leads to
+    hold_progress: float = 0.0  # 0..1 while a pose that has to be held is held
+    hold_goal: ControlState | SystemKey | None = None  # what that hold leads to
     features: HandFeatures | None = None
     anchor: Point | None = None  # in image coordinates (what the preview shows)
     cursor: Point | None = None  # normalised desktop coordinates, in mouse mode
@@ -103,9 +117,12 @@ _PALM_GOAL = {
     ControlState.SWIPE: ControlState.MOUSE,
 }
 _TRACKS = {"swipe_left": SystemKey.PREVIOUS_TRACK, "swipe_right": SystemKey.NEXT_TRACK}
+_PAGES = {"swipe_left": SystemKey.PREVIOUS_PAGE, "swipe_right": SystemKey.NEXT_PAGE}
 _ACTION_NAMES = {
     SystemKey.VOLUME_UP: "Volume up",
     SystemKey.VOLUME_DOWN: "Volume down",
+    SystemKey.MUTE: "Mute",
+    SystemKey.PLAY_PAUSE: "Play, pause",
     SystemKey.NEXT_TRACK: "Next track",
     SystemKey.PREVIOUS_TRACK: "Previous track",
     SystemKey.NEXT_PAGE: "Next",
@@ -127,6 +144,7 @@ class _Hold:
         self._seen = -math.inf
         self._next: tuple[Pose, float] | None = None  # another pose named since then, and since when
         self.used = False
+        self.switched_at: float | None = None  # when this hold switched between the mouse and swipe mode
 
     def update(self, now: float, pose: Pose) -> None:
         if pose is self.pose:
@@ -136,6 +154,7 @@ class _Hold:
             self._next = (pose, now)
         if now - self._seen > self._grace_s:
             (self.pose, self.since), self._seen, self._next, self.used = self._next, now, None, False
+            self.switched_at = None
 
     def seconds(self, now: float) -> float:
         return now - self.since
@@ -148,10 +167,24 @@ class _Touch:
     start: Point
     palm: float
     now: Point
+    began: float
+    caught: bool  # it stopped a page that was still scrolling, as a finger does
     scrolling: bool = False
+    farthest: float = 0.0  # from the start, in palm lengths
+    frames: int = 0
+    sure: int = 0  # frames that the model names an index pinch
 
     def travel(self) -> tuple[float, float]:
         return (self.now[0] - self.start[0]) / self.palm, (self.now[1] - self.start[1]) / self.palm
+
+    def is_tap(self, now: float) -> bool:
+        return (
+            not self.scrolling
+            and not self.caught
+            and now - self.began <= _TAP_S
+            and self.farthest <= _TAP_TRAVEL
+            and self.sure >= max(2, _TAP_SURE * self.frames)
+        )
 
 
 def _palm(hand: Hand) -> float:
@@ -181,7 +214,7 @@ class _Speed:
 
 
 class GestureController:
-    """Not thread-safe except ``set_enabled``: call ``update``/``close`` from the tracking thread only."""
+    """Not thread-safe except ``set_enabled`` and ``go_to``: call ``update``/``close`` from the tracking thread only."""
 
     def __init__(
         self,
@@ -203,6 +236,9 @@ class GestureController:
         self._pinch = PinchDetector(settings)  # swipe mode's; mouse mode has its own
         self._touch: _Touch | None = None
         self._touched_at = -math.inf
+        self._swiped_at = -math.inf
+        self._fist_still_since = math.inf
+        self._go_to: ControlState | None = None
         self._requested_enabled = threading.Event()
         if settings.enabled_on_start:
             self._requested_enabled.set()
@@ -223,18 +259,19 @@ class GestureController:
         else:
             self._requested_enabled.clear()
 
+    def go_to(self, state: ControlState) -> None:
+        """Thread-safe: be in ``state`` from the next ``update`` on, without a gesture (the practice needs it)."""
+        self._go_to = state
+
     @property
     def enabled(self) -> bool:
         return self._requested_enabled.is_set()
 
     def update(self, tracking: TrackingResult) -> ControlStatus:
         now = tracking.timestamp_ms / 1000.0
-        if not self._requested_enabled.is_set():
-            self._enter(ControlState.DISABLED)
-            self._hold.clear()
-            return ControlStatus(ControlState.DISABLED)
+        self._follow_requests()
         if self._state is ControlState.DISABLED:
-            self._enter(ControlState.SLEEPING)
+            return ControlStatus(ControlState.DISABLED)
 
         hand = self._dominant(tracking.hands)
         if self._scroll.coast(now):
@@ -251,26 +288,19 @@ class GestureController:
         self._last_seen = now
         features = hand_features(hand)
         reading = self._classifier.read(hand, features)
-        seen = reading.pose
         anchor = knuckle_centre(hand)
-        speed = self._speed.update(now, hand, anchor)
-        awake = self._state in (ControlState.MOUSE, ControlState.SWIPE)
-        moving_palm = awake and seen is Pose.OPEN_PALM and speed > self._s.switch_max_speed
-        self._hold.update(now, Pose.NONE if moving_palm else seen)  # a moving palm doesn't count towards a switch
+        self._hold_pose(now, reading.pose, still=self._speed.update(now, hand, anchor) <= self._s.switch_max_speed)
         pose, held = self._hold.pose, self._hold.seconds(now)
 
-        goal, needed = self._goal(pose)
-        if goal is not None and held >= needed:
-            self._hold.used = True
-            self._enter(goal)
+        goal, progress = self._goal(now, pose)
+        if goal is not None and progress >= 1.0:
+            self._reach(now, goal)
             return self._status(now, pose=pose, features=features, anchor=anchor)
         if self._state is ControlState.MOUSE:
             self._mouse(now, pose, held, reading=reading, features=features, anchor=anchor)
         elif self._state is ControlState.SWIPE:
             self._hold_page(now, hand, anchor, features, reading)
-        if awake:
-            self._volume(now, pose)
-        progress = min(held / needed, 1.0) if goal is not None and needed > 0 else 0.0
+        self._volume(now, pose)
         return self._status(now, pose=pose, progress=progress, goal=goal, features=features, anchor=anchor)
 
     def close(self) -> None:
@@ -279,16 +309,58 @@ class GestureController:
         self._pointer.close()
 
     # -------------------------------------------------------------------------------------------- internals
-    def _goal(self, pose: Pose) -> tuple[ControlState | None, float]:
-        """The state the held pose leads to, if any, and how long it must be held."""
-        if self._hold.used:
+    @property
+    def _awake(self) -> bool:
+        return self._state in (ControlState.MOUSE, ControlState.SWIPE)
+
+    def _follow_requests(self) -> None:
+        """What was asked for from outside: ``set_enabled`` and ``go_to``."""
+        state, self._go_to = self._go_to, None
+        if not self._requested_enabled.is_set():
+            self._enter(ControlState.DISABLED)
+            self._hold.clear()
+            return
+        if self._state is ControlState.DISABLED:
+            self._enter(ControlState.SLEEPING)
+        if state is not None and state is not self._state:
+            self._enter(state)
+            self._hold.used, self._hold.switched_at = True, None
+
+    def _hold_pose(self, now: float, seen: Pose, *, still: bool) -> None:
+        if not still:
+            self._fist_still_since = math.inf
+        elif seen is Pose.FIST:
+            self._fist_still_since = min(self._fist_still_since, now)
+        moving_palm = self._awake and seen is Pose.OPEN_PALM and not still
+        self._hold.update(now, Pose.NONE if moving_palm else seen)  # a moving palm doesn't count towards a switch
+
+    def _goal(self, now: float, pose: Pose) -> tuple[ControlState | SystemKey | None, float]:
+        """What the held pose leads to, if anything, and how far it has come (it happens at 1)."""
+        hold, s = self._hold, self._s
+
+        def after(since: float, needed: float) -> float:
+            return (now - since) / needed if needed > 0 else 1.0
+
+        if pose is Pose.OPEN_PALM and hold.switched_at is not None:
+            lead = min(_STAYING_S, s.sleep_hold_s / 2)
+            return ControlState.SLEEPING, max(after(hold.switched_at + lead, s.sleep_hold_s - lead), 0.0)
+        if hold.used:
             return None, 0.0
         if pose is Pose.OPEN_PALM:
-            needed = self._s.wake_hold_s if self._state is ControlState.SLEEPING else self._s.switch_hold_s
-            return _PALM_GOAL.get(self._state), needed
-        if pose is Pose.FIST and self._state in (ControlState.MOUSE, ControlState.SWIPE):
-            return ControlState.SLEEPING, self._s.sleep_hold_s
+            return _PALM_GOAL.get(self._state), after(hold.since, s.switch_hold_s if self._awake else s.wake_hold_s)
+        if pose is Pose.FIST and self._awake:
+            return SystemKey.MUTE, max(after(max(hold.since, self._fist_still_since), s.mute_hold_s), 0.0)
         return None, 0.0
+
+    def _reach(self, now: float, goal: ControlState | SystemKey) -> None:
+        """The pose was held long enough."""
+        self._hold.used, self._hold.switched_at = True, None
+        if isinstance(goal, SystemKey):
+            self._press(now, goal)
+            return
+        if ControlState.SLEEPING not in (self._state, goal):
+            self._hold.switched_at = now
+        self._enter(goal)
 
     def _no_hand(self, now: float) -> ControlStatus:
         self._hold.clear()
@@ -328,16 +400,23 @@ class GestureController:
             self._let_go(now)
             return
         if self._pinch.update(features, reading) is not MouseButton.LEFT:
+            tapped = self._touch is not None and self._touch.is_tap(now)
             self._let_go(now)
+            if tapped and self._s.swipes_for == "videos" and now - self._swiped_at > _TAP_AFTER_SWIPE_S:
+                self._press(now, SystemKey.PLAY_PAUSE)
             return
         x = anchor[0] if self._mirrored else 1.0 - anchor[0]
         where = (x * hand.aspect, anchor[1])
         if self._touch is None:
+            self._touch = _Touch(where, _palm(hand), where, now, caught=self._scroll.coasting)
             self._scroll.stop()
-            self._touch = _Touch(where, _palm(hand), where)
         touch = self._touch
         touch.now = where
         sideways, up_down = touch.travel()
+        touch.farthest = max(touch.farthest, math.hypot(sideways, up_down))
+        chance = reading.chance(Pose.PINCH_INDEX)
+        touch.frames += 1
+        touch.sure += reading.pose is Pose.PINCH_INDEX if chance is None else chance >= 0.5
         if not touch.scrolling and abs(up_down) > max(_TOUCH_SLOP, abs(sideways)):
             touch.scrolling = True
         if touch.scrolling and self._scroll.drag(now, anchor[1]):
@@ -353,36 +432,40 @@ class GestureController:
         self._touched_at = now
         sideways, up_down = touch.travel()
         if not touch.scrolling and abs(sideways) > max(_FLICK_TRAVEL, _FLICK_SIDEWAYS * abs(up_down)):
-            self._change_track(now, SystemKey.NEXT_TRACK if sideways > 0 else SystemKey.PREVIOUS_TRACK)
+            self._sideways(now, "swipe_right" if sideways > 0 else "swipe_left")
 
     def _volume(self, now: float, pose: Pose) -> None:
         """Thumbs up or down held: one volume step after ``volume_hold_s``, then one every ``volume_repeat_s``."""
         key = _VOLUME.get(pose)
-        if key is None:
+        if key is None or not self._awake:
             self._volume_at = None
             return
         if self._volume_at is None or self._volume_at[0] is not key:
             self._volume_at = (key, self._hold.since + self._s.volume_hold_s)
         if now >= self._volume_at[1]:
-            self._keys.tap(key)
-            self._show(_ACTION_NAMES[key], now)
+            self._press(now, key)
             self._volume_at = (key, max(self._volume_at[1] + self._s.volume_repeat_s, now))
 
     def _on_swipe(self, now: float, swipe: Recognition | None) -> None:
         if swipe is None:
             return
+        self._swiped_at = now
         if swipe.label in _TRACKS:
-            self._change_track(now, _TRACKS[swipe.label])
+            self._sideways(now, swipe.label)
         elif swipe.label in ("swipe_up", "swipe_down"):
             down = (swipe.label == "swipe_up") == self._s.natural_scroll  # natural: swipe up = scroll down
             key = SystemKey.NEXT_PAGE if down else SystemKey.PREVIOUS_PAGE
-            if self._s.swipe_sends == "page":
-                self._keys.tap(key)
+            if self._s.swipes_for == "slides":
+                self._press(now, key)
             else:
                 self._pointer.scroll((-1 if down else 1) * self._s.swipe_notches * NOTCH)
-            self._show(_ACTION_NAMES[key], now)
+                self._show(_ACTION_NAMES[key], now)
 
-    def _change_track(self, now: float, key: SystemKey) -> None:
+    def _sideways(self, now: float, swipe: str) -> None:
+        """To the right is always the next one, as on a keyboard: the next track, or the next slide."""
+        self._press(now, (_PAGES if self._s.swipes_for == "slides" else _TRACKS)[swipe])
+
+    def _press(self, now: float, key: SystemKey) -> None:
         self._keys.tap(key)
         self._show(_ACTION_NAMES[key], now)
 
@@ -395,7 +478,7 @@ class GestureController:
         *,
         pose: Pose = Pose.NONE,
         progress: float = 0.0,
-        goal: ControlState | None = None,
+        goal: ControlState | SystemKey | None = None,
         features: HandFeatures | None = None,
         anchor: Point | None = None,
     ) -> ControlStatus:
@@ -412,7 +495,7 @@ class GestureController:
         self._cursor.reset()
         self._pinch.reset()
         self._touch = None
-        self._touched_at = -math.inf
+        self._touched_at = self._swiped_at = -math.inf
         self._scroll.stop()
         self._volume_at = None
         self._speed.clear()
