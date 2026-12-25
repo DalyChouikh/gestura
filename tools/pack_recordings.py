@@ -1,11 +1,12 @@
-"""Packs the test recordings into one small file, to work on the gestures on another computer.
+"""Packs the recordings into one small file, to work on the gestures on another computer.
 
     python tools/pack_recordings.py                       # -> yeddin-test-recordings.zip in your user folder
-    python tools/pack_recordings.py --unpack FILE FOLDER  # the other way
+    python tools/pack_recordings.py --training            # -> yeddin-training-recordings.zip, those trained on
+    python tools/pack_recordings.py --unpack FILE FOLDER  # the other way, for both
 
-For every [[test]] recording of dataset/recordings.toml it holds the 21 points of the hand in each picture (to 1/20000
-of the picture), the times, which hand it was, and the steps. No picture was ever recorded. The world coordinates, the
-date, the participant, the camera and the settings stay out, except the four values a replay needs.
+For every [[test]] (or [[recording]]) of dataset/recordings.toml it holds the 21 points of the hand in each picture
+(to 1/20000 of the picture), the times, which hand it was, and the steps. No picture was ever recorded. The world
+coordinates, the date, the participant, the camera and the settings stay out, except the four values a replay needs.
 """
 
 from __future__ import annotations
@@ -18,14 +19,14 @@ import zipfile
 from pathlib import Path
 
 import numpy as np
-from build_dataset import MANIFEST
+from build_dataset import MANIFEST, load_manifest
 from evaluate_models import load_tests
 
 from yeddin.core.paths import data_dir
 from yeddin.domain.hand import Hand, Handedness, TrackingResult
 from yeddin.infrastructure.recordings import DISCARDED, NO_SEGMENT, LabelKind, Recording, RecordingWriter, Segment
 
-OUT = Path.home() / "yeddin-test-recordings.zip"
+OUT = Path.home()
 _SCALE = 20000
 
 
@@ -86,11 +87,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--manifest", type=Path, default=MANIFEST)
     parser.add_argument("--data", type=Path, default=data_dir(), help="folder the manifest paths are relative to")
-    parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument("--training", action="store_true", help="the recordings the models are trained on")
+    parser.add_argument("--out", type=Path, help="the file to write")
     parser.add_argument("--unpack", nargs=2, type=Path, metavar=("FILE", "FOLDER"))
     args = parser.parse_args()
-    names = [t.file for t in load_tests(args.manifest)]
+    kind = "training" if args.training else "test"
+    trained = [s.file for s in load_manifest(args.manifest)] if args.training or args.unpack else []
+    names = trained if args.training else [t.file for t in load_tests(args.manifest)]
     if args.unpack:
+        names = [*names, *trained]
         file, folder = args.unpack
         with zipfile.ZipFile(file) as z:
             held = set(z.namelist())
@@ -100,12 +105,13 @@ def main() -> int:
         return 0
     there = [n for n in names if (args.data / n).exists()]
     if not there:
-        print(f"None of the {len(names)} test recordings is in {args.data}")
+        print(f"None of the {len(names)} {kind} recordings is in {args.data}")
         return 1
-    with zipfile.ZipFile(args.out, "w", zipfile.ZIP_LZMA) as z:
+    out = args.out or OUT / f"yeddin-{kind}-recordings.zip"
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_LZMA) as z:
         for name in there:
             z.writestr(name, pack(Recording.load(args.data / name)))
-    print(f"{len(there)} of {len(names)} recordings, {args.out.stat().st_size / 1e6:.1f} MB: {args.out}")
+    print(f"{len(there)} of {len(names)} recordings, {out.stat().st_size / 1e6:.1f} MB: {out}")
     return 0
 
 

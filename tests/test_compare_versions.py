@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 from compare_versions import OPPOSITE, PLAY, Desk, Score, code_of, play, quick_pinches_made, score, verdict
 from evaluate_models import TestRecording
+from pack_recordings import main as pack_main
 from pack_recordings import pack, unpack
 
 from handmaker import POINT, make_hand
@@ -94,6 +95,24 @@ def test_a_packed_recording_comes_back(tmp_path: Path) -> None:
     assert (back.mirrored, back.dominant_hand, back.aspect) == (rec.mirrored, rec.dominant_hand, rec.aspect)
     assert [(s.name, s.label, s.kind) for s in back.segments] == [(s.name, s.label, s.kind) for s in rec.segments]
     assert "participant" not in back.meta
+
+
+@pytest.mark.parametrize(("option", "kept"), [([], "t.npz"), (["--training"], "r.npz")])
+def test_the_test_and_the_training_recordings_are_packed_apart(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, option: list[str], kept: str
+) -> None:
+    for name in ("r.npz", "t.npz"):
+        _record(tmp_path / name)
+    manifest, out, back = tmp_path / "m.toml", tmp_path / "p.zip", tmp_path / "back"
+    manifest.write_text(
+        '[[recording]]\nfile = "r.npz"\nuse = ["pose"]\n[[test]]\nfile = "t.npz"\nuse = ["pose"]\n', encoding="utf-8"
+    )
+    back.mkdir()
+    common = ["pack", "--manifest", str(manifest), "--data", str(tmp_path)]
+    for extra in ([*option, "--out", str(out)], ["--unpack", str(out), str(back)]):
+        monkeypatch.setattr("sys.argv", [*common, *extra])
+        assert pack_main() == 0
+    assert [f.name for f in back.iterdir()] == [kept]
 
 
 def test_the_verdict() -> None:
