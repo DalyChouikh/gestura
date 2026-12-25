@@ -13,8 +13,8 @@ This rule also looks at the stroke itself, in palm lengths, so the distance to t
   (``_NEEDED``). At 95% the model alone decides, as before; under 30% nothing counts. A first version let a clear
   stroke count without the model: on recorded windows of free movement it saw a swipe in one of three.
 - **Home** is where the hand last rested. A movement that starts away from home and goes towards it is the hand coming
-  back, whether the swipe before it counted or not. One that starts from home, or goes well past it, is a swipe,
-  however soon.
+  back, whether the swipe before it counted or not, and also when it began longer ago than a stroke is looked for. One
+  that starts from home, or goes well past it, is a swipe, however soon.
 - **A stroke counts once.** The next swipe needs a new stroke, not a fixed wait.
 - **A short stroke waits** ``_SETTLE_MS``: the hand dips a little before it goes up. If a longer stroke the other way
   follows at once, that one was the swipe.
@@ -65,6 +65,8 @@ _PAUSE_MS, _PAUSE = 130, 0.05  # a hand that moved less than _PAUSE palm lengths
 #: Home: the hand is at rest when it stayed within _REST palm lengths for _REST_MS. Away from home, where a stroke often
 #: ends in a short rest before the hand comes back, it takes _SETTLED_MS, and _FAR_END_MS after a swipe that counted.
 _REST, _REST_MS, _SETTLED_MS, _FAR_END_MS = 0.15, 400, 1000, 2000
+_UNSEEN_MS = 150  # a hand that wasn't seen for longer than this in that time isn't known to have rested
+_GONE_MS = 1000  # a hand lost for less, as in a fast swipe in dim light, comes back to the same home
 _NEAR = 0.35  # palm lengths from home: a stroke that starts nearer than this starts from home
 _PAST = 0.5  # coming back, the hand may overshoot home by this share of the way; beyond, it is a swipe
 
@@ -80,6 +82,7 @@ class _Stroke:
     travel: float
     speed: float
     across: float
+    origin: float  # where the movement began, also when that is longer ago than a stroke is looked for
 
 
 class StrokeSwipeDetector:
@@ -154,7 +157,7 @@ class StrokeSwipeDetector:
     def _convincing(self, label: str, p: float, stroke: _Stroke, t_ms: int) -> bool:
         if stroke.travel < _LEAST or (p < CERTAIN and not _looks_like_a_swipe(stroke, p)):
             return False
-        away = self._from_home(label, stroke)
+        away = self._from_home(label, stroke.origin)
         if away is None and p < CERTAIN:
             return False  # the hand has just come into the image and hasn't rested yet
         if away is None or away > -_NEAR:
@@ -162,7 +165,7 @@ class StrokeSwipeDetector:
         # It goes towards home: the hand coming back, unless it goes well past it. After a counted swipe, a stroke its
         # own way isn't the way back, even if the last way back went too far.
         again = label == self._last_label and t_ms - self._last_ms < _FAR_END_MS
-        return again or stroke.travel > (1 + _PAST) * -away
+        return again or stroke.now - stroke.origin > (1 + _PAST) * -away
 
     def _count(self, swipe: Recognition, stroke: _Stroke, t_ms: int) -> Recognition:
         self._waiting = None
@@ -198,7 +201,7 @@ class StrokeSwipeDetector:
 
     def _seen_lately(self, t_ms: int) -> bool:
         times = self._stream.times[~np.isnan(self._stream.points[:, 0, 0])]
-        return bool(len(times)) and t_ms - int(times[-1]) < _REST_MS
+        return bool(len(times)) and t_ms - int(times[-1]) < _GONE_MS
 
     def _follow_home(self, t_ms: int, times: np.ndarray, places: FloatArray) -> None:
         if not len(times):
@@ -207,16 +210,19 @@ class StrokeSwipeDetector:
         if not near and t_ms - self._last_ms < _FAR_END_MS:
             return
         rest_ms = _REST_MS if near else _SETTLED_MS
-        last = places[times >= t_ms - rest_ms]
-        if t_ms - times[0] >= rest_ms and len(last) >= 4 and (last.max(axis=0) - last.min(axis=0)).max() < _REST:
+        lately = np.flatnonzero(times >= t_ms - rest_ms)
+        if t_ms - times[0] < rest_ms or len(lately) < 4 or np.diff(times[max(lately[0] - 1, 0) :]).max() > _UNSEEN_MS:
+            return
+        last = places[lately]
+        if (last.max(axis=0) - last.min(axis=0)).max() < _REST:
             self._home = np.asarray(last.mean(axis=0) * self._palm, np.float32)
 
-    def _from_home(self, label: str, stroke: _Stroke) -> float | None:
-        """Where the stroke started, along its direction, in palm lengths from home: below 0, it goes towards home."""
+    def _from_home(self, label: str, origin: float) -> float | None:
+        """Where the movement began, along its direction, in palm lengths from home: below 0, it goes towards home."""
         if self._home is None:
             return None
         axis, sign = DIRECTION[label]
-        return stroke.start - sign * float(self._home[axis]) / self._palm
+        return origin - sign * float(self._home[axis]) / self._palm
 
     @property
     def _palm(self) -> float:
@@ -241,34 +247,41 @@ def _in_view(hand: Hand) -> bool:
 
 def _stroke(label: str, times: np.ndarray, places: FloatArray) -> _Stroke | None:
     """The movement along ``label``'s direction that ends about now, from where the hand last paused or turned."""
-    recent = times >= times[-1] - _STROKE_MS if len(times) else np.zeros(0, bool)
-    if recent.sum() < 3:
+    first = int(np.searchsorted(times, times[-1] - _STROKE_MS)) if len(times) else 0
+    if len(times) - first < 3:
         return None
-    t, xy = times[recent], places[recent]
     axis, sign = DIRECTION[label]
-    along = sign * xy[:, axis]
-    end = int(along.argmax()) if along.max() - along[-1] < _BACKLASH else len(along) - 1
+    along = sign * places[:, axis]
+    end = first + int(along[first:].argmax()) if along[first:].max() - along[-1] < _BACKLASH else len(along) - 1
+    start = _began(times, along, end, first)
+    if start == end:
+        return None
+    way = along[start : end + 1]
+    steps = np.diff(way) / np.maximum(np.diff(times[start : end + 1]), 1) * 1000
+    speeds = np.convolve(steps, np.ones(3) / 3, "valid") if len(steps) >= 3 else steps
+    other = places[start : end + 1, 1 - axis]
+    return _Stroke(
+        int(times[start]),
+        int(times[end]),
+        float(way[0]),
+        float(way[-1]),
+        float(way[-1] - way[0]),
+        float(speeds.max()),
+        float(other.max() - other.min()),
+        float(along[_began(times, along, end, 0)]),
+    )
+
+
+def _began(times: np.ndarray, along: FloatArray, end: int, first: int) -> int:
+    """The frame, not before ``first``, where the movement that ends at ``end`` began: going back from there, until the
+    hand was at rest or going the other way."""
     start = end
-    for k in range(end - 1, -1, -1):
+    for k in range(end - 1, first - 1, -1):
         if along[k] > along[start] + _BACKLASH:
             break  # before this, the hand was going the other way
+        later = int(np.searchsorted(times, times[k] + _PAUSE_MS))
+        if along[end] - along[min(later, end)] > _BACKLASH and np.ptp(along[k : later + 1]) < _PAUSE:
+            return later  # it was at rest here
         if along[k] < along[start]:
             start = k
-        elif t[start] - t[k] > _PAUSE_MS and abs(along[k] - along[start]) < _PAUSE:
-            break  # before this, the hand was at rest
-    part = xy[start : end + 1]
-    if len(part) < 2:
-        return None
-    steps = np.diff(along[start : end + 1]) / np.maximum(np.diff(t[start : end + 1]), 1) * 1000
-    speeds = np.convolve(steps, np.ones(3) / 3, "valid") if len(steps) >= 3 else steps
-    speed = float(speeds.max())
-    other = part[:, 1 - axis]
-    return _Stroke(
-        int(t[start]),
-        int(t[end]),
-        float(along[start]),
-        float(along[end]),
-        float(along[end] - along[start]),
-        speed,
-        float(other.max() - other.min()),
-    )
+    return start

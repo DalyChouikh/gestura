@@ -2,6 +2,12 @@
 
 What changed in each version, for the people who use Yeddin. The section of a version becomes its release page.
 
+## Next
+
+- **Bringing your hand back after a flick** is far less often taken for a flick the other way.
+- **Pointing no longer plays or pauses by accident.** Thumb and index finger must really touch, and Yeddin waits a quarter of a second to see that you aren't starting a flick.
+- **More flicks count.** One that began with the thumb against the index finger used to be lost.
+
 ## 1.3.0
 
 **The fist now mutes.** To put Yeddin to sleep, keep your open hand up: after about a second it changes the mode, and two seconds later it sleeps.

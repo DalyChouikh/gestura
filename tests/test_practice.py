@@ -178,7 +178,7 @@ def test_a_whole_practice_with_the_real_controller():
     cheer("track")
     assert p.track == 1
     r.hold(Pose.PINCH_INDEX, 0.2, pinch="index")
-    r.hold(Pose.POINT, 0.2)
+    r.hold(Pose.POINT, 0.4)
     cheer("pause")
     assert not p.playing
     r.hold(Pose.THUMBS_UP, 2.0)

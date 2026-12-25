@@ -65,13 +65,21 @@ _LOST_S = 0.5
 _LOST_CURSOR_S = 0.15
 #: After a pinch in swipe mode, swipes don't count for this long: the same movement is still in the swipe model's view.
 _AFTER_TOUCH_S = 0.8
+#: Unless the pinch began this shortly before a swipe to the side: the thumb met the finger as the hand flew.
+_BRUSH_S = 0.3
 #: A pinch flicked sideways: at least this far (palm lengths), and this much more sideways than up or down.
 _FLICK_TRAVEL, _FLICK_SIDEWAYS = 0.6, 1.5
+#: Not the other way when the pinch began this soon after a swipe: the hand comes back, and the thumb met the finger.
+_FLICK_BACK_S = 2.0
 _TOUCH_SLOP = 0.12  # palm lengths a pinch moves before the page follows, so a sideways flick doesn't scroll
 #: A quick pinch: at most this long, hardly moving (palm lengths), and named an index pinch by the model in at least two
-#: frames and half of them (a pointing hand rests its thumb near the fingertips). Not right after a swipe, when the hand
-#: comes back.
+#: frames and half of them. A pointing hand rests its thumb near the index finger, so the fingertips must have met
+#: (``_TAP_TOUCH``, palm lengths), having been apart just before (``_TAP_OPEN``) and being apart again after.
 _TAP_S, _TAP_TRAVEL, _TAP_SURE = 0.5, 0.2, 0.5
+_TAP_TOUCH, _TAP_OPEN, _TAP_OPEN_S = 0.20, 0.40, 0.4
+#: Then it waits this long, in case the fingers only brushed as the hand set off for a swipe: a hand that moves farther
+#: than this (palm lengths) meanwhile isn't pinching to play or pause. Nor is one that comes back after a swipe.
+_TAP_WAIT_S, _TAP_LEAVES = 0.25, 0.25
 _TAP_AFTER_SWIPE_S = 0.6
 _STAYING_S = 0.6  # a palm kept up this long after a switch: from here on, the interface shows it leads to sleep
 _SPEED_WINDOW_S = 0.3
@@ -173,6 +181,9 @@ class _Touch:
     farthest: float = 0.0  # from the start, in palm lengths
     frames: int = 0
     sure: int = 0  # frames that the model names an index pinch
+    opened: bool = False  # the fingers were open just before
+    nearest: float = math.inf  # thumb to index, in palm lengths
+    spent: bool = False  # it was part of a swipe that counted: it does nothing itself
 
     def travel(self) -> tuple[float, float]:
         return (self.now[0] - self.start[0]) / self.palm, (self.now[1] - self.start[1]) / self.palm
@@ -181,10 +192,23 @@ class _Touch:
         return (
             not self.scrolling
             and not self.caught
+            and not self.spent
             and now - self.began <= _TAP_S
             and self.farthest <= _TAP_TRAVEL
             and self.sure >= max(2, _TAP_SURE * self.frames)
+            and self.opened
+            and self.nearest <= _TAP_TOUCH
         )
+
+
+@dataclass(slots=True)
+class _Tap:
+    """A quick pinch that waits to be sure of itself."""
+
+    at: float
+    where: Point
+    palm: float
+    opened: bool = False  # the fingers opened again
 
 
 def _palm(hand: Hand) -> float:
@@ -235,8 +259,10 @@ class GestureController:
         self._cursor = CursorControl(settings, pointer, mirrored=mirrored)
         self._pinch = PinchDetector(settings)  # swipe mode's; mouse mode has its own
         self._touch: _Touch | None = None
-        self._touched_at = -math.inf
-        self._swiped_at = -math.inf
+        self._touched_at = -math.inf  # when a pinch that did something let go
+        self._tap: _Tap | None = None
+        self._open_at = -math.inf  # when thumb and index were last apart
+        self._swiped_at, self._swiped = -math.inf, ""
         self._fist_still_since = math.inf
         self._go_to: ControlState | None = None
         self._requested_enabled = threading.Event()
@@ -278,7 +304,7 @@ class GestureController:
             self._show("Scrolling", now)
         if self._state is ControlState.SWIPE and self._swipes is not None:
             swipe = self._swipes.update(tracking.timestamp_ms, hand)
-            if self._touch is None and now - self._touched_at > _AFTER_TOUCH_S:
+            if swipe is not None and self._swipe_counts(now, swipe):
                 self._on_swipe(now, swipe)
         if hand is None:
             return self._no_hand(now)
@@ -368,6 +394,8 @@ class GestureController:
         self._volume_at = None
         self._let_go(now)
         gone = now - self._last_seen
+        if gone > _LOST_CURSOR_S:
+            self._tap = None
         if gone > _LOST_S:
             self._cursor.release_button()
         if self._state is ControlState.MOUSE and gone > self._s.sleep_after_s:
@@ -395,20 +423,24 @@ class GestureController:
     def _hold_page(self, now: float, hand: Hand, anchor: Point, features: HandFeatures, reading: PoseReading) -> None:
         """Swipe mode: an index pinch takes hold of the page and moves it; let go in a flick, it keeps scrolling, or
         changes track when flicked sideways."""
+        x = anchor[0] if self._mirrored else 1.0 - anchor[0]
+        where = (x * hand.aspect, anchor[1])
+        if features.touch_index >= _TAP_OPEN:
+            self._open_at = now
         if reading.pose in _STILL:
             self._pinch.watch(features, reading)
             self._let_go(now)
+            self._wait_for_tap(now, where)
             return
         if self._pinch.update(features, reading) is not MouseButton.LEFT:
-            tapped = self._touch is not None and self._touch.is_tap(now)
+            if self._touch is not None and self._touch.is_tap(now) and self._s.swipes_for == "videos":
+                self._tap = _Tap(now, where, self._touch.palm)
             self._let_go(now)
-            if tapped and self._s.swipes_for == "videos" and now - self._swiped_at > _TAP_AFTER_SWIPE_S:
-                self._press(now, SystemKey.PLAY_PAUSE)
+            self._wait_for_tap(now, where)
             return
-        x = anchor[0] if self._mirrored else 1.0 - anchor[0]
-        where = (x * hand.aspect, anchor[1])
         if self._touch is None:
-            self._touch = _Touch(where, _palm(hand), where, now, caught=self._scroll.coasting)
+            opened = now - self._open_at <= _TAP_OPEN_S
+            self._touch = _Touch(where, _palm(hand), where, now, caught=self._scroll.coasting, opened=opened)
             self._scroll.stop()
         touch = self._touch
         touch.now = where
@@ -416,11 +448,27 @@ class GestureController:
         touch.farthest = max(touch.farthest, math.hypot(sideways, up_down))
         chance = reading.chance(Pose.PINCH_INDEX)
         touch.frames += 1
+        touch.nearest = min(touch.nearest, features.touch_index)
         touch.sure += reading.pose is Pose.PINCH_INDEX if chance is None else chance >= 0.5
+        if touch.spent:
+            return
         if not touch.scrolling and abs(up_down) > max(_TOUCH_SLOP, abs(sideways)):
             touch.scrolling = True
         if touch.scrolling and self._scroll.drag(now, anchor[1]):
             self._show("Scrolling", now)
+
+    def _wait_for_tap(self, now: float, where: Point) -> None:
+        """Play or pause once a quick pinch is sure: open again, and the hand hasn't set off."""
+        tap = self._tap
+        if tap is None:
+            return
+        tap.opened = tap.opened or now == self._open_at
+        if math.dist(where, tap.where) > _TAP_LEAVES * tap.palm:
+            self._tap = None
+        elif now - tap.at >= _TAP_WAIT_S:
+            self._tap = None
+            if tap.opened and tap.at - self._swiped_at > _TAP_AFTER_SWIPE_S:
+                self._press(now, SystemKey.PLAY_PAUSE)
 
     def _let_go(self, now: float) -> None:
         """The V sign or the pinch that held the page ended."""
@@ -429,10 +477,21 @@ class GestureController:
         if self._touch is None:
             return
         touch, self._touch = self._touch, None
-        self._touched_at = now
         sideways, up_down = touch.travel()
-        if not touch.scrolling and abs(sideways) > max(_FLICK_TRAVEL, _FLICK_SIDEWAYS * abs(up_down)):
-            self._sideways(now, "swipe_right" if sideways > 0 else "swipe_left")
+        label = "swipe_right" if sideways > 0 else "swipe_left"
+        goes_back = touch.began - self._swiped_at <= _FLICK_BACK_S and self._swiped in _TRACKS and label != self._swiped
+        flicked = (
+            not touch.scrolling
+            and not touch.spent
+            and not goes_back
+            and abs(sideways) > max(_FLICK_TRAVEL, _FLICK_SIDEWAYS * abs(up_down))
+        )
+        if flicked or touch.scrolling or touch.caught:
+            self._touched_at = (
+                now  # a pinch that did nothing, as when the thumb brushes the finger, holds no swipe back
+            )
+        if flicked:
+            self._sideways(now, label)
 
     def _volume(self, now: float, pose: Pose) -> None:
         """Thumbs up or down held: one volume step after ``volume_hold_s``, then one every ``volume_repeat_s``."""
@@ -446,10 +505,19 @@ class GestureController:
             self._press(now, key)
             self._volume_at = (key, max(self._volume_at[1] + self._s.volume_repeat_s, now))
 
-    def _on_swipe(self, now: float, swipe: Recognition | None) -> None:
-        if swipe is None:
-            return
-        self._swiped_at = now
+    def _swipe_counts(self, now: float, swipe: Recognition) -> bool:
+        """Not while a pinch holds the page, nor just after: that movement belongs to the pinch."""
+        touch = self._touch
+        if touch is None:
+            return now - self._touched_at > _AFTER_TOUCH_S
+        touch.spent = touch.spent or (
+            swipe.label in _TRACKS and not touch.scrolling and not touch.caught and now - touch.began <= _BRUSH_S
+        )
+        return touch.spent
+
+    def _on_swipe(self, now: float, swipe: Recognition) -> None:
+        self._swiped_at, self._swiped = now, swipe.label
+        self._tap = None
         if swipe.label in _TRACKS:
             self._sideways(now, swipe.label)
         elif swipe.label in ("swipe_up", "swipe_down"):
@@ -494,7 +562,7 @@ class GestureController:
             return
         self._cursor.reset()
         self._pinch.reset()
-        self._touch = None
+        self._touch = self._tap = None
         self._touched_at = self._swiped_at = -math.inf
         self._scroll.stop()
         self._volume_at = None

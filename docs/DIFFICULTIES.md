@@ -956,3 +956,35 @@ Simulated strokes were also tried (0% found by the first rule, 7-43% by the new 
 **Slides or videos.** "Flick up or down: Page or Scroll" asked the user how the computer should do something. The setting now asks what they are doing. For slides, all four flicks turn pages, since a sideways flick is what people try first, and a quick pinch does nothing, since people pinch the air while they talk.
 
 **An animation that outlived its item.** Qt warned about "an invalid context" after mode changes. The small hands in the list of gestures moved by an endless animation with a script in it, and Qt kept it running after the list was replaced: one or two more after every change of mode, for as long as the app ran. 1.2.1 has this too. They now move by a timer, which ends with its item.
+
+## 2026-12-25 · The hand coming back, and play or pause by accident: designed on simulated hands
+
+**What was reported.** After a swipe, the hand coming back was sometimes a swipe the other way, and pointing or starting a swipe sometimes played or paused the video. More light made both rarer.
+
+**How it was tested.** The recordings are on another computer, so the hands here are made up: 960 sequences built on the two left swipes found among the 32 real windows, with sizes, speeds, frame rates, noise and lost frames spread over the ranges measured on 2026-12-09. Real models, real controller. The rules were chosen on three sets and checked on others. A first version of these sequences was thrown away, because the app found 21% of its swipes (94% in the recordings): there the whole hand slid, while in a real swipe the index finger turns further than the palm.
+
+**Three causes for the swipe the other way.**
+- *The beginning was forgotten.* A stroke is looked for in the last 0.7 s. At the end of a slow way back, those 0.7 s hold only its last part, which starts near home, and a stroke that starts at home is a swipe. The rule now follows the movement back to where it began.
+- *Home was forgotten.* A hand lost for 0.4 s in a fast swipe, as in dim light, had no home any more, and four pictures at the far end were enough for a new one. Now it takes 1 s, and a rest counts only when the hand was seen all through it.
+- *It wasn't a swipe at all.* The thumb brushes the index finger as the hand flies back, and a pinch that moves sideways is a flick. A flick the other way now needs a pinch that began at least 2 s after the swipe.
+
+**A quick pinch needs a real touch.** It counted from 0.40 palm lengths between the fingertips when the model said "index pinch", and a pointing hand comes that near without touching. Now they have to come within 0.20 (the real pinches at hand: 0.06 to 0.12), from at least 0.40 before and after. The key is pressed 0.25 s later, and not at all when the hand sets off or a swipe counts.
+
+**A false pinch also cost the swipe.** While a pinch holds the page, and for 0.8 s after, swipes didn't count. Now a pinch that did nothing holds nothing back, and a sideways swipe counts when its pinch began less than 0.3 s before.
+
+| Sets not used for the design | 1.3.0 | Now |
+|---|---|---|
+| The swipe rule alone: ways back that counted, without the hands that rest 2 s or more at the far end | 45 of 562 | 5 of 562 |
+| The same rule: swipes found | 90.0% | 91.4% |
+| The whole app, 222 swipes, the thumb near the finger in two thirds of the sequences: found | 127 | 154 |
+| Swipes the other way | 12 | 5 |
+| Play or pause by accident | 19 | 0 |
+| Quick pinches on purpose that counted | 216 of 264 | 216 of 264 |
+
+The first two rows are with a surer model than the real one is on these hands, so that it finds as many swipes as in the recordings. Without that: 80.4% and 81.2% found, 24 and 6 ways back.
+
+**Tried and dropped, because they didn't help or cost more than they gave:** remembering every refused way back, a nearer home after small swipes, a flick only from a slow hand, a flick only after a real touch.
+
+**What it doesn't solve.** A hand that rests 2 s or longer at the far end has a new home there, and its way back still counts about as often as before. Movement alone can't tell that from a hand that moved on and swipes on purpose. And when the thumb is near the finger as a swipe begins, about half of the swipes are still missed, mostly because the swipe model isn't sure: it learned from two people. More recordings would help there, not more rules.
+
+**Still to do.** Simulated hands can show that a rule is wrong, not that it is right. `python tools/compare_versions.py` plays the test recordings through the whole app of 1.3.0 and of this code. This change is released only if it is better there too.

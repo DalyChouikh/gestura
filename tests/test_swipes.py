@@ -19,11 +19,12 @@ class ToldModel:
     classes = (NONE, "swipe_left", "swipe_right", "swipe_up", "swipe_down")
     input_shape = (MOTION_STEPS, POSE_SIZE)
 
-    def __init__(self, confidence):
+    def __init__(self, confidence, frames=8):
         self.confidence = confidence
+        self.frames = frames  # how far it looks back: the more, the later it is sure, and the longer it stays so
 
     def predict(self, x):
-        dx, dy = (x[0, -1, :2] - x[0, -8, :2]).tolist()
+        dx, dy = (x[0, -1, :2] - x[0, -self.frames, :2]).tolist()
         probs = np.full(5, 0.0, np.float32)
         moving = max(abs(dx), abs(dy)) > 0.15
         k = (2 if dx > 0 else 1) if abs(dx) > abs(dy) else (4 if dy > 0 else 3)
@@ -46,6 +47,11 @@ class Hand:
         self.t += FRAME_MS
         if (r := self.detector.update(self.t, make_hand(extended=POINT, image_xy=tuple(self.at.tolist())))) is not None:
             self.found.append(r)
+
+    def gone(self, seconds):
+        for _ in range(round(seconds * 1000 / FRAME_MS)):
+            self.t += FRAME_MS
+            assert self.detector.update(self.t, None) is None
 
     def rest(self, seconds):
         for _ in range(round(seconds * 1000 / FRAME_MS)):
@@ -118,6 +124,40 @@ def test_the_way_back_of_a_stroke_that_did_not_count_does_not_count_either():
     hand.move(0, 1.2, 0.35)  # dropped quickly
     hand.rest(1.0)
     assert hand.labels == []
+
+
+@pytest.mark.parametrize("seconds", [0.7, 1.0, 1.6])
+@pytest.mark.parametrize("frames", [8, 24])
+def test_the_end_of_a_way_back_is_still_the_way_back(seconds, frames):
+    hand = Hand(detector=StrokeSwipeDetector(ToldModel(0.99, frames), mirrored=True))
+    hand.move(-1.8, 0, 0.3)
+    hand.rest(0.4)
+    hand.move(1.8, 0, seconds)
+    hand.rest(1.2)
+    assert hand.labels == ["left"]
+
+
+@pytest.mark.parametrize("creep", [0.0, 0.08])
+def test_a_swipe_the_other_way_counts_soon_after_the_way_back(creep):
+    hand = Hand(confidence=0.97)
+    hand.move(-1.2, 0, 0.3)
+    hand.rest(0.2)
+    hand.move(1.2 - creep, 0, 0.5)
+    hand.move(creep, 0, 0.4)  # it comes to rest slowly
+    hand.move(1.2, 0, 0.3)
+    hand.rest(0.5)
+    assert hand.labels == ["left", "right"]
+
+
+@pytest.mark.parametrize("lost", [0.3, 0.6, 0.8])
+def test_home_is_remembered_when_the_hand_is_lost_in_a_fast_swipe(lost):
+    hand = Hand(confidence=0.97)
+    hand.at = hand.at - np.array([1.2 * PALM, 0])  # too fast for the camera: it is seen again at the far end
+    hand.gone(lost)
+    hand.rest(0.8)
+    hand.move(1.2, 0, 0.35)
+    hand.rest(1.0)
+    assert "right" not in hand.labels
 
 
 def test_a_swipe_that_goes_well_past_home_counts():

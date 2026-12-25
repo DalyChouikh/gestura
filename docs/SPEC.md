@@ -34,7 +34,7 @@ Everything runs locally. No video is stored or sent anywhere.
 |---|---|---|
 | V sign (two fingers up), hand moving up/down | Mouse | Scroll, like a phone: hand up, page down |
 | Index pinch, then pull | Swipe | Scroll with the hand; let go while moving and the page runs on; flick sideways: previous / next track |
-| Quick index pinch, in one place | Swipe | Play / pause |
+| Quick index pinch, in one place, the fingers really touching | Swipe | Play / pause, 0.25 s later, in case it was the start of a swipe |
 | Swipe up / swipe down, made pointing | Swipe | Next / previous video: 3 wheel notches |
 | Swipe left / right, made pointing | Swipe | Previous / next track |
 | Thumb up / thumb down, held | Both | Volume up / down, repeating while held |

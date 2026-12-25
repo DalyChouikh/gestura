@@ -59,8 +59,9 @@ class Rig:
         self.t_ms = 0
         self.x = self.y = 0.5
 
-    def hold(self, pose, seconds, *, dy=0.0, dx=0.0, hand=True, pinch=None):
-        """``pose`` for ``seconds``; the hand moves (``dx``, ``dy``) (image heights) over that time."""
+    def hold(self, pose, seconds, *, dy=0.0, dx=0.0, hand=True, pinch=None, gap=0.004):
+        """``pose`` for ``seconds``; the hand moves (``dx``, ``dy``) (image heights) over that time.
+        ``pinch``: the thumb is ``gap`` metres beside that fingertip."""
         self.poses.pose = pose
         frames = max(1, round(seconds * 1000 / FRAME_MS))
         status = None
@@ -68,7 +69,7 @@ class Rig:
             self.t_ms += FRAME_MS
             self.x += dx / frames
             self.y += dy / frames
-            hands = (make_hand(extended=POINT, pinch=pinch, image_xy=(self.x, self.y)),) if hand else ()
+            hands = (make_hand(extended=POINT, pinch=pinch, pinch_gap=gap, image_xy=(self.x, self.y)),) if hand else ()
             status = self.ctrl.update(TrackingResult(self.t_ms, hands, 5.0))
             self.after(status)
         return status
@@ -177,37 +178,58 @@ def test_a_quick_pinch_in_swipe_mode_plays_or_pauses():
     rig.to_swipe()
     rig.hold(Pose.PINCH_INDEX, 0.2, pinch="index")
     assert rig.keys.taps == [], "it may still become a pull"
+    rig.hold(Pose.POINT, 0.2)
+    assert rig.keys.taps == [], "the hand may be setting off for a swipe"
     assert rig.hold(Pose.POINT, 0.2).action == "Play, pause"
     assert rig.keys.taps == [SystemKey.PLAY_PAUSE]
     assert rig.scrolls() == []
 
 
 def test_what_is_not_a_quick_pinch():
-    def taps(prepare=lambda rig: None, *, pose=Pose.PINCH_INDEX, seconds=0.2, dx=0.0, hand_leaves=False, **settings):
+    def taps(
+        prepare=lambda rig: None,
+        *,
+        pose=Pose.PINCH_INDEX,
+        seconds=0.2,
+        dx=0.0,
+        gap=0.004,
+        then=lambda rig: None,
+        **settings,
+    ):
         rig = Rig(**settings)
         rig.to_swipe()
         prepare(rig)
         before = len(rig.keys.taps)
-        rig.hold(pose, seconds, pinch="index", dx=dx)
-        if hand_leaves:
-            rig.gone(0.2)
-        rig.hold(Pose.POINT, 0.3)
+        rig.hold(pose, seconds, pinch="index", dx=dx, gap=gap)
+        then(rig)
+        rig.hold(Pose.POINT, 0.6)
         return rig.keys.taps[before:]
 
     def swiped(rig):
         rig.swipes.queue.append(Recognition("swipe_up", 0.99))
         rig.hold(Pose.POINT, 0.1)
 
+    def swipes_at_once(rig):
+        rig.hold(Pose.POINT, 0.1)
+        swiped(rig)
+
     def page_runs(rig):
         rig.hold(Pose.PINCH_INDEX, 0.4, dy=-0.25, pinch="index")
         rig.hold(Pose.POINT, 0.1)
+
+    def near_all_along(rig):
+        rig.hold(Pose.POINT, 1.0, pinch="index", gap=0.025)
 
     assert taps() == [SystemKey.PLAY_PAUSE]
     assert taps(seconds=0.8) == [], "held"
     assert taps(dx=0.06) == [], "moved"
     assert taps(seconds=0.033) == [], "one frame"
     assert taps(pose=Pose.POINT) == [], "the thumb rests near the index, and the model says it points"
-    assert taps(hand_leaves=True) == [], "the hand left while pinching"
+    assert taps(gap=0.025) == [], "the thumb came near the index finger, but never touched it"
+    assert taps(near_all_along) == [], "the thumb was near the index finger all along"
+    assert taps(then=lambda rig: rig.gone(0.2)) == [], "the hand left while pinching"
+    assert taps(then=lambda rig: rig.hold(Pose.POINT, 0.15, dx=0.1)) == [], "the hand set off"
+    assert taps(then=swipes_at_once) == [], "it was the start of a swipe"
     assert taps(swiped) == [], "the hand comes back after a swipe"
     assert taps(page_runs) == [], "it stops the page, as a finger does"
     assert taps(swipes_for="slides") == [], "people pinch the air while they talk"
@@ -357,6 +379,44 @@ def test_in_swipe_mode_a_pinch_flicked_sideways_changes_track():
         rig.hold(Pose.POINT, 0.2)
         assert rig.keys.taps == [key]
         assert rig.scrolls() == []
+
+
+def test_a_thumb_that_brushes_the_finger_on_the_way_back_is_not_a_flick():
+    rig = Rig()
+    rig.to_swipe()
+    rig.swipes.queue.append(Recognition("swipe_right", 0.99))
+    rig.hold(Pose.POINT, 0.3, dx=0.2)
+    rig.hold(Pose.POINT, 0.3)
+    rig.hold(Pose.POINT, 0.1, dx=-0.06)
+    rig.hold(Pose.PINCH_INDEX, 0.2, dx=-0.12, pinch="index")
+    rig.hold(Pose.POINT, 1.0)
+    assert rig.keys.taps == [SystemKey.NEXT_TRACK]
+
+
+def test_flicks_in_a_row_all_count():
+    rig = Rig()
+    rig.to_swipe()
+    for _ in range(4):
+        rig.hold(Pose.PINCH_INDEX, 0.1, pinch="index")
+        rig.hold(Pose.PINCH_INDEX, 0.25, dx=0.15, pinch="index")
+        rig.hold(Pose.POINT, 0.3, dx=-0.15)
+    assert rig.keys.taps == [SystemKey.NEXT_TRACK] * 4
+
+
+def test_a_thumb_that_brushes_the_finger_does_not_cost_the_swipe():
+    def tracks(*, before=0.1, after=0.0, dx=0.15):
+        rig = Rig()
+        rig.to_swipe()
+        rig.hold(Pose.PINCH_INDEX, before, pinch="index", dx=dx * before / 0.3)
+        rig.hold(Pose.POINT, after) if after else None
+        rig.swipes.queue.append(Recognition("swipe_right", 0.99))
+        rig.hold(Pose.POINT if after else Pose.PINCH_INDEX, 0.2, pinch=None if after else "index", dx=dx)
+        rig.hold(Pose.POINT, 1.5)
+        return rig.keys.taps
+
+    assert tracks() == [SystemKey.NEXT_TRACK], "the fingers met as the hand flew: once, and no play or pause"
+    assert tracks(after=0.1) == [SystemKey.NEXT_TRACK], "they met just before"
+    assert tracks(before=0.6, dx=0.0) == [], "a pinch that holds the page keeps it"
 
 
 def test_losing_the_hand_for_a_moment_keeps_a_drag_but_not_for_long():

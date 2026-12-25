@@ -133,6 +133,13 @@ python tools/evaluate_models.py --models D:/Downloads
 python tools/evaluate_models.py --models D:/Downloads --rule model
 ```
 
+After a change to what hands do, play the same recordings through the whole app, as it was at a version and as it is now:
+
+```powershell
+python tools/compare_versions.py                    # 1.3.0 against this code
+python tools/compare_versions.py --before v1.2.1
+```
+
 ## Pictures
 
 ```powershell

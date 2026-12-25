@@ -1,0 +1,82 @@
+"""What tools/compare_versions.py counts, and that it plays a recording through the real controller."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from compare_versions import PLAY, Score, code_of, play, quick_pinches_made, score, verdict
+from evaluate_models import TestRecording
+
+from handmaker import POINT, make_hand
+from test_build_dataset import _record
+from yeddin.domain.hand import Handedness, TrackingResult
+from yeddin.infrastructure.recordings import LabelKind, Recording, RecordingWriter, Segment
+
+FRAME_MS = 33
+
+
+def _capture(path: Path) -> Recording:
+    """A mouse capture: pointing for 2 s, then three quick pinches and one that is held."""
+    steps = [Segment(n, n, LabelKind.POSE, 2.0, "") for n in ("point_still", "pinch_index")]
+    writer = RecordingWriter(steps, Handedness.RIGHT)
+    t = 0
+
+    def hold(step: int, seconds: float, pinch: str | None = None) -> None:
+        nonlocal t
+        for _ in range(round(seconds * 1000 / FRAME_MS)):
+            t += FRAME_MS
+            writer.add(TrackingResult(t, (make_hand(extended=POINT, pinch=pinch),), 5.0), step)
+
+    hold(0, 2.0)
+    for seconds in (0.2, 0.3, 0.2, 1.0):
+        hold(1, 0.6)
+        hold(1, seconds, "index")
+    hold(1, 0.6)
+    settings = {"camera": {"mirror": True}, "control": {"dominant_hand": "Right"}}
+    writer.save(path, {"frame_size": (640, 480), "settings": settings})
+    return Recording.load(path)
+
+
+def test_what_a_recording_of_swipes_counts(tmp_path: Path) -> None:
+    rec = _record(tmp_path / "r.npz")  # segments: 0 fist/move, 1 swipe_right/idle1, 2 swipe_right/1
+    test = TestRecording("r.npz", frozenset({"motion"}))
+    asked, idle = (int(rec.t_ms[rec.segment == i][0]) for i in (2, 1))
+    actions = [
+        (idle + 300, "swipe_up"),
+        (asked + 300, PLAY),
+        (asked + 500, "swipe_right"),
+        (asked + 1500, "swipe_left"),  # the hand coming back
+    ]
+    assert score(rec, test, actions) == Score(asked=1, found=1, opposite=1, other=1, plays=1)
+    assert score(rec, test, []) == Score(asked=1)
+
+
+def test_what_a_mouse_capture_counts(tmp_path: Path) -> None:
+    rec = _capture(tmp_path / "c.npz")
+    test = TestRecording("c.npz", frozenset({"natural"}))
+    pinching = int(rec.t_ms[rec.segment == 1][0])
+    actions = [(500, PLAY), (600, "swipe_up"), (pinching + 900, PLAY), (pinching + 1800, PLAY)]
+    assert score(rec, test, actions) == Score(other=1, plays=1, pinches=2)
+    assert quick_pinches_made(rec) == 3
+
+
+def test_a_recording_plays_through_the_whole_app(tmp_path: Path) -> None:
+    _capture(tmp_path / "c.npz")
+    assert all(action == PLAY for _, action in play(tmp_path / "c.npz"))
+
+
+def test_the_verdict() -> None:
+    before = Score(asked=10, found=8, opposite=2, plays=3, pinches=5)
+    assert verdict(before, before) == "the same"
+    assert verdict(before, Score(asked=10, found=8, opposite=0, plays=3, pinches=5)) == "better"
+    assert verdict(before, Score(asked=10, found=7, opposite=2, plays=3, pinches=5)) == "worse"
+    assert verdict(before, Score(asked=10, found=7, opposite=0, plays=0, pinches=5)).startswith("better in some")
+
+
+def test_the_code_of_another_version_comes_from_git(tmp_path: Path) -> None:
+    try:
+        source = code_of("HEAD", tmp_path)
+    except (OSError, RuntimeError) as exc:
+        pytest.skip(str(exc))
+    assert (source / "yeddin" / "application" / "swipes.py").is_file()
