@@ -14,7 +14,8 @@ This rule also looks at the stroke itself, in palm lengths, so the distance to t
   stroke count without the model: on recorded windows of free movement it saw a swipe in one of three.
 - **Home** is where the hand last rested. A movement that starts away from home and goes towards it is the hand coming
   back, whether the swipe before it counted or not, and also when it began longer ago than a stroke is looked for. One
-  that starts from home, or goes well past it, is a swipe, however soon.
+  that starts from home, or goes well past it, is a swipe, however soon. Going past it within ``_FAR_END_MS`` of a
+  swipe the other way, the model must also be sure (``SURE``): a hand that flicks fast in a row often drops too far.
 - **A stroke counts once.** The next swipe needs a new stroke, not a fixed wait.
 - **A short stroke waits** ``_SETTLE_MS``: the hand dips a little before it goes up. If a longer stroke the other way
   follows at once, that one was the swipe.
@@ -42,6 +43,7 @@ from yeddin.domain.ports import GestureClassifier
 
 CERTAIN = 0.95  # the model alone is enough from here
 LIKELY = 0.30  # under this, no movement is enough
+SURE = 0.70  # a swipe the other way soon after one that counted: the hand coming back too far looks much the same
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,8 +167,10 @@ class StrokeSwipeDetector:
             return True
         # It goes towards home: the hand coming back, unless it goes well past it. After a counted swipe, a stroke its
         # own way isn't the way back, even if the last way back went too far.
-        again = label == self._last_label and t_ms - self._last_ms < _FAR_END_MS
-        return again or stroke.now - stroke.origin > (1 + _PAST) * -away
+        lately = t_ms - self._last_ms < _FAR_END_MS
+        if lately and label == self._last_label:
+            return True
+        return stroke.now - stroke.origin > (1 + _PAST) * -away and (not lately or p >= SURE)
 
     def _count(self, swipe: Recognition, stroke: _Stroke, t_ms: int) -> Recognition:
         self._waiting = None

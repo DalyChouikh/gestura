@@ -1060,4 +1060,24 @@ Every number above is about two people, both in the training data. [IPN Hand](ht
 
 Four to six times fewer, on people the model never saw. It isn't free: 11 fewer swipes found in one direction, and more false ones on person 1 in the other. These trainings had only the 3 to 5 test recordings of that one person, so what it costs with all the training recordings has to be measured. Lending the strangers' hand shapes and other speeds to the swipes was tried too, and was worse: 2.6 to 2.9 a minute on the first video of each of the 20, where the table's last column would say 0.6 and 1.0.
 
+**This was the wrong conclusion:** see the next entry.
+
 **Next.** Train on all the training recordings and the 30 strangers, and ship it only if the 18 test recordings lose nothing and the 20 strangers gain. How many swipes of a new person are found is still only known for one person at a time: no public recordings of such swipes by many people were found.
+
+## 2026-12-25 · The model learned to recognise strangers
+
+The model trained on all the recordings and the 30 strangers looked ready to ship: 410 of 419 swipes found, 8 the other way (1.3.1: 412 and 9), and 0.25 swipes a minute on the 20 strangers instead of 4.8. It was wrong, and none of these numbers could show it.
+
+In its training data, every hand that swiped belonged to one of two people, and every other hand never did. So "a hand I don't know" was enough to answer "no swipe". Testing on the other of the two people didn't show it either: both sat in front of the same kind of camera, with the same tracker.
+
+It came out by chance, when made-up strokes of strangers' hands, meant for the file's self-check, all got "no swipe". A test for it: the 417 swipes of the test recordings, done by the hands of the 20 test strangers. The stranger's hand shape and tracker noise are kept, and the movement and the bending of the fingers come from the swipe.
+
+| Share of those swipes the model sees (30% or more) | Recorded | By strangers' hands |
+|---|---|---|
+| 1.3.1 | 99.5% | 92% |
+| Trained with strangers as "none" (3 networks) | 99% | 68% |
+| The same, with every moment that fooled 1.3.1 (10 networks) | 99% | 28% |
+
+It would have ignored most swipes of new users. It was not shipped.
+
+**The lesson.** Examples of one class from a new source teach the source. Whatever is added as "none" has to be added as swipes too.

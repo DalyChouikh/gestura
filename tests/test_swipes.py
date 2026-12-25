@@ -184,6 +184,15 @@ def test_a_swipe_that_goes_well_past_home_counts():
     assert hand.labels == ["up", "down"]
 
 
+@pytest.mark.parametrize(("confidence", "labels"), [(0.6, ["up"]), (0.8, ["up", "down"])])
+def test_a_way_back_that_goes_too_far_needs_a_model_that_is_sure(confidence, labels):
+    hand = Hand(confidence=confidence)
+    hand.move(0, -1.0, 0.25)
+    hand.move(0, 1.9, 0.35)
+    hand.rest(0.5)
+    assert hand.labels == labels
+
+
 def test_swipes_in_a_row():
     hand = Hand(confidence=0.97)
     for _ in range(5):

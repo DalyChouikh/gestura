@@ -150,8 +150,11 @@ def export(paths: list[Path], dataset: Path, strangers: list[Path], out: Path) -
     import keras
 
     models = [keras.models.load_model(p) for p in paths]
-    x, _, meta = load(dataset, [])
-    sample = x[np.random.default_rng(SEED).choice(len(x), 32, replace=False)].astype(np.float32)
+    x, y, meta = load(dataset, strangers)
+    public = np.arange(len(load(dataset, [])[1]), len(y))  # the file is published: no one's own recordings in it
+    rng = np.random.default_rng(SEED)
+    sample = x[rng.choice(public, 32, replace=False)] if len(public) else rng.normal(0, 1, (32, *x.shape[1:]))
+    sample = sample.astype(np.float32)
     described = []
     for layer in models[0].layers:
         kind, spec = type(layer).__name__, {"type": type(layer).__name__, "weights": len(layer.get_weights())}

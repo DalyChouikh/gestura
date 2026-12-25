@@ -1,6 +1,6 @@
 """Plays the test recordings through the whole app, as it was at a version and as it is now, and compares.
 
-    python tools/compare_versions.py                    # 1.3.0 against this code
+    python tools/compare_versions.py                    # 1.3.1 against this code
     python tools/compare_versions.py --before v1.2.1
 
 tools/evaluate_models.py replays the models and the swipe rule. This one replays everything that decides what a hand
@@ -49,7 +49,7 @@ from yeddin.domain.ports import MouseButton, SystemKey
 from yeddin.infrastructure.recordings import DISCARDED, NO_SEGMENT, Recording
 
 ROOT = Path(__file__).resolve().parent.parent
-BEFORE = "49f7a97"  # 1.3.0
+BEFORE = "6fa583d"  # 1.3.1
 OPPOSITE = {
     "swipe_left": "swipe_right",
     "swipe_right": "swipe_left",
