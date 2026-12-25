@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 import tomllib
@@ -110,6 +111,13 @@ class MotionStats:
     pauses: int = 0  # 'none' windows from the pauses between steps
     row_tails: int = 0  # pauses right after a row, not used (the hand may still be swiping)
     row_swipes: int = 0  # swipes found in the rows of swipes
+
+
+def named(file: str) -> dict[str, str]:
+    """The participant and the time in a recording's file name: packed recordings (tools/pack_recordings.py) don't hold
+    them."""
+    found = re.search(r"rec-(P\d+)-.*?(\d{8}-\d{6})", file)
+    return {"participant": found[1], "created": found[2]} if found else {}
 
 
 def session_prefix(rec: Recording) -> str:
@@ -327,6 +335,7 @@ def build(sources: list[Source], data: Path, out: Path) -> dict[str, object]:
     for source in sources:
         path = data / source.file
         rec = Recording.load(path)
+        rec.meta.update({k: v for k, v in named(source.file).items() if k not in rec.meta})
         prefix = session_prefix(rec)
         if LabelKind.POSE in source.use:
             pose_samples(rec, prefix, poses, source.skip)

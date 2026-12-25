@@ -16,6 +16,7 @@ from build_dataset import (
     build,
     load_manifest,
     motion_samples,
+    named,
     pose_samples,
     swipe_extent,
     swipe_extents,
@@ -299,3 +300,9 @@ def test_in_pointing_sessions_the_hand_held_before_a_swipe_is_a_point(tmp_path: 
         idle_frames = int((rec.segment == 1).sum())
         assert labels.count("point") == points * idle_frames
         assert labels.count("fist") == int((rec.segment == 0).sum())
+
+
+def test_a_packed_recording_is_named_by_its_file() -> None:
+    wanted = {"participant": "P2", "created": "20261207-160425"}
+    assert named("recordings/rec-P2-motions-point-20261207-160425.npz") == wanted
+    assert named("something.npz") == {}
