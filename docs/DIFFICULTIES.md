@@ -998,4 +998,34 @@ The first two rows are with a surer model than the real one is on these hands, s
 
 The step with quick pinches held none that opened again within half a second, or the tool didn't see them, so the quick pinch is still not measured on a real hand.
 
-**A bigger loss came to light.** On 2026-12-09 the first swipe rule found 395 of these 419 swipes, with 16 nobody asked for. That was the rule alone and this is the whole app, so the two don't compare exactly, but 1.3.0 finds 62 fewer and makes 43 false ones. The two suspects are both from 2026-12-23: the rule that looks at the stroke, which was never scored on the recordings, and the pinch that holds the page, during which swipes don't count. Which one it is isn't known yet. The simulated hands didn't show it: on them the first rule was the worst of all.
+**A bigger loss came to light.** On 2026-12-09 the first swipe rule found 395 of these 419 swipes, with 16 nobody asked for. That was the rule alone and this is the whole app, so the two don't compare exactly, but 1.3.0 finds 62 fewer. The two suspects were both from 2026-12-23: the rule that looks at the stroke, which was never scored on the recordings, and the pinch that holds the page, during which swipes don't count.
+
+## 2026-12-25 · One line lost one swipe in six
+
+The 18 recordings were packed (`tools/pack_recordings.py`) and played here, each rule alone and in the whole app.
+
+| Cued swipes found, of 419 | Alone | In the whole app |
+|---|---|---|
+| First rule (2026-12-09) | 395 | 391 |
+| Rule that looks at the stroke | 350 | 345 |
+
+So it was the rule, not the pinch. The loss was in P2's sessions (73 to 48 and 62 to 40), and all of it came from one condition: a frame counted only if **all 21 points of the hand** were in the picture, so that a hand dropping out of it isn't a swipe down. In front of a laptop, with the elbow on the desk, the wrist is often under the lower edge: in 42%, 37% and 27% of the frames of the swipes in three sessions. Every one of those frames was ignored.
+
+Now only the points whose movement is measured have to be in the picture: the four knuckles and the tip of the index finger. In the steps that lower the hand out of the picture, still no swipe is found.
+
+**Up and down lost swipes to the pinch too.** 5 swipes were named 0.03-0.08 s after thumb and index met, so the pinch began during the swipe. A swipe to the side already won over such a pinch; now one up or down does as well, if the pinch began at most 0.1 s before.
+
+**The comparison counted wrong.** Where a step asks to drag quickly while pinching, the app changes track, which is what a pinch flicked sideways is for. 13 to 15 of the "other swipes nobody asked for" were those. They aren't counted any more, so this table doesn't compare with the one above.
+
+| The whole app, in swipe mode for videos | 1.3.0 | Now |
+|---|---|---|
+| Cued swipes found, of 419 | 333 (79%) | 412 (98%) |
+| Swipes the other way | 10 | 9 |
+| Other swipes nobody asked for | 20 | 27 |
+| Play or pause by accident | 4 | 0 |
+
+(4 and not 5: the packed points are rounded.)
+
+**What it costs.** 7 more swipes nobody asked for, in frames that were ignored before. Most of the 27 are slow sweeps of a pointing hand that the model is 30-50% sure of, and the small dip before a swipe up. Asking the model for 70% instead of 30% would give 408 found and 20 of these, but the low bar is there for people the model never saw, and no recording says how it does with them: these are two people, and both are in the training data.
+
+**The lesson.** The rule was judged on simulated hands, which were always whole. The check on the recordings was written down as "still to do" on 2026-12-23, and 1.0.0 to 1.3.0 went out without it. `python tools/compare_versions.py` now has to run before a release that touches gestures.

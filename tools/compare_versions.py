@@ -10,7 +10,8 @@ dataset/recordings.toml, in %LOCALAPPDATA%/Yeddin. Nothing reaches the mouse or 
 
 - swipes found: cued swipes that did what they should;
 - opposite swipes: found in the direction opposite to the one just asked for, as when the hand comes back;
-- other swipes nobody asked for;
+- other swipes nobody asked for. A pinch flicked sideways changes track, as a swipe does, so where the step asks to
+  drag quickly while pinching, a change of track isn't counted as one;
 - play/pause nobody asked for: while pointing, swiping, resting or moving freely, where no pinch was asked;
 - quick pinches found: in the mouse capture's step "pinch about once per second".
 """
@@ -33,7 +34,7 @@ from pathlib import Path
 
 import numpy as np
 from build_dataset import MANIFEST, is_skipped
-from evaluate_models import TestRecording, evaluate_motion, load_tests
+from evaluate_models import _LATE_MS, TestRecording, evaluate_motion, load_tests
 
 import yeddin
 from yeddin.application.gesture_control import ControlState
@@ -45,7 +46,7 @@ from yeddin.core.settings import Settings
 from yeddin.domain.geometry import hand_features
 from yeddin.domain.hand import TrackingResult
 from yeddin.domain.ports import MouseButton, SystemKey
-from yeddin.infrastructure.recordings import DISCARDED, Recording
+from yeddin.infrastructure.recordings import DISCARDED, NO_SEGMENT, Recording
 
 ROOT = Path(__file__).resolve().parent.parent
 BEFORE = "49f7a97"  # 1.3.0
@@ -61,6 +62,8 @@ _NEVER = 1e9
 #: Steps in which no pinch was asked for.
 _NO_PINCH = ("point", "point_still", "point_move", "idle", "natural", *OPPOSITE)
 _MAY_PINCH = ("no_swipe/cursor", "no_swipe/pinch_drag")
+_DRAGS = ("no_swipe/pinch_drag", "drag", "pinch_hold")
+_SIDEWAYS = ("swipe_left", "swipe_right")
 
 Action = tuple[int, str]  # when (ms), and "swipe_..." or PLAY
 
@@ -176,7 +179,11 @@ def score(rec: Recording, test: TestRecording, actions: Sequence[Action]) -> Sco
             name, label = _step(rec, t)
             s.plays += (label in _NO_PINCH or label == "no_swipe") and name not in _MAY_PINCH
             s.pinches += name == "pinch_index" and "natural" in test.use  # only the mouse capture asks for quick ones
-    swipes = [(t, Recognition(a, 1.0, t)) for t, a in actions if a != PLAY]
+    swipes = [
+        (t, Recognition(a, 1.0, t))
+        for t, a in actions
+        if a != PLAY and not (a in _SIDEWAYS and _step(rec, t, after_ms=_LATE_MS)[0] in _DRAGS)
+    ]
     if "motion" in test.use:
         m = evaluate_motion(rec, swipes, test.skip)
         s.asked, s.found = m["cued"], m["found"]
@@ -187,9 +194,12 @@ def score(rec: Recording, test: TestRecording, actions: Sequence[Action]) -> Sco
     return s
 
 
-def _step(rec: Recording, t: int) -> tuple[str, str]:
-    """The name and the label of the step at ``t``; empty in a pause or a dropped attempt."""
+def _step(rec: Recording, t: int, after_ms: int = 0) -> tuple[str, str]:
+    """The name and the label of the step at ``t``, or that ended up to ``after_ms`` before; empty in a pause or a
+    dropped attempt."""
     segment = int(rec.segment[min(int(np.searchsorted(rec.t_ms, t)), len(rec.t_ms) - 1)])
+    if segment == NO_SEGMENT and after_ms:
+        return _step(rec, t - after_ms)
     return (rec.segments[segment].name, rec.segments[segment].label) if segment >= 0 else ("", "")
 
 

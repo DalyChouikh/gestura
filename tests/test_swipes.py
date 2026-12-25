@@ -84,6 +84,21 @@ def test_a_swipe_the_model_is_not_sure_of_counts_once(name):
     assert hand.labels == [name]
 
 
+@pytest.mark.parametrize("name", DIRECTIONS)
+def test_a_swipe_counts_with_the_wrist_under_the_edge_of_the_picture(name):
+    """As with the elbow on the desk, in front of a laptop's camera."""
+    dx, dy = DIRECTIONS[name]
+    hand = Hand()
+    hand.move(0, 4.8, 3.0)
+    hand.rest(2.0)
+    hand.found.clear()
+    points = make_hand(extended=POINT, image_xy=tuple(hand.at.tolist())).landmarks
+    assert points[0, 1] > 1.0 > points[5:, 1].max(), "the wrist is out of the picture, the fingers aren't"
+    hand.move(0.8 * dx, 0.5 * dy, 0.3)
+    hand.rest(0.3)
+    assert hand.labels == [name]
+
+
 def test_the_movement_alone_is_never_enough():
     hand = Hand(confidence=0.2)
     hand.move(0, -1.5, 0.3)

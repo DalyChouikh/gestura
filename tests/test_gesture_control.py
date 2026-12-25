@@ -403,6 +403,19 @@ def test_flicks_in_a_row_all_count():
     assert rig.keys.taps == [SystemKey.NEXT_TRACK] * 4
 
 
+@pytest.mark.parametrize(("before", "counts"), [(0.03, True), (0.1, True), (0.3, False)])
+def test_a_swipe_up_wins_over_a_pinch_that_began_during_it(before, counts):
+    rig = Rig(swipes_for="slides", scroll_gain=4000.0)
+    rig.to_swipe()
+    rig.hold(Pose.PINCH_INDEX, before, pinch="index", dy=-0.15 * before / 0.3)
+    dragged = len(rig.scrolls())
+    rig.swipes.queue.append(Recognition("swipe_up", 0.99))
+    rig.hold(Pose.PINCH_INDEX, 0.2, pinch="index", dy=-0.1)
+    rig.hold(Pose.POINT, 1.0)
+    assert rig.keys.taps == ([SystemKey.NEXT_PAGE] if counts else [])
+    assert (len(rig.scrolls()) == dragged) is counts, "the pinch doesn't pull the page as well"
+
+
 def test_a_thumb_that_brushes_the_finger_does_not_cost_the_swipe():
     def tracks(*, before=0.1, after=0.0, dx=0.15):
         rig = Rig()

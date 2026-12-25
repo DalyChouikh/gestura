@@ -65,8 +65,10 @@ _LOST_S = 0.5
 _LOST_CURSOR_S = 0.15
 #: After a pinch in swipe mode, swipes don't count for this long: the same movement is still in the swipe model's view.
 _AFTER_TOUCH_S = 0.8
-#: Unless the pinch began this shortly before a swipe to the side: the thumb met the finger as the hand flew.
-_BRUSH_S = 0.3
+#: Unless the pinch began this shortly before a swipe to the side: the thumb met the finger as the hand flew. A swipe up
+#: or down looks like a pinch that pulls the page, so there the pinch must have begun during the swipe itself: no swipe
+#: is named within its first tenth of a second.
+_BRUSH_S, _BRUSH_UP_DOWN_S = 0.3, 0.1
 #: A pinch flicked sideways: at least this far (palm lengths), and this much more sideways than up or down.
 _FLICK_TRAVEL, _FLICK_SIDEWAYS = 0.6, 1.5
 #: Not the other way when the pinch began this soon after a swipe: the hand comes back, and the thumb met the finger.
@@ -510,9 +512,13 @@ class GestureController:
         touch = self._touch
         if touch is None:
             return now - self._touched_at > _AFTER_TOUCH_S
-        touch.spent = touch.spent or (
-            swipe.label in _TRACKS and not touch.scrolling and not touch.caught and now - touch.began <= _BRUSH_S
-        )
+        if swipe.label in _TRACKS:
+            brushed = not touch.scrolling and not touch.caught and now - touch.began <= _BRUSH_S
+        else:
+            brushed = now - touch.began <= _BRUSH_UP_DOWN_S
+        if brushed and not touch.spent:
+            touch.spent, touch.scrolling = True, False
+            self._scroll.stop()
         return touch.spent
 
     def _on_swipe(self, now: float, swipe: Recognition) -> None:

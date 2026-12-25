@@ -4,6 +4,7 @@ What changed in each version, for the people who use Yeddin. The section of a ve
 
 ## Next
 
+- **Flicks count when your wrist is below the picture,** as it often is in front of a laptop. Until now many of them were ignored.
 - **Bringing your hand back after a flick** is far less often taken for a flick the other way.
 - **Pointing no longer plays or pauses by accident.** Thumb and index finger must really touch, and Yeddin waits a quarter of a second to see that you aren't starting a flick.
 - **More flicks count.** One that began with the thumb against the index finger used to be lost.

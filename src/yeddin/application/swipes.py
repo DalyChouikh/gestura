@@ -68,6 +68,7 @@ _REST, _REST_MS, _SETTLED_MS, _FAR_END_MS = 0.15, 400, 1000, 2000
 _UNSEEN_MS = 150  # a hand that wasn't seen for longer than this in that time isn't known to have rested
 _GONE_MS = 1000  # a hand lost for less, as in a fast swipe in dim light, comes back to the same home
 _NEAR = 0.35  # palm lengths from home: a stroke that starts nearer than this starts from home
+_FOLLOWED = [*KNUCKLES, Landmark.INDEX_TIP]  # a swipe's movement is measured on these
 _PAST = 0.5  # coming back, the hand may overshoot home by this share of the way; beyond, it is a swipe
 
 
@@ -240,8 +241,10 @@ def _looks_like_a_swipe(stroke: _Stroke, p: float) -> bool:
 
 
 def _in_view(hand: Hand) -> bool:
-    """The whole hand is in the image: one dropping out of it isn't swiping down."""
-    xy = hand.landmarks[:, :2]
+    """The part of the hand that is followed is in the image; beyond its edge, where it is can only be guessed. Not the
+    whole hand: with the elbow on the desk the wrist is often under the lower edge, in up to 42% of the frames of the
+    recorded swipes, and asking for all of it lost one swipe in six (docs/DIFFICULTIES.md, 2026-12-25)."""
+    xy = hand.landmarks[_FOLLOWED, :2]
     return bool(xy.min() >= 0.0 and xy.max() <= 1.0)
 
 
