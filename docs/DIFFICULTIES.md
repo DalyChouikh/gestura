@@ -1034,9 +1034,9 @@ Now only the points whose movement is measured have to be in the picture: the fo
 
 Every number above is about two people, both in the training data. [IPN Hand](https://gibranbenitez.github.io/IPN_Hand/) has 50 others in front of their own computers, with MediaPipe's hand points and a licence that allows any use with credit (CC BY 4.0). It has no swipes like Yeddin's: its "throws" close the hand and fling it open. But it has two hours of people moving a pointing hand about, which is how Yeddin moves the cursor, so every swipe seen there is a mistake.
 
-**Their pointing hand is recognised.** In a first look at 19 of them, the check that lets a swipe count was open 96% of the time they pointed (84% for the worst of them).
+**Their pointing hand is recognised.** On one video of each, the check that lets a swipe count was open 96% of the time they pointed (median). It was under 90% for 9 of the 50, and under 70% for one.
 
-**Swipes nobody made: 4.6 a minute** (20 people, 45 minutes; 30 of the 80 videos had none). Slides or tracks would change while a new user only moves the cursor. The swipe model had learned what pointing isn't from two people.
+**Swipes nobody made: 4.6 a minute** (20 people, 45 minutes; none for 3 of them). 1.3.0 gives the same. Slides or tracks would change while a new user only moves the cursor. The swipe model had learned what pointing isn't from two people.
 
 **Rules don't solve it.** On other people of the 50, 6.8 a minute became 6.2 when the hand had to be still before a swipe; stricter than that, own swipes were lost. Asking the model for 60% instead of 30% gives 2.8 instead of 4.6, and misses swipes of people it never saw.
 
