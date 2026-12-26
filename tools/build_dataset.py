@@ -336,7 +336,7 @@ def motion_samples(
 
 
 # ------------------------------------------------------------------------------------------------------ wind-ups
-def _ease(u: FloatArray) -> FloatArray:
+def ease(u: FloatArray) -> FloatArray:
     """From 0 to 1 as a hand moves: it starts and ends gently."""
     u = np.clip(u, 0, 1)
     return np.asarray(u**3 * (10 - 15 * u + 6 * u * u))
@@ -356,7 +356,7 @@ def wound_up(
     start, end = (rec.image[int(np.searchsorted(t, at))][_SWIPE_POINTS, :2].mean(axis=0) for at in (onset, done))
     size = float((end - start) @ along) / 0.8  # between 10% and 90% of it
     begins = onset - hold_ms - lead_ms
-    back = np.where(t < onset, _ease((t - begins) / lead_ms), 1 - _ease((t - onset) / max(done - onset, 150)))
+    back = np.where(t < onset, ease((t - begins) / lead_ms), 1 - ease((t - onset) / max(done - onset, 150)))
     image = rec.image.copy()
     image[..., :2] -= (share * size * back)[:, None, None] * along
     return dataclasses.replace(rec, image=image), begins

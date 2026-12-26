@@ -6,7 +6,7 @@ What changed in each version, for the people who use Yeddin. The section of a ve
 
 - **Only a pinch clicks.** Pointing with the thumb near your other fingers, or moving your hand fast, no longer does. On 20 people Yeddin had never seen, who only point, false clicks fell from about 20 a minute to one in four minutes.
 - **The right click is a tap:** touch your middle finger with your thumb and let go.
-- **A flick that starts with a swing the other way** is read the right way. Before a flick up, the hand often dips. Yeddin took that for a flick down, and then ignored the real one.
+- **A flick that starts with a swing the other way** is read the right way. Before a flick up, the hand often dips. Yeddin took that for a flick down, so "next" was hard to get and "previous" came by itself.
 - **Fixed:** a hand that left the picture during a click and came back no longer clicks again by itself.
 - **Moving a pointing hand about is rarely taken for a flick.** The part that recognises flicks learned again, this time also from the hands of 30 other people. On 20 people it had never seen, who only point, false flicks fell from about five a minute to one every two minutes.
 - **It should see more flicks of people it doesn't know.** Until now it had learned from only two people.

@@ -6,7 +6,8 @@
 All recorded swipes are of two people. A model that also learns from strangers, but only what isn't a swipe, learns to
 tell strangers from those two, and then ignores a stranger's swipes (docs/DIFFICULTIES.md, 2026-12-25). So here the
 movement of a recorded hand, with the bending of its fingers, is given to a stranger's hand, which keeps its own shape
-and its own tracker noise. For training it is done with swipes and with everything else alike.
+and its own tracker noise. For training it is done with swipes and with everything else alike, and those hands also
+make flicks drawn from a formula (tools/drawn_flicks.py).
 
 FOLDER is that of tools/strangers.py. The people who lend their hands for the test are its 20 test people, who lend
 none for the training. DATASET is what tools/build_dataset.py writes.
@@ -27,6 +28,7 @@ import numpy as np
 import numpy.typing as npt
 import strangers
 from build_dataset import BEFORE, MOTION_CLASSES, WINDING, WOUND, Samples, ending, motion_samples
+from drawn_flicks import drawn
 from evaluate_models import load_tests
 
 from yeddin.application.gesture_recognition import KNUCKLES, NONE
@@ -40,6 +42,7 @@ from yeddin.infrastructure.recordings import LabelKind, Recording
 
 Array = npt.NDArray[Any]
 COPIES = 3  # of each swipe, by three hands
+DRAWN = 14000  # examples drawn from a formula, 60% of them flicks (tools/drawn_flicks.py)
 MOVING, RESTING = 9000, 3000  # examples of "none" that move about as far as a swipe, and that hardly do
 CHANGED = 0.5  # share of the examples that move further or less far, faster or slower, than recorded
 SMALLER, LARGER, SLOWER, FASTER = 0.7, 1.5, 0.7, 1.4
@@ -196,8 +199,15 @@ def main() -> int:
             which = chosen(x, y, ending(groups, BEFORE, WOUND, WINDING), np.random.default_rng(1))
             jobs = list(enumerate(np.array_split(which, 16)))
             made = list(pool.map(partial(_examples, x, y, hands), jobs))
-            np.savez_compressed(args.out, motion_x=np.concatenate(made), motion_y=y[which], motion_group=groups[which])
-            print(f"{int((y[which] > 0).sum())} examples of swipes and {int((y[which] == 0).sum())} of {NONE!r}, by")
+            flicks = list(pool.map(partial(drawn, hands, DRAWN // 16), range(16)))
+            np.savez_compressed(
+                args.out,
+                motion_x=np.concatenate([*made, *(f[0] for f in flicks)]),
+                motion_y=np.concatenate([y[which], *(f[1] for f in flicks)]),
+                motion_group=np.concatenate([groups[which], *(f[2] for f in flicks)]),
+            )
+            print(f"{int((y[which] > 0).sum())} examples of swipes, {int((y[which] == 0).sum())} of {NONE!r}", end="")
+            print(f" and {DRAWN} drawn ones, by")
             lenders = {strangers.person(n) for n, some in zip(names, found, strict=True) if some}
             print(f"{len(hands)} hands of {len(lenders)} people: {args.out}")
             return 0
