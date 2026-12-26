@@ -70,3 +70,7 @@ def test_nobody_is_in_both_halves() -> None:
     assert [len(p) for p in people] == [30, 20]
     assert not people[0] & people[1]
     assert strangers.split(names) == (train, test)
+
+
+def test_a_hand_that_only_points_never_clicks(folder: Path) -> None:
+    assert strangers.clicks_nobody_made(strangers.load(folder, NAME)) == (0, 0)

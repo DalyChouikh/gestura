@@ -11,11 +11,13 @@ for the training notebook; its layout is in docs/DATASET.md.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import re
 import sys
 import time
 import tomllib
+import zlib
 from collections import Counter
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
@@ -59,6 +61,10 @@ RETURN_NONE_AFTER_MS = 200
 #: knuckles hardly do: 4 of P2's 9 down swipes in a row (knuckles 0.04-0.08, fingertips 0.18-0.20) and 6 single
 #: swipes over all sessions, P1's too. Every other swipe count stayed the same.
 _SWIPE_POINTS = [5, 9, 13, 17, 8, 12, 16, 20]
+#: Copies of each cued swipe with the hand swinging back first, and windows taken from each. A swing longer than this
+#: share of the swipe can't be told from one until the hand turns round, so it is never an example of 'none'.
+WIND_UPS, _WIND_UP_WINDOWS = 2, 8
+_LOOKS_LIKE_A_SWIPE = 0.7
 
 
 @dataclass(frozen=True, slots=True)
@@ -328,6 +334,70 @@ def motion_samples(
     return stats
 
 
+# ------------------------------------------------------------------------------------------------------ wind-ups
+def _ease(u: FloatArray) -> FloatArray:
+    """From 0 to 1 as a hand moves: it starts and ends gently."""
+    u = np.clip(u, 0, 1)
+    return np.asarray(u**3 * (10 - 15 * u + 6 * u * u))
+
+
+def wound_up(
+    rec: Recording, segment: int, extent: tuple[float, float, float], *, share: float, lead_ms: float, hold_ms: float
+) -> tuple[Recording, float]:
+    """The recording with the hand swinging back before the swipe in ``segment``: the other way by ``share`` of the
+    swipe's length, in ``lead_ms``, where it stays ``hold_ms``. The swipe then starts from there and ends where it did.
+    Also when the hand starts to swing back."""
+    onset, done, _ = extent
+    along = SWIPE_DIRECTIONS[rec.segments[segment].label].astype(float)
+    if not rec.mirrored:
+        along = along * (-1, 1)
+    t = rec.t_ms.astype(float)
+    start, end = (rec.image[int(np.searchsorted(t, at))][_SWIPE_POINTS, :2].mean(axis=0) for at in (onset, done))
+    size = float((end - start) @ along) / 0.8  # between 10% and 90% of it
+    begins = onset - hold_ms - lead_ms
+    back = np.where(t < onset, _ease((t - begins) / lead_ms), 1 - _ease((t - onset) / max(done - onset, 150)))
+    image = rec.image.copy()
+    image[..., :2] -= (share * size * back)[:, None, None] * along
+    return dataclasses.replace(rec, image=image), begins
+
+
+def wind_up_samples(rec: Recording, prefix: str, out: Samples, skip: frozenset[str] = frozenset()) -> None:
+    """The cued swipes once more, each ``WIND_UPS`` times after a swing the other way, as people do before a flick;
+    and as 'none' the hand before the swipe, as it was recorded and while it swings back.
+
+    The people who recorded waited for a cue with the hand held out, so hardly any of their swipes has one. Without
+    these, the model took the swing for a swipe the other way in up to half of them (DIFFICULTIES.md, 2026-12-26)."""
+    rng = np.random.default_rng(zlib.crc32(prefix.encode()))
+    none = MOTION_CLASSES.index(NONE)
+
+    def add(version: Recording, ends: list[float], label: int, group: str) -> None:
+        for end in ends:
+            window = motion_window(version.t_ms, version.image, end, version.aspect, mirrored=version.mirrored)
+            if window is not None:
+                out.add(window, label, f"{prefix}/{group}")
+
+    for i, seg in enumerate(rec.segments):
+        if seg.label not in SWIPE_DIRECTIONS or seg.name.endswith(ROW_SUFFIX) or is_skipped(seg.name, skip):
+            continue
+        extent = swipe_extent(rec, i)
+        if extent is None:
+            continue
+        onset, done, back = extent
+        times = rec.t_ms[rec.segment == i]
+        add(rec, _window_ends(times, times[0], onset)[::-3], none, f"{seg.name}/before")
+        ends = _window_ends(rec.t_ms, done, min(onset + MOTION_SECONDS * 1000, back))
+        for n in range(WIND_UPS):
+            share = rng.uniform(0.15, 1.0 if n % 2 else 0.6)
+            hold_ms = rng.uniform(30, 200) if rng.random() < 1 / 3 else 0.0
+            lead_ms = rng.uniform(130, 450)
+            version, begins = wound_up(rec, i, extent, share=share, lead_ms=lead_ms, hold_ms=hold_ms)
+            some = np.sort(rng.permutation(len(ends))[:_WIND_UP_WINDOWS])
+            add(version, [ends[k] for k in some], MOTION_CLASSES.index(seg.label), f"{seg.name}/wound{n + 1}")
+            if share <= _LOOKS_LIKE_A_SWIPE:
+                swinging = _window_ends(rec.t_ms, begins + lead_ms / 4, onset + (done - onset) / 4)
+                add(version, swinging, none, f"{seg.name}/winding{n + 1}")
+
+
 def build(sources: list[Source], data: Path, out: Path) -> dict[str, object]:
     poses, motions = Samples(), Samples()
     used, dropped = [], []
@@ -340,6 +410,8 @@ def build(sources: list[Source], data: Path, out: Path) -> dict[str, object]:
         if LabelKind.POSE in source.use:
             pose_samples(rec, prefix, poses, source.skip)
         stats = motion_samples(rec, prefix, source.use, motions, source.skip)
+        if LabelKind.MOTION in source.use:
+            wind_up_samples(rec, prefix, motions, source.skip)
         dropped += stats.dropped
         returns += stats.returns
         pauses += stats.pauses

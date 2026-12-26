@@ -1,6 +1,6 @@
-"""Fifty people who move a pointing hand about and never swipe: does Yeddin see swipes there?
+"""Fifty people who move a pointing hand about, and never swipe or click: what does Yeddin see there?
 
-    python tools/strangers.py FOLDER                      # swipes nobody made, on the 20 people kept for testing
+    python tools/strangers.py FOLDER                      # swipes and clicks nobody made, by the 20 people for testing
     python tools/strangers.py FOLDER --windows OUT.npz    # examples of "none" from the other 30, to train on:
                                                           # some of each person, and all that fool --model
 
@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import argparse
 import csv
+import dataclasses
 import json
+import math
 import sys
 import zipfile
 from collections import defaultdict
@@ -29,10 +31,14 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from yeddin.application.gesture_control import ControlState
 from yeddin.application.gesture_recognition import KNUCKLES, NONE, PoseGate, PoseRecognizer
 from yeddin.application.swipes import StrokeSwipeDetector
+from yeddin.bootstrap import build_controller
+from yeddin.core.settings import Settings
 from yeddin.domain.features import MOTION_SECONDS, MOTION_STEPS, POSE_SIZE, motion_window
-from yeddin.domain.hand import Hand, Handedness, Landmark
+from yeddin.domain.hand import Hand, Handedness, Landmark, TrackingResult
+from yeddin.domain.ports import MouseButton, SystemKey
 from yeddin.infrastructure.bundled_models import MOTION_MODEL, POSE_MODEL, load_bundled
 from yeddin.infrastructure.gesture_model import GestureModel
 
@@ -40,6 +46,7 @@ FPS, ASPECT = 30, 640 / 480
 POINTING, THROWS = 1, (5, 6, 7, 8)  # classes, counted from 0 in the order of the dataset's page
 TESTED = 20  # people never trained on, always the same
 _INSIDE = 24  # frames before a swipe that must all be pointing, so that it isn't a throw or a click
+_BEFORE_CLICK = 15  # the same before a click: the dataset has clicks of its own
 _MOVES, _RESTS = 260, 60  # windows taken from each video: with a movement as big as a swipe's, and without
 _BIG = 0.3  # palm lengths moved within 0.6 s
 _FOOLED = 0.1  # the model thinks this likely, or more, that it is a swipe
@@ -135,6 +142,46 @@ def swipes_nobody_made(video: Video) -> tuple[float, int]:
     return float((pointing & video.seen).sum()) / FPS / 60, count
 
 
+class _Buttons:
+    """The app's mouse and keyboard; it only notes which button was pressed when."""
+
+    aspect = 16 / 9
+
+    def __init__(self) -> None:
+        self.t_ms = 0
+        self.presses: list[tuple[int, MouseButton]] = []
+
+    def press(self, button: MouseButton) -> None:
+        self.presses.append((self.t_ms, button))
+
+    def move_to(self, x: float, y: float, velocity: tuple[float, float] = (0.0, 0.0)) -> None: ...
+    def release(self, button: MouseButton) -> None: ...
+    def scroll(self, units: int) -> None: ...
+    def tap(self, key: SystemKey) -> None: ...
+    def close(self) -> None: ...
+
+
+def clicks_nobody_made(video: Video) -> tuple[int, int]:
+    """The left and right buttons pressed by the whole app in mouse mode while this person only pointed."""
+    settings, never = Settings(), math.inf
+    control = dataclasses.replace(
+        settings.control, enabled_on_start=True, dominant_hand=video.side,
+        switch_hold_s=never, sleep_hold_s=never, sleep_after_s=never,
+    )  # fmt: skip
+    camera = dataclasses.replace(settings.camera, mirror=False)
+    buttons = _Buttons()
+    app = build_controller(dataclasses.replace(settings, control=control, camera=camera), buttons, buttons)
+    app.go_to(ControlState.MOUSE)
+    for t, p, seen in zip(video.t_ms.tolist(), video.points, video.seen, strict=True):
+        buttons.t_ms = t
+        app.update(TrackingResult(t, (Hand(p, p, video.side, 1.0, ASPECT),) if seen else (), 0.0))
+    pointing, count = video.doing == POINTING, dict.fromkeys(MouseButton, 0)
+    for t, button in buttons.presses:
+        at = int(np.searchsorted(video.t_ms, t))
+        count[button] += bool(pointing[max(0, at - _BEFORE_CLICK) : at + 1].all())
+    return count[MouseButton.LEFT], count[MouseButton.RIGHT]
+
+
 def none_windows(video: Video, model: GestureModel | None = None) -> npt.NDArray[np.float16]:
     """Inputs of the swipe model where this person moved without swiping: some, mostly those with a big movement, and
     all those that ``model`` takes for a swipe, or nearly."""
@@ -169,8 +216,9 @@ def none_windows(video: Video, model: GestureModel | None = None) -> npt.NDArray
     return np.concatenate(windows) if windows else np.empty((0, MOTION_STEPS, POSE_SIZE), np.float16)
 
 
-def _measure(folder: Path, name: str) -> tuple[str, float, int]:
-    return name, *swipes_nobody_made(load(folder, name))
+def _measure(folder: Path, name: str) -> tuple[str, float, int, int, int]:
+    video = load(folder, name)
+    return name, *swipes_nobody_made(video), *clicks_nobody_made(video)
 
 
 def _windows(folder: Path, model: Path | None, name: str) -> npt.NDArray[np.float16]:
@@ -196,14 +244,18 @@ def main() -> int:
         chosen = [n for i, n in enumerate(test) if sum(person(o) == person(n) for o in test[:i]) < args.videos]
         minutes: defaultdict[str, float] = defaultdict(float)
         swipes: defaultdict[str, int] = defaultdict(int)
-        for name, m, s in pool.map(partial(_measure, args.folder), chosen):
+        clicks = np.zeros(2, int)
+        for name, m, s, *pressed in pool.map(partial(_measure, args.folder), chosen):
             minutes[person(name)] += m
             swipes[person(name)] += s
+            clicks += pressed
     total, seen = sum(minutes.values()), sum(swipes.values())
-    print(f"{len(minutes)} people pointed for {total:.1f} minutes and never swiped.")
+    print(f"{len(minutes)} people pointed for {total:.1f} minutes and never swiped or clicked.")
     print(
         f"Yeddin saw {seen} swipes, {seen / total:.2f} a minute; none for {sum(not swipes[p] for p in minutes)} people."
     )
+    left, right = clicks / total
+    print(f"In mouse mode it clicked {left:.2f} times a minute with the left button and {right:.2f} with the right.")
     return 0
 
 

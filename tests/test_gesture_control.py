@@ -214,6 +214,7 @@ def test_what_is_not_a_quick_pinch():
         swiped(rig)
 
     def page_runs(rig):
+        rig.hold(Pose.PINCH_INDEX, 0.1, pinch="index")
         rig.hold(Pose.PINCH_INDEX, 0.4, dy=-0.25, pinch="index")
         rig.hold(Pose.POINT, 0.1)
 
@@ -299,7 +300,8 @@ def test_with_slides_every_swipe_turns_one_page():
         SystemKey.NEXT_PAGE, SystemKey.PREVIOUS_PAGE, SystemKey.PREVIOUS_PAGE, SystemKey.NEXT_PAGE,
     ]  # fmt: skip
     assert status.action == "Next"
-    rig.hold(Pose.PINCH_INDEX, 0.4, dx=0.15, dy=0.02, pinch="index")
+    rig.hold(Pose.PINCH_INDEX, 0.1, pinch="index")
+    rig.hold(Pose.PINCH_INDEX, 0.3, dx=0.15, dy=0.02, pinch="index")
     rig.hold(Pose.POINT, 0.2)
     assert rig.keys.taps[4:] == [SystemKey.NEXT_PAGE]
 
@@ -374,11 +376,22 @@ def test_in_swipe_mode_a_pinch_flicked_sideways_changes_track():
     for dx, key in ((0.15, SystemKey.NEXT_TRACK), (-0.15, SystemKey.PREVIOUS_TRACK)):
         rig = Rig()
         rig.to_swipe()
-        rig.hold(Pose.PINCH_INDEX, 0.4, dx=dx, dy=0.02, pinch="index")
+        rig.hold(Pose.PINCH_INDEX, 0.1, pinch="index")
+        rig.hold(Pose.PINCH_INDEX, 0.3, dx=dx, dy=0.02, pinch="index")
         assert rig.keys.taps == []
         rig.hold(Pose.POINT, 0.2)
         assert rig.keys.taps == [key]
         assert rig.scrolls() == []
+
+
+def test_a_pinch_named_while_the_hand_flies_does_nothing():
+    """The thumb passes the index in a fast movement: no page is held, no track changes, nothing plays or pauses."""
+    rig = Rig()
+    rig.to_swipe()
+    rig.hold(Pose.PINCH_INDEX, 0.2, dx=0.2, pinch="index")
+    rig.hold(Pose.POINT, 0.6)
+    assert rig.keys.taps == []
+    assert rig.scrolls() == []
 
 
 def test_a_thumb_that_brushes_the_finger_on_the_way_back_is_not_a_flick():
@@ -407,7 +420,7 @@ def test_flicks_in_a_row_all_count():
 def test_a_swipe_up_wins_over_a_pinch_that_began_during_it(before, counts):
     rig = Rig(swipes_for="slides", scroll_gain=4000.0)
     rig.to_swipe()
-    rig.hold(Pose.PINCH_INDEX, before, pinch="index", dy=-0.15 * before / 0.3)
+    rig.hold(Pose.PINCH_INDEX, before, pinch="index", dy=-0.05 * before / 0.3)
     dragged = len(rig.scrolls())
     rig.swipes.queue.append(Recognition("swipe_up", 0.99))
     rig.hold(Pose.PINCH_INDEX, 0.2, pinch="index", dy=-0.1)
@@ -438,6 +451,7 @@ def test_losing_the_hand_for_a_moment_keeps_a_drag_but_not_for_long():
     rig.hold(Pose.PINCH_INDEX, 0.2, pinch="index")
     assert rig.gone(0.3).button is not None
     assert rig.gone(0.4).button is None
+    assert rig.hold(Pose.POINT, 0.5).button is None, "nor does the hand press again when it comes back"
 
 
 def test_settings_reject_bad_gesture_values():

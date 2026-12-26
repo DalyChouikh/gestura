@@ -2,13 +2,12 @@
 
 import pytest
 
-from yeddin.application.pinch import PinchDetector
+from yeddin.application.pinch import MiddleTap, PinchDetector
 from yeddin.core.settings import ControlSettings
 from yeddin.domain.geometry import HandFeatures
 from yeddin.domain.gestures import Pose, PoseReading
-from yeddin.domain.ports import MouseButton
 
-LEFT, RIGHT = MouseButton.LEFT, MouseButton.RIGHT
+FRAME_S = 1 / 30
 
 
 def fingers(index=1.0, middle=1.0):
@@ -20,61 +19,139 @@ def model(pose, chance=0.97):
     return PoseReading(pose, others | {pose: chance})
 
 
-def feed(detector, features, reading, frames):
-    return [detector.update(features, reading) for _ in range(frames)][-1]
+class Fingers:
+    """Frames at 30 a second for one detector."""
+
+    def __init__(self, detector):
+        self.detector, self.now = detector, 0.0
+
+    def feed(self, features, reading, frames=1, speed=0.0):
+        """The answer of each frame."""
+        answers = []
+        for _ in range(frames):
+            self.now += FRAME_S
+            answers.append(self.detector.update(self.now, features, reading, speed))
+        return answers
+
+    def open(self):
+        return self.feed(fingers(), model(Pose.POINT), 3)
 
 
 @pytest.fixture
-def detector():
-    return PinchDetector(ControlSettings())
+def index():
+    f = Fingers(PinchDetector(ControlSettings()))
+    f.open()
+    return f
 
 
-def test_a_pinch_seen_from_the_side_counts_when_the_model_is_sure(detector):
+@pytest.fixture
+def middle():
+    f = Fingers(MiddleTap())
+    f.open()
+    return f
+
+
+# ------------------------------------------------------------------------------------------ the left button
+def test_a_pinch_counts_in_its_third_frame(index):
+    assert index.feed(fingers(index=0.1), model(Pose.PINCH_INDEX), 3) == [False, False, True]
+
+
+def test_a_pinch_seen_from_the_side_counts_when_the_model_is_sure(index):
     """The fingertips look apart when the hand turns; the distance alone missed 4 of 9 recorded pinches."""
-    assert feed(detector, fingers(index=0.33), model(Pose.PINCH_INDEX), 3) is LEFT
-    detector.reset()
-    assert feed(detector, fingers(middle=0.33), model(Pose.PINCH_MIDDLE), 3) is RIGHT
+    assert index.feed(fingers(index=0.33), model(Pose.PINCH_INDEX), 3)[-1]
 
 
-def test_pointing_never_right_clicks_with_the_thumb_resting_by_the_middle_finger(detector):
-    assert feed(detector, fingers(index=0.9, middle=0.24), model(Pose.POINT), 30) is None
-    assert feed(detector, fingers(index=0.9, middle=0.10), model(Pose.POINT), 30) is None
+def test_the_model_alone_does_not_click(index):
+    assert not any(index.feed(fingers(index=0.7, middle=0.8), model(Pose.PINCH_INDEX, 0.99), 30))
 
 
-def test_the_model_alone_does_not_click(detector):
-    assert feed(detector, fingers(index=0.7, middle=0.8), model(Pose.PINCH_INDEX, 0.99), 10) is None
+def test_fingertips_that_only_overlap_in_the_image_do_not_click(index):
+    """A hand that points at the camera: the thumb is in front of the index, not on it."""
+    assert not any(index.feed(fingers(index=0.08), model(Pose.POINT), 30))
 
 
-def test_fingertips_that_overlap_click_even_when_the_model_hesitates(detector):
-    assert feed(detector, fingers(index=0.08), model(Pose.POINT), 1) is LEFT
+def test_a_flying_hand_does_not_click(index):
+    assert not any(index.feed(fingers(index=0.1), model(Pose.PINCH_INDEX), 5, speed=6.0))
 
 
-def test_an_unclear_pinch_needs_two_frames(detector):
-    assert detector.update(fingers(index=0.33), model(Pose.PINCH_INDEX)) is None
-    assert detector.update(fingers(index=0.33), model(Pose.PINCH_INDEX)) is LEFT
+def test_a_pinch_made_in_flight_counts_when_the_hand_has_slowed_down(index):
+    index.feed(fingers(index=0.1), model(Pose.PINCH_INDEX), 30, speed=6.0)
+    assert index.feed(fingers(index=0.1), model(Pose.PINCH_INDEX), 1) == [True]
 
 
-def test_the_first_pinch_keeps_the_button(detector):
-    assert feed(detector, fingers(index=0.1), model(Pose.PINCH_INDEX), 2) is LEFT
-    assert feed(detector, fingers(index=0.1, middle=0.1), model(Pose.PINCH_MIDDLE), 5) is LEFT
-    assert feed(detector, fingers(index=0.9, middle=0.1), model(Pose.PINCH_MIDDLE), 5) is RIGHT
+def test_speed_does_not_drop_what_is_dragged(index):
+    index.feed(fingers(index=0.1), model(Pose.PINCH_INDEX), 3)
+    assert all(index.feed(fingers(index=0.1), model(Pose.PINCH_INDEX), 10, speed=9.0))
+    assert all(index.feed(fingers(index=0.18), model(Pose.POINT), 10, speed=9.0)), "the model loses it, they touch"
 
 
-def test_both_fingertips_near_the_thumb_the_model_decides(detector):
-    assert feed(detector, fingers(index=0.13, middle=0.12), model(Pose.PINCH_MIDDLE), 2) is RIGHT
+def test_a_thumb_that_rests_near_the_index_does_not_click(index):
+    """Nearer by a little than it already was: the fingers haven't closed, unless the model is sure."""
+    index.feed(fingers(index=0.3), model(Pose.POINT), 30)
+    assert not any(index.feed(fingers(index=0.15), model(Pose.PINCH_INDEX, 0.7), 30))
 
 
-def test_after_a_block_the_fingers_must_open_first(detector):
-    detector.watch(fingers(index=0.1), model(Pose.FIST))
-    assert feed(detector, fingers(index=0.1), model(Pose.PINCH_INDEX), 5) is None
-    feed(detector, fingers(), model(Pose.POINT), 3)
-    assert feed(detector, fingers(index=0.1), model(Pose.PINCH_INDEX), 2) is LEFT
+def test_one_bad_frame_does_not_let_go(index):
+    index.feed(fingers(index=0.1), model(Pose.PINCH_INDEX), 3)
+    assert index.feed(fingers(index=0.9), model(Pose.POINT), 1) == [True]
+    assert index.feed(fingers(index=0.1), model(Pose.PINCH_INDEX), 1) == [True]
+    assert index.feed(fingers(index=0.9), model(Pose.POINT), 2) == [True, False]
 
 
-def test_without_a_model_the_settings_decide(detector):
-    s = ControlSettings()
-    rules = PoseReading(Pose.POINT)
-    assert detector.update(fingers(index=s.pinch_on + 0.01), rules) is None
-    assert detector.update(fingers(index=s.pinch_on - 0.01), rules) is LEFT
-    assert feed(detector, fingers(index=s.pinch_off - 0.01), rules, 5) is LEFT
-    assert feed(detector, fingers(index=s.pinch_off + 0.01), rules, 2) is None
+def test_with_all_fingers_together_the_nearer_one_is_meant(index):
+    """In a drag with the fingers closed, the model often names the middle finger."""
+    assert index.feed(fingers(index=0.1, middle=0.2), model(Pose.PINCH_MIDDLE), 3)[-1]
+    index.open()
+    assert not any(index.feed(fingers(index=0.2, middle=0.1), model(Pose.PINCH_MIDDLE), 10))
+
+
+def test_after_a_fist_the_fingers_must_open_first(index):
+    for _ in range(20):
+        index.now += FRAME_S
+        index.detector.watch(index.now, fingers(index=0.1), model(Pose.PINCH_INDEX))
+    assert not any(index.feed(fingers(index=0.1), model(Pose.PINCH_INDEX), 30))
+    index.open()
+    assert index.feed(fingers(index=0.1), model(Pose.PINCH_INDEX), 3)[-1]
+
+
+def test_a_slow_camera_clicks_too():
+    f = Fingers(PinchDetector(ControlSettings()))
+    f.open()
+    for held in (False, True):
+        f.now += 0.1  # ten frames a second
+        assert f.detector.update(f.now, fingers(index=0.1), model(Pose.PINCH_INDEX)) is held
+
+
+def test_without_a_model_the_settings_decide(index):
+    s, rules = ControlSettings(), PoseReading(Pose.POINT)
+    assert not any(index.feed(fingers(index=s.pinch_on + 0.01), rules, 5))
+    assert index.feed(fingers(index=s.pinch_on - 0.01), rules, 3)[-1]
+    assert all(index.feed(fingers(index=s.pinch_off - 0.01), rules, 5))
+    assert index.feed(fingers(index=s.pinch_off + 0.01), rules, 2) == [True, False]
+
+
+# ------------------------------------------------------------------------------------------- the right click
+def test_the_right_click_comes_when_the_thumb_leaves_the_middle_finger(middle):
+    assert not any(middle.feed(fingers(middle=0.12), model(Pose.PINCH_MIDDLE), 10))
+    assert middle.detector.touching
+    assert middle.feed(fingers(middle=0.5), model(Pose.POINT), 3) == [True, False, False]
+
+
+def test_two_taps_are_two_right_clicks(middle):
+    taps = 0
+    for _ in range(2):
+        taps += sum(middle.feed(fingers(middle=0.12), model(Pose.PINCH_MIDDLE), 4))
+        taps += sum(middle.feed(fingers(middle=0.4), model(Pose.POINT), 3))
+    assert taps == 2
+
+
+def test_a_thumb_that_rests_on_the_middle_finger_never_right_clicks(middle):
+    """Half of the people who point hold their thumb there, and the model names it a pinch now and then."""
+    middle.feed(fingers(middle=0.2), model(Pose.PINCH_MIDDLE), 60)  # two seconds
+    assert not any(middle.feed(fingers(middle=0.5), model(Pose.POINT), 5))
+
+
+def test_the_thumb_passing_by_a_pointing_hand_never_right_clicks(middle):
+    middle.feed(fingers(middle=0.15), model(Pose.POINT), 5)
+    middle.feed(fingers(middle=0.12), model(Pose.PINCH_MIDDLE), 5, speed=5.0)
+    assert not any(middle.feed(fingers(middle=0.6), model(Pose.POINT), 5))

@@ -188,14 +188,12 @@ def check_inputs(strangers: Path | None) -> Array:
     return (x - x[:, :, 0].mean(axis=1)[:, None, None]).reshape(-1, MOTION_STEPS, POSE_SIZE)
 
 
-def export(paths: list[Path], sources: Sources, out: Path) -> None:
-    """The file Yeddin runs (yeddin/infrastructure/gesture_model.py), with a check of its answers against Keras's."""
+def write(paths: list[Path], sample: Array, about: dict[str, Any], out: Path) -> None:
+    """The file Yeddin runs (yeddin/infrastructure/gesture_model.py), with a check of its answers against Keras's.
+    ``sample`` is published in it, so it must not come from anybody's recordings."""
     import keras
 
     models = [keras.models.load_model(p) for p in paths]
-    with np.load(sources.dataset) as z:
-        meta = json.loads(str(z["meta"]))
-    sample = check_inputs(sources.strangers)
     described = []
     for layer in models[0].layers:
         kind, spec = type(layer).__name__, {"type": type(layer).__name__, "weights": len(layer.get_weights())}
@@ -209,16 +207,10 @@ def export(paths: list[Path], sources: Sources, out: Path) -> None:
     spec = {
         "format": 2,
         "members": len(models),
-        "kind": "motion",
-        "classes": meta["motion_classes"],
-        "input_shape": [MOTION_STEPS, POSE_SIZE],
         "features_version": FEATURES_VERSION,
-        "motion_seconds": MOTION_SECONDS,
-        "motion_steps": MOTION_STEPS,
         "layers": described,
         "created": time.strftime("%Y-%m-%dT%H:%M:%S"),
-        "dataset": sources.dataset.name,
-        "training": {"epochs": EPOCHS, "batch": BATCH, "changed_copies": COPIES, "lent": LENT, "seed": SEED},
+        **about,
     }
     arrays = {
         f"m{m}_layer{i}_{j}": w
@@ -228,6 +220,18 @@ def export(paths: list[Path], sources: Sources, out: Path) -> None:
     }
     answers = np.mean([m.predict(sample, verbose=0) for m in models], axis=0)
     np.savez_compressed(out, spec=json.dumps(spec), check_x=sample, check_y=answers, **arrays)
+
+    from yeddin.infrastructure.gesture_model import GestureModel
+
+    GestureModel.load(out)  # refuses a file whose answers aren't Keras's
+
+
+def keras_on_jax(jobs: int) -> None:
+    """Before Keras is imported. One processor core for each job is faster than one after the other with all cores."""
+    os.environ.setdefault("KERAS_BACKEND", "jax")
+    if jobs > 1:
+        os.environ.setdefault("XLA_FLAGS", "--xla_cpu_multi_thread_eigen=false intra_op_parallelism_threads=1")
+        os.environ.setdefault("OMP_NUM_THREADS", "1")
 
 
 def main() -> int:
@@ -239,20 +243,25 @@ def main() -> int:
     parser.add_argument("--networks", type=int, default=10, help="their answers are averaged")
     parser.add_argument("--jobs", type=int, default=4, help="networks trained at the same time, about 1.5 GB each")
     args = parser.parse_args()
-    os.environ.setdefault("KERAS_BACKEND", "jax")
-    if args.jobs > 1:  # one processor core each: faster together than one after the other with all cores
-        os.environ.setdefault("XLA_FLAGS", "--xla_cpu_multi_thread_eigen=false intra_op_parallelism_threads=1")
-        os.environ.setdefault("OMP_NUM_THREADS", "1")
+    keras_on_jax(args.jobs)
     with tempfile.TemporaryDirectory() as folder:
         sources = Sources(args.dataset, args.strangers, args.lent)
         one = partial(train, sources, Path(folder))
         with ProcessPoolExecutor(args.jobs, multiprocessing.get_context("spawn")) as pool:
             paths = list(pool.map(one, range(args.networks)))
-        export(paths, sources, args.out)
-
-    from yeddin.infrastructure.gesture_model import GestureModel
-
-    print(f"{args.out}: {GestureModel.load(args.out).members} networks, same answers as Keras")
+        with np.load(sources.dataset) as z:
+            classes = json.loads(str(z["meta"]))["motion_classes"]
+        about = {
+            "kind": "motion",
+            "classes": classes,
+            "input_shape": [MOTION_STEPS, POSE_SIZE],
+            "motion_seconds": MOTION_SECONDS,
+            "motion_steps": MOTION_STEPS,
+            "dataset": sources.dataset.name,
+            "training": {"epochs": EPOCHS, "batch": BATCH, "changed_copies": COPIES, "lent": LENT, "seed": SEED},
+        }
+        write(paths, check_inputs(sources.strangers), about, args.out)
+    print(f"{args.out}: {args.networks} networks, same answers as Keras")
     return 0
 
 

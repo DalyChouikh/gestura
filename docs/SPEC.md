@@ -24,8 +24,8 @@ Everything runs locally. No video is stored or sent anywhere.
 | Gesture | Action |
 |---|---|
 | Index finger pointing, hand moving | Move the cursor (smoothed with the One-Euro filter, relative or absolute mapping) |
-| Thumb + index pinch | Left click |
-| Thumb + middle pinch | Right click |
+| Thumb + index pinch, closing on a hand that isn't flying (2026-12-26) | Left click |
+| Thumb taps the middle finger (touches it and leaves it again within 1.5 s; 2026-12-26, until then a pinch) | Right click |
 | Thumb + index pinch held, then move | Drag & drop |
 | Double pinch | Double click |
 

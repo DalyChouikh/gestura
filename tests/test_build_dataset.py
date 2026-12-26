@@ -20,6 +20,8 @@ from build_dataset import (
     pose_samples,
     swipe_extent,
     swipe_extents,
+    wind_up_samples,
+    wound_up,
 )
 
 from handmaker import FIST, OPEN, make_hand
@@ -180,6 +182,26 @@ def test_swipe_windows_hold_the_swipe_and_not_the_return(tmp_path: Path) -> None
         assert wrist_x[-1] >= wrist_x.max() - 0.1 * swipe  # at most 10% of the way back
     # pose segments are not used for motion here; returns and pauses are. The 1 s idle is shorter than a window.
     assert set(_by_group(out, "none")) == {f"{PREFIX}/swipe_right/1", f"{PREFIX}/pause1"}
+
+
+def test_a_wind_up_goes_the_other_way_and_ends_where_the_swipe_starts(tmp_path: Path) -> None:
+    rec = _record(tmp_path / "rec.npz")
+    i = next(i for i, s in enumerate(rec.segments) if s.label == "swipe_right")
+    onset, done, back = swipe_extent(rec, i)
+    wound, begins = wound_up(rec, i, (onset, done, back), share=0.5, lead_ms=300, hold_ms=0)
+    moved = (wound.image - rec.image)[:, 9, 0]
+    t = rec.t_ms
+    assert begins == onset - 300
+    assert np.allclose(moved[(t <= begins) | (t >= max(done, onset + 150))], 0, atol=1e-6)
+    assert moved[np.argmin(np.abs(t - onset))] == pytest.approx(-0.5 * 0.3, rel=0.15), "half of the swipe, to the left"
+
+
+def test_a_wind_up_is_none_and_the_swipe_after_it_is_one(tmp_path: Path) -> None:
+    rec, out = _record(tmp_path / "rec.npz"), Samples()
+    wind_up_samples(rec, PREFIX, out)
+    kinds = {(g.split("/")[-1].rstrip("0123456789"), MOTION_CLASSES[y]) for g, y in zip(out.group, out.y, strict=True)}
+    assert {("before", "none"), ("wound", "swipe_right")} <= kinds
+    assert not any(kind in ("before", "winding") and label != "none" for kind, label in kinds)
 
 
 def test_the_hand_coming_back_is_not_a_swipe(tmp_path: Path) -> None:

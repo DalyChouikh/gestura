@@ -27,7 +27,7 @@ HINTS: dict[ControlState, tuple[Hint, ...]] = {
     ControlState.MOUSE: (
         Hint(Pose.POINT, "Point", "Move", "horizontal"),
         Hint(Pose.PINCH_INDEX, "Pinch", "Click, drag", "pinch"),
-        Hint(Pose.PINCH_MIDDLE, "Pinch the middle finger", "Right click", "pinch"),
+        Hint(Pose.PINCH_MIDDLE, "Tap the middle finger", "Right click", "pinch"),
         Hint(Pose.TWO_FINGERS, "V, up or down", "Scroll", "vertical"),
         *_ALWAYS,
     ),

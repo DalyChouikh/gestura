@@ -107,13 +107,27 @@ def test_index_pinch_is_left_click_and_drag():
     assert h.pointer.clicks() == [("press", MouseButton.LEFT), ("release", MouseButton.LEFT)]
 
 
-def test_middle_pinch_is_right_click():
+def test_a_tap_on_the_middle_finger_is_a_right_click():
     h = Harness()
     h.wake()
-    status = h.feed(make_hand(extended=POINT, pinch="middle"), seconds=0.1)
-    assert status.button is MouseButton.RIGHT
-    h.feed(make_hand(extended=POINT), seconds=0.1)
+    h.feed(make_hand(extended=POINT), seconds=0.5)
+    aimed = h.pointer.cursor()
+    assert h.feed(make_hand(extended=POINT, pinch="middle", image_xy=(0.52, 0.5)), seconds=0.3).button is None
+    assert h.pointer.cursor() == pytest.approx(aimed, abs=1e-3), "the cursor waits while the thumb touches"
+    assert h.feed(make_hand(extended=POINT, image_xy=(0.52, 0.5))).button is MouseButton.RIGHT, "as the thumb leaves"
+    h.feed(make_hand(extended=POINT, image_xy=(0.52, 0.5)), seconds=0.1)
     assert h.pointer.clicks() == [("press", MouseButton.RIGHT), ("release", MouseButton.RIGHT)]
+
+
+def test_a_hand_that_moves_on_with_the_thumb_on_the_middle_finger_does_not_right_click():
+    h = Harness()
+    h.wake()
+    h.feed(make_hand(extended=POINT), seconds=0.5)
+    h.feed(make_hand(extended=POINT, pinch="middle"), seconds=0.2)
+    h.feed(make_hand(extended=POINT, pinch="middle", image_xy=(0.65, 0.5)), seconds=0.5)
+    h.feed(make_hand(extended=POINT, image_xy=(0.65, 0.5)), seconds=0.3)
+    assert h.pointer.clicks() == []
+    assert h.pointer.cursor()[0] > 0.7, "the cursor went with it"
 
 
 def test_one_bad_frame_does_not_drop_what_is_dragged():
@@ -139,7 +153,8 @@ def test_a_trembling_hand_still_clicks_and_double_clicks():
         for xy in wobble[:3]:
             h.feed(make_hand(extended=POINT, image_xy=xy))
     assert [e[0] for e in h.pointer.events[start:] if e[0] != "move"] == ["press", "release"] * 2
-    where = {e[1:] for e in h.pointer.events[start:] if e[0] == "move"}
+    press = h.pointer.events.index(("press", MouseButton.LEFT))
+    where = {e[1:] for e in h.pointer.events[press - 1 :] if e[0] == "move"}
     assert all(p == pytest.approx(aimed, abs=1e-3) for p in where)
 
 
@@ -159,7 +174,7 @@ def test_a_slow_hand_moves_the_cursor_less_than_a_fast_one():
 def test_losing_the_hand_sleeps_and_releases():
     h = Harness()
     h.wake()
-    h.feed(make_hand(extended=POINT, pinch="index"))
+    h.feed(make_hand(extended=POINT, pinch="index"), seconds=0.1)
     assert h.feed(seconds=0.5).state is ControlState.MOUSE  # short dropout is tolerated
     status = h.feed(seconds=0.7)
     assert status.state is ControlState.SLEEPING
@@ -169,7 +184,7 @@ def test_losing_the_hand_sleeps_and_releases():
 def test_disabling_releases_held_button():
     h = Harness()
     h.wake()
-    h.feed(make_hand(extended=POINT, pinch="index"))
+    h.feed(make_hand(extended=POINT, pinch="index"), seconds=0.1)
     h.ctrl.set_enabled(False)
     assert h.feed(make_hand(extended=POINT, pinch="index")).state is ControlState.DISABLED
     assert h.pointer.clicks()[-1] == ("release", MouseButton.LEFT)
@@ -206,11 +221,11 @@ def test_cursor_follows_the_knuckles_not_the_pinching_fingertip():
 
 
 def closing_pinch(h, start_xy, drift):
-    """The fingers close over 5 frames while the hand drifts by ``drift`` (as measured on real pinches)."""
+    """The fingers close over 5 frames while the hand drifts by ``drift`` (as measured on real pinches), and stay."""
     for k, gap in enumerate((0.06, 0.045, 0.03, 0.015, 0.004), start=1):
         xy = (start_xy[0] + drift[0] * k / 5, start_xy[1] + drift[1] * k / 5)
-        status = h.feed(make_hand(extended=POINT, pinch="index", pinch_gap=gap, image_xy=xy))
-    return status
+        h.feed(make_hand(extended=POINT, pinch="index", pinch_gap=gap, image_xy=xy))
+    return h.feed(make_hand(extended=POINT, pinch="index", image_xy=xy), seconds=0.1)
 
 
 def test_click_lands_where_the_user_pointed_before_pinching():
@@ -256,7 +271,7 @@ def test_after_a_click_a_still_hand_never_moves_the_cursor_and_moving_catches_up
 def test_close_releases_button():
     h = Harness()
     h.wake()
-    h.feed(make_hand(extended=POINT, pinch="index"))
+    h.feed(make_hand(extended=POINT, pinch="index"), seconds=0.1)
     h.ctrl.close()
     assert h.pointer.clicks()[-1] == ("release", MouseButton.LEFT)
 

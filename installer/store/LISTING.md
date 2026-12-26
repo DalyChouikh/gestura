@@ -58,7 +58,7 @@ Notes for certification:
 > WHAT YOUR HAND CAN DO
 > Point: the cursor follows.
 > Pinch with the index finger: click. Twice for a double click, hold on to drag.
-> Pinch with the middle finger: right click.
+> Tap the middle finger with your thumb: right click.
 > V sign, up or down: scroll.
 > Thumb up or down: volume.
 > Open hand, held: change to swipe mode. There, flick up or down for the next video, flick left or right to change the track, and pinch quickly to pause. For a presentation, a setting makes every flick turn a slide.

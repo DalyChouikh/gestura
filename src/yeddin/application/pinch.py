@@ -1,129 +1,184 @@
 """Is the thumb touching a fingertip? The decision behind every click and drag.
 
 Two witnesses, neither good enough alone (docs/DIFFICULTIES.md, 2026-12-23):
-- the distance between the two fingertips in the image. It is precise when the hand faces the camera, but grows when
-  the hand turns. A pointing hand also rests its thumb near the middle fingertip (0.24-0.38 palm lengths), as close
-  as some real right clicks;
+- the distance between the two fingertips in the image. It is precise when the hand is seen from the side, but in a
+  hand that points at the camera the thumb and the index overlap in the image while they are far apart in depth;
 - the trained pose model. It knows a pinch from a point at any angle, but names about one frame in twenty wrong.
 
 So the distance that counts as touching depends on how likely the model finds that pinch: nearly nothing when it says
-no, a generous one when it is sure. The right click asks more of the model than the left one, because pointing looks
-like it and a context menu nobody asked for is worse than a pinch made again.
+no, a generous one when it is sure. That still clicked 21 times a minute for people who only pointed (docs/
+DIFFICULTIES.md, 2026-12-26), so a click is also a movement (``_Closing``): the fingers were apart, they close, they
+stay closed for a moment, and the hand doesn't fly meanwhile. Those false clicks were made at 9 palm lengths a second
+in the middle, 95% of the real ones under 4.
 
-Without a model (the rules used by the tools and some tests), the limit is ``pinch_on``, as before.
+- **The left button** (``PinchDetector``) is held while the thumb and the index touch: a click, or a drag. Letting go is
+  judged by the more generous limits only, so what is dragged isn't dropped when the hand speeds up.
+- **The right click** (``MiddleTap``) is a tap: the thumb touches the middle finger *and leaves it again*. A pointing
+  hand rests its thumb there, in 48% of the frames of 30 people who point, so touching can't be the sign.
+
+Without a model (the rules used by the tools and some tests), the limit is ``pinch_on``.
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from yeddin.core.settings import ControlSettings
 from yeddin.domain.geometry import HandFeatures
 from yeddin.domain.gestures import Pose, PoseReading
-from yeddin.domain.ports import MouseButton
 
 
 @dataclass(frozen=True, slots=True)
 class _Limits:
-    """The touch distance (palm lengths) allowed when the model says no, and when it is certain."""
+    """The touch distance (palm lengths) allowed when the model says no, and when it is certain. In between, it grows
+    with the model's chance to the power of ``slow``."""
 
     doubted: float
     certain: float
+    slow: int
+
+    def at(self, chance: float) -> float:
+        return self.doubted + (self.certain - self.doubted) * chance**self.slow
 
 
-_LIMITS = {
-    MouseButton.LEFT: _Limits(0.14, 0.40),
-    MouseButton.RIGHT: _Limits(0.02, 0.38),
-}
-_POSE = {MouseButton.LEFT: Pose.PINCH_INDEX, MouseButton.RIGHT: Pose.PINCH_MIDDLE}
-#: Under this distance the fingertips overlap in the image: one frame is enough for a left click.
+_TOUCHES, _HOLDS = _Limits(0.05, 0.40, 2), _Limits(0.14, 0.40, 1)
+#: Under this distance the fingertips overlap in the image: whatever the model says, they haven't let go.
 _CONTACT = 0.20
-_PRESS_FRAMES = 2
 _RELEASE_FRAMES = 2
+_TOUCH_S = 0.06  # the fingers stay closed this long before it counts: three frames at 30 a second
+_CLOSING_S = 0.6  # and were apart at most this long before
+_APART, _FAST = 0.35, 2.5  # palm lengths; palm lengths per second
+_SURE, _SURE_S = 0.9, 0.4  # a pinch this sure for this long counts, also when it closed while the hand was flying
+
+_TAP_APART, _TAP_TOUCH, _TAP_FAST = 0.42, 0.24, 2.0
+_TAP_CHANCE = 0.5
+_TAP_OPENS = 0.15  # palm lengths from the nearest point: the thumb has left the finger
+_TAP_S = 1.5  # a thumb that stays longer is resting
 
 
-def _touch(f: HandFeatures, button: MouseButton) -> float:
-    return f.touch_index if button is MouseButton.LEFT else f.touch_middle
+class _Closing:
+    """Fingers that were apart, touch, and stay so for a moment."""
 
-
-class _Pinch:
-    """One finger's pinch, with memory: a press needs up to two frames, and so does a release, so one bad frame
-    neither clicks nor drops what is being dragged."""
-
-    def __init__(self, button: MouseButton, on: float, off: float) -> None:
-        self._button = button
-        self._on, self._gap = on, off - on
+    def __init__(self, apart: float) -> None:
+        self._apart = apart
         self.reset()
 
     def reset(self) -> None:
-        self.active = False
-        self._streak = 0
+        self._apart_at = self._since = -math.inf
+        self._touching = False
 
-    def update(self, features: HandFeatures, reading: PoseReading) -> bool:
-        touch, limit = _touch(features, self._button), self._limit(reading)
-        if self.active:
-            opened = touch > limit + self._gap
-            # The model may lose a pinch while it moves; fingertips that still overlap haven't let go.
-            self._streak = self._streak + 1 if opened and touch > _CONTACT else 0
-            if self._streak >= _RELEASE_FRAMES:
-                self.reset()
-            return self.active
-        self._streak = self._streak + 1 if touch < limit else 0
-        clear = self._button is MouseButton.LEFT and touch < _CONTACT and not self._other_is_likelier(reading)
-        if self._streak >= (1 if clear or reading.chance(_POSE[self._button]) is None else _PRESS_FRAMES):
-            self.active, self._streak = True, 0
-        return self.active
+    def miss(self) -> None:
+        """A frame in which the fingers weren't looked at: what touched before it doesn't count on."""
+        self._touching = False
 
-    def _other_is_likelier(self, reading: PoseReading) -> bool:
-        """The model sees the other pinch: give it the second frame it needs, then the detector compares them."""
-        return any((reading.chance(pose) or 0.0) > 0.5 for b, pose in _POSE.items() if b is not self._button)
-
-    def _limit(self, reading: PoseReading) -> float:
-        chance = reading.chance(_POSE[self._button])
-        if chance is None:
-            return self._on
-        limits = _LIMITS[self._button]
-        return limits.doubted + (limits.certain - limits.doubted) * chance
+    def update(self, now: float, distance: float, touches: bool) -> bool:
+        if distance >= self._apart:
+            self._apart_at = now
+        if not touches:
+            self._touching = False
+            return False
+        if not self._touching:
+            self._touching, self._since = True, now
+        return now - self._since >= _TOUCH_S and now - self._apart_at <= _CLOSING_S
 
 
 class PinchDetector:
-    """Both pinches of the mouse hand. ``held`` is the one that counts."""
+    """The thumb and the index: held or not."""
 
     def __init__(self, settings: ControlSettings) -> None:
-        self._pinches = {b: _Pinch(b, settings.pinch_on, settings.pinch_off) for b in MouseButton}
-        self._held: MouseButton | None = None
-        self._blocked = False
+        self._on, self._gap = settings.pinch_on, settings.pinch_off - settings.pinch_on
+        self._closing = _Closing(_APART)
+        self._closed = self._blocked = False
+        self._opened = 0  # frames
+        self._sure_since = math.inf
 
     @property
-    def held(self) -> MouseButton | None:
-        return self._held
+    def held(self) -> bool:
+        return self._closed and not self._blocked
 
-    def update(self, features: HandFeatures, reading: PoseReading) -> MouseButton | None:
-        """The button held in this frame. The first pinch keeps it until it opens, whatever the other finger does."""
-        active = [b for b, p in self._pinches.items() if p.update(features, reading)]
-        if self._blocked:
-            self._blocked = bool(active)
-        elif self._held not in active:
-            self._held = min(active, key=lambda b: self._doubt(features, reading, b), default=None)
-        return self._held
+    def update(self, now: float, features: HandFeatures, reading: PoseReading, speed: float = 0.0) -> bool:
+        """Whether the pinch is held in this frame; ``speed`` is the hand's, in palm lengths per second."""
+        touch, chance = features.touch_index, _chance(features, reading)
+        if self._closed:
+            opened = touch > max(_CONTACT, self._limit(_HOLDS, chance) + self._gap)
+            self._opened = self._opened + 1 if opened else 0  # one bad frame doesn't drop what is dragged
+            if self._opened >= _RELEASE_FRAMES:
+                self._closed = self._blocked = False
+                self._closing.reset()
+        else:
+            touches = touch < self._limit(_TOUCHES, chance)
+            if not touches or (chance or 0.0) < _SURE:
+                self._sure_since = now
+            # both are asked in every frame, because both remember
+            closed = self._closing.update(now, touch, touches and speed <= _FAST)
+            self._closed, self._opened = closed or now - self._sure_since >= _SURE_S, 0
+        return self.held
 
-    def block(self) -> None:
-        """Let go, and ignore pinches until the fingers have opened (a fist also folds the thumb over the index)."""
-        self._held = None
-        self._blocked = any(p.active for p in self._pinches.values())
+    def watch(self, now: float, features: HandFeatures, reading: PoseReading) -> None:
+        """A frame in a pose that never clicks (a fist also folds the thumb over the index): let go, and ignore the
+        pinch until the fingers have opened."""
+        self.update(now, features, reading)
+        if features.touch_index < self._limit(_HOLDS, _chance(features, reading)):
+            self._closed = True
+        self._blocked = self._closed
 
-    def watch(self, features: HandFeatures, reading: PoseReading) -> None:
-        """A frame in a pose that never clicks: keep track of the fingers, so ``block`` knows when they open."""
-        for p in self._pinches.values():
-            p.update(features, reading)
-        self.block()
+    def miss(self) -> None:
+        """A frame without an answer: no hand, or a pose that never clicks named once. What is held stays held."""
+        self._closing.miss()
 
     def reset(self) -> None:
-        for p in self._pinches.values():
-            p.reset()
-        self._held, self._blocked = None, False
+        self._closing.reset()
+        self._closed = self._blocked = False
+        self._opened = 0
+        self._sure_since = math.inf
 
-    @staticmethod
-    def _doubt(features: HandFeatures, reading: PoseReading, button: MouseButton) -> float:
-        """When both fingertips are near the thumb: the lower, the more likely this one was meant."""
-        return _touch(features, button) - 0.3 * (reading.chance(_POSE[button]) or 0.0)
+    def _limit(self, limits: _Limits, chance: float | None) -> float:
+        return self._on if chance is None else limits.at(chance)
+
+
+class MiddleTap:
+    """The thumb taps the middle finger: apart, touching, apart again."""
+
+    def __init__(self) -> None:
+        self._closing = _Closing(_TAP_APART)
+        self._since: float | None = None
+        self._nearest = math.inf
+
+    @property
+    def touching(self) -> bool:
+        return self._since is not None
+
+    def update(self, now: float, features: HandFeatures, reading: PoseReading, speed: float = 0.0) -> bool:
+        """Whether a tap has just been made: true in the frame in which the thumb leaves the finger."""
+        touch, chance = features.touch_middle, reading.chance(Pose.PINCH_MIDDLE)
+        if self._since is None:
+            likely = chance is None or chance >= _TAP_CHANCE
+            if self._closing.update(now, touch, touch < _TAP_TOUCH and likely and speed <= _TAP_FAST):
+                self._since, self._nearest = now, touch
+            return False
+        self._nearest = min(self._nearest, touch)
+        if touch < self._nearest + _TAP_OPENS:
+            return False
+        tapped = now - self._since <= _TAP_S
+        self.reset()
+        self._closing.update(now, math.inf, touches=False)  # apart from here: a second tap can follow at once
+        return tapped
+
+    def miss(self) -> None:
+        """A frame without an answer, as for ``PinchDetector``."""
+        self._closing.miss()
+
+    def reset(self) -> None:
+        self._closing.reset()
+        self._since = None
+        self._nearest = math.inf
+
+
+def _chance(features: HandFeatures, reading: PoseReading) -> float | None:
+    """How likely the thumb touches the index. When it is nearer to the index than to the middle finger, a pinch the
+    model gives to the middle finger is this one: in a drag with all fingers closed it often mixes them up."""
+    chance = reading.chance(Pose.PINCH_INDEX)
+    if chance is None or features.touch_index > features.touch_middle:
+        return chance
+    return min(1.0, chance + (reading.chance(Pose.PINCH_MIDDLE) or 0.0))

@@ -84,8 +84,10 @@ _TAP_TOUCH, _TAP_OPEN, _TAP_OPEN_S = 0.20, 0.40, 0.4
 _TAP_WAIT_S, _TAP_LEAVES = 0.25, 0.25
 _TAP_AFTER_SWIPE_S = 0.6
 _STAYING_S = 0.6  # a palm kept up this long after a switch: from here on, the interface shows it leads to sleep
-_SPEED_WINDOW_S = 0.3
-_SPEED_MIN_FRAMES = 4  # fewer frames in the window: speed unknown, so not still
+#: Two speeds: whether the hand is still, and how fast it goes right now (a hand that flies doesn't click). With fewer
+#: frames than this in the window, the speed isn't known, and counts as fast.
+_SPEED_WINDOW_S, _SPEED_MIN_FRAMES = 0.3, 4
+_PACE_WINDOW_S, _PACE_MIN_FRAMES = 0.12, 2
 
 
 class ControlState(StrEnum):
@@ -220,23 +222,26 @@ def _palm(hand: Hand) -> float:
 
 
 class _Speed:
-    """How fast the hand moves: knuckle centre over the last ``_SPEED_WINDOW_S``, in palm lengths per second
+    """How fast the hand moves: knuckle centre over the last ``window_s``, in palm lengths per second
     (wrist to middle knuckle in the image), so it doesn't depend on the distance to the camera."""
 
-    def __init__(self) -> None:
+    def __init__(self, window_s: float, min_frames: int) -> None:
         self._points: deque[tuple[float, float, float]] = deque()
+        self._window_s, self._frames = window_s, min_frames
+        self.now = math.inf
 
     def clear(self) -> None:
         self._points.clear()
+        self.now = math.inf
 
     def update(self, now: float, hand: Hand, anchor: Point) -> float:
         self._points.append((now, anchor[0] * hand.aspect, anchor[1]))
-        while now - self._points[0][0] > _SPEED_WINDOW_S:
-            self._points.popleft()
-        if len(self._points) < _SPEED_MIN_FRAMES:
-            return math.inf
-        (_, x0, y0), (_, x1, y1) = self._points[0], self._points[-1]
-        return math.hypot(x1 - x0, y1 - y0) / _palm(hand) / _SPEED_WINDOW_S
+        while len(self._points) > 2 and now - self._points[0][0] > self._window_s:
+            self._points.popleft()  # a slow camera may have no two frames within the window
+        (t0, x0, y0), (t1, x1, y1) = self._points[0], self._points[-1]
+        known = len(self._points) >= self._frames
+        self.now = math.hypot(x1 - x0, y1 - y0) / _palm(hand) / max(self._window_s, t1 - t0) if known else math.inf
+        return self.now
 
 
 class GestureController:
@@ -272,7 +277,8 @@ class GestureController:
             self._requested_enabled.set()
         self._state = ControlState.DISABLED
         self._hold = _Hold(settings.hold_grace_s)
-        self._speed = _Speed()
+        self._speed = _Speed(_SPEED_WINDOW_S, _SPEED_MIN_FRAMES)
+        self._pace = _Speed(_PACE_WINDOW_S, _PACE_MIN_FRAMES)
         self._last_seen = 0.0
         self._volume_at: tuple[SystemKey, float] | None = None  # the key the thumbs hold and when it next steps
         self._scroll = DragScroll(pointer, settings.scroll_gain, natural=settings.natural_scroll)
@@ -317,6 +323,7 @@ class GestureController:
         features = hand_features(hand)
         reading = self._classifier.read(hand, features)
         anchor = knuckle_centre(hand)
+        self._pace.update(now, hand, anchor)
         self._hold_pose(now, reading.pose, still=self._speed.update(now, hand, anchor) <= self._s.switch_max_speed)
         pose, held = self._hold.pose, self._hold.seconds(now)
 
@@ -393,13 +400,17 @@ class GestureController:
     def _no_hand(self, now: float) -> ControlStatus:
         self._hold.clear()
         self._speed.clear()
+        self._pace.clear()
+        self._cursor.miss()
+        self._pinch.miss()
         self._volume_at = None
         self._let_go(now)
         gone = now - self._last_seen
         if gone > _LOST_CURSOR_S:
             self._tap = None
         if gone > _LOST_S:
-            self._cursor.release_button()
+            self._cursor.lose_hand()
+            self._pinch.reset()
         if self._state is ControlState.MOUSE and gone > self._s.sleep_after_s:
             self._enter(ControlState.SLEEPING)
         return self._status(now)
@@ -409,7 +420,9 @@ class GestureController:
     ) -> None:
         seen = reading.pose
         if pose in _STILL and seen in _STILL:
-            self._cursor.hold_still(features, reading)  # a fist ends a drag; no click until the fingers open again
+            self._cursor.hold_still(now, features, reading)  # a fist ends a drag; no click until the fingers open again
+        elif seen in _STILL or pose is Pose.TWO_FINGERS:
+            self._cursor.miss()  # one frame named a still pose only pauses the cursor: the button stays
         if pose is Pose.TWO_FINGERS:
             # V sign: the page follows the hand's height, after ``scroll_start_s`` (the hand settling into the pose)
             if seen is pose and held >= self._s.scroll_start_s and self._scroll.drag(now, anchor[1]):
@@ -417,8 +430,8 @@ class GestureController:
             return
         self._let_go(now)
         if seen in _STILL:
-            return  # one frame named a still pose only pauses the cursor: no move, no click, the button stays
-        self._cursor.update(now, features, anchor, reading)
+            return
+        self._cursor.update(now, features, anchor, reading, self._pace.now)
         if self._cursor.button is not None:
             self._scroll.stop()  # a click stops a page still scrolling, as a touch does
 
@@ -430,11 +443,11 @@ class GestureController:
         if features.touch_index >= _TAP_OPEN:
             self._open_at = now
         if reading.pose in _STILL:
-            self._pinch.watch(features, reading)
+            self._pinch.watch(now, features, reading)
             self._let_go(now)
             self._wait_for_tap(now, where)
             return
-        if self._pinch.update(features, reading) is not MouseButton.LEFT:
+        if not self._pinch.update(now, features, reading, self._pace.now):
             if self._touch is not None and self._touch.is_tap(now) and self._s.swipes_for == "videos":
                 self._tap = _Tap(now, where, self._touch.palm)
             self._let_go(now)
@@ -573,6 +586,7 @@ class GestureController:
         self._scroll.stop()
         self._volume_at = None
         self._speed.clear()
+        self._pace.clear()
         if state is ControlState.SWIPE and self._swipes is not None:
             self._swipes.reset()
         self._state = state
