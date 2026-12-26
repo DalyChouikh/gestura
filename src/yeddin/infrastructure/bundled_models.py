@@ -1,9 +1,10 @@
 """The trained gesture models shipped inside the package (``src/yeddin/models``).
 
-They are round 15 (docs/DIFFICULTIES.md), trained in ``notebooks/train_gestures.ipynb`` on the dataset named in
-``yeddin_models.json``, which also lists every recording it came from. Each file is checked against a pinned SHA-256
-before it is loaded, then ``GestureModel.load`` runs its own self-check (its outputs against Keras's), so neither a
-damaged file nor a swapped one reaches the app. Replacing a model means replacing the file and its hash here.
+The pose model is round 15 (docs/DIFFICULTIES.md), trained in ``notebooks/train_gestures.ipynb``. The swipe model was
+trained by ``tools/train_swipes.py`` on the same recordings and on hands of IPN Hand (docs/DATASET.md).
+``yeddin_models.json`` says from what each was made. Each file is checked against a pinned SHA-256 before it is loaded,
+then ``GestureModel.load`` runs its own self-check (its outputs against Keras's), so neither a damaged file nor a
+swapped one reaches the app. Replacing a model means replacing the file and its hash here.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ class BundledModel:
 
 
 POSE_MODEL = BundledModel("yeddin_pose.npz", "78f069c8897ae2dfb926096d0cab70c45d8ccb11f89d8eebff08e50067965e14")
-MOTION_MODEL = BundledModel("yeddin_motion.npz", "ed3f9c724b6bb74d61f88d68d4b80887c67cd561ddc9f475e02499c3ec798505")
+MOTION_MODEL = BundledModel("yeddin_motion.npz", "b8d0301cdb3d59f4c325df0606231874bb57f5bba0fd9a4493138056f95cc8d9")
 
 
 def load_bundled(model: BundledModel) -> GestureModel:

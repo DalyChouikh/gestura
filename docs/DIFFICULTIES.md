@@ -1081,3 +1081,47 @@ It came out by chance, when made-up strokes of strangers' hands, meant for the f
 It would have ignored most swipes of new users. It was not shipped.
 
 **The lesson.** Examples of one class from a new source teach the source. Whatever is added as "none" has to be added as swipes too.
+
+## 2026-12-26 · Strangers' hands that swipe too
+
+The model has to meet strangers who swipe. No public recordings of that were found, so they are computed: a recorded swipe is done by a stranger's hand, which keeps its own shape and its own tracker noise (`tools/other_hands.py`). The recorded movements that aren't swipes are done by strangers' hands as well, so that a computed hand says nothing about the answer either.
+
+**What it learned from:** the same 30 recordings as before, 69,000 moments of the 30 strangers who only point (among them every one that fooled 1.3.1), and 22,000 computed examples, 10,000 of them swipes. Half of the computed ones are larger, smaller, faster or slower than recorded. With all of them changed, slow swipes were seen more often, but the trial model saw 0.5 swipes a minute that nobody made instead of 0.4.
+
+**The whole app** on the 18 test recordings and the 20 strangers kept for testing:
+
+| | 1.3.1 | Now |
+|---|---|---|
+| Cued swipes found, of 419 | 412 | 413 |
+| Swipes the other way | 9 | 7 |
+| Other swipes nobody asked for | 27 | 22 |
+| Play or pause by accident | 0 | 0 |
+| Swipes a minute on people who only point | 4.8 | 0.45 |
+
+The fewer swipes the other way come from the rule, not the model: a hand that comes back too far now needs a model that is 70% sure. With 1.3.1's model, that rule alone gives 7 too, and 411 found.
+
+Of the 0.45, 0.25 remain with a model that never sees a swipe: they are pinches moved sideways, which change the track too. Alone, the swipe rule went from 4.6 to 0.2 a minute, and sees none for 14 of the 20 people.
+
+**The test the last model failed.** Share of the 417 swipes that the model sees (30% or more):
+
+| | 1.3.1 | The rejected model | Now |
+|---|---|---|---|
+| As recorded | 99.5% | 99% | 99.8% |
+| By strangers' hands | 93% | 28% | 99% |
+| By strangers' hands, slower | 81% | | 94% |
+| By strangers' hands, faster | 94.5% | | 99.5% |
+| By strangers' hands, smaller | 87% | | 98% |
+
+**A person it never saw.** Trained on one of the two people and tested on the other, with 2 networks instead of 10:
+
+| Tested on | Without strangers | With strangers |
+|---|---|---|
+| Person 2 | 204 of 209, 7 the other way, 9 others | 201 of 209, 2 the other way, 6 others |
+| Person 1 | 183 of 210, 4 the other way, 15 others | 181 of 210, 6 the other way, 17 others |
+
+About the same. The strangers cost nothing here, but they don't help with a new person's real swipes either. What helps is recordings of more people: person 2 recorded about a third as many swipes, and the model that learned only from those finds 86%.
+
+**What isn't known.**
+- The strangers' swipes are computed. Nobody new has swiped in front of this model yet.
+- The 18 test recordings helped to find the last mistakes and to choose this training, so their numbers flatter it a little.
+- Swipes drawn from a formula instead of a recording are seen less often than by 1.3.1 (45% and 52%), mostly those going up. Real ones going up are seen more often: 99% by strangers' hands, 85% before.

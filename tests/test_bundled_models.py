@@ -2,6 +2,7 @@
 
 import shutil
 
+import numpy as np
 import pytest
 
 from yeddin.application.gesture_recognition import NONE, SWIPE_POSES
@@ -16,6 +17,11 @@ def test_the_shipped_models_load():
     assert {"open_palm", "fist", "two_fingers", "thumbs_up", "thumbs_down"} <= set(pose.classes)
     assert NONE in motion.classes
     assert {"swipe_left", "swipe_right", "swipe_up", "swipe_down"} <= set(motion.classes)
+
+
+def test_the_swipe_models_check_of_itself_sees_every_answer():
+    with np.load(str(bundled_models.files("yeddin") / "models" / MOTION_MODEL.filename)) as z:
+        assert set(z["check_y"].argmax(axis=1)) == set(range(len(load_bundled(MOTION_MODEL).classes)))
 
 
 def test_an_altered_or_missing_model_is_refused(tmp_path, monkeypatch):

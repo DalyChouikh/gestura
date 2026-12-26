@@ -126,6 +126,8 @@ List the recordings in [dataset/recordings.toml](../dataset/recordings.toml), bu
 python tools/build_dataset.py    # -> %LOCALAPPDATA%\Yeddin\datasets\yeddin-<date>.npz
 ```
 
+That makes the pose model. The swipe model is trained on this computer, also with the hands of people who never recorded anything: the four commands are in [DATASET.md](DATASET.md#people-who-never-swipe).
+
 Then test the models on recordings they never saw (the `[[test]]` entries), the way the app runs them, with either swipe rule:
 
 ```powershell

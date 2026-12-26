@@ -99,17 +99,18 @@ The camera's picture is read in memory and thrown away. Nothing is recorded, not
 | | Result | Measured on |
 |---|---|---|
 | Hand shapes named correctly | 93.9% or more for every shape | Recordings the models never trained on |
-| Swipes found | 94.3% of 419 | The same |
-| Swipes counted that were really meant | 96.1% | The same |
+| Swipes found | 98.6% of 419 | The same |
+| Swipes counted that were really meant | 93.4% | The same |
+| Swipes counted while only pointing | About one every two minutes | 20 people of [IPN Hand](https://gibranbenitez.github.io/IPN_Hand/) the models never saw |
 | Time to find the hand in a picture | 11 ms, at 30 pictures a second | A 4-core laptop without a graphics card |
 
-Those recordings come from only two people. Other hands, cameras and rooms may do worse. The swipe rule has changed since this measurement, and has yet to be measured the same way.
+The recorded swipes come from only two people, and helped to choose the swipe rule and the model. Other hands, cameras and rooms may do worse.
 
 **What it can't do yet:** control apps that run as administrator (Windows forbids it), work without light, or tell a deliberate open hand from one that happens to rest in view. The cursor suits buttons and links better than pixel-precise drawing.
 
 ## How it works
 
-The webcam's picture goes to Google's [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker), which finds 21 points on the hand. Two small neural networks that I trained on recordings made for this project read those points: one names the hand's shape, one recognises swipes. Ordinary geometry and filters turn them into a steady cursor and clicks that land where you aimed.
+The webcam's picture goes to Google's [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker), which finds 21 points on the hand. Two small neural networks that I trained on recordings made for this project read those points: one names the hand's shape, one recognises swipes. The second also learned from the hands of 30 other people, from the same public dataset, IPN Hand. Ordinary geometry and filters turn them into a steady cursor and clicks that land where you aimed.
 
 Every decision came from a measurement, including the ones that failed: read the [project log](docs/DIFFICULTIES.md), the [specification](docs/SPEC.md), how the [dataset](docs/DATASET.md) was made, or how to [run and change the code](docs/DEVELOPMENT.md).
 

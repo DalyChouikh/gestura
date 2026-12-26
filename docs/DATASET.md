@@ -128,7 +128,9 @@ Output, one `.npz` in `%LOCALAPPDATA%\Yeddin\datasets\`:
 | `motion_group` | (M,) str | `<participant>/<session>/<segment>` |
 | `meta` | JSON string | Format, creation time, features version, window settings, class names, sources (file, SHA-256, participant, session, kinds used), swipes left out, how many `none` windows came from returns and pauses |
 
-The notebook `notebooks/train_gestures.ipynb` trains on it (Kaggle or Colab). Its cross-validation holds out whole people when there are several with every class, else whole sessions, else whole segments. For each model it saves:
+The swipe model is trained with `tools/train_swipes.py` on a computer without a graphics card, on this dataset and on the hands of 30 people who never swipe (see [below](#people-who-never-swipe)). The file it writes holds none of the recordings: the hands in its self-check are strangers' hands, moved by a formula.
+
+The notebook `notebooks/train_gestures.ipynb` trains the pose model on it, and a first version of the swipe model (Kaggle or Colab). Its cross-validation holds out whole people when there are several with every class, else whole sessions, else whole segments. For each model it saves:
 - `yeddin_<kind>.npz`, what the app runs with NumPy: the layer list, the weights, and a self-check (real samples with Keras's outputs for them). The app refuses a model whose outputs on those samples differ from Keras's;
 - `yeddin_<kind>.keras` and `.tflite`, for further work and reference.
 
@@ -166,7 +168,14 @@ The app keeps its hand-written rules until a model does clearly better on these 
 ```powershell
 python tools/strangers.py D:/IPN                          # the 20 people kept for testing
 python tools/strangers.py D:/IPN --windows D:/none.npz    # examples of "none" from the other 30
+python tools/other_hands.py D:/IPN                        # recorded swipes, done by the hands of those 20
+python tools/other_hands.py D:/IPN --train D:/yeddin.npz --out D:/lent.npz    # the same for training, by the other 30
+python tools/train_swipes.py D:/yeddin.npz --strangers D:/none.npz --lent D:/lent.npz --out D:/yeddin_motion.npz
 ```
+
+`none.npz` holds some moments of each person and every one that fools the model in the app. The model in the app now was trained with those that fooled the model of 1.3.1 (`--model`).
+
+A model that meets strangers only as "none" learns to ignore strangers. So the second file has to go with the first (docs/DIFFICULTIES.md, 2026-12-25).
 
 IPN Hand: G. Benitez-Garcia, J. Olivares-Mercado, G. Sanchez-Perez, K. Yanai, "IPN Hand: A Video Dataset and Benchmark for Real-Time Continuous Hand Gesture Recognition", ICPR 2020. Its hand points: G. Benitez-Garcia, J. Olivares-Mercado, G. Sanchez-Perez, H. Takahashi, "IPN HandS: Efficient Annotation Tool and Dataset for Skeleton-Based Hand Gesture Recognition", Applied Sciences 15(11), 6321, 2025. Both [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
