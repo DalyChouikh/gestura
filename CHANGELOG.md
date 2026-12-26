@@ -2,16 +2,15 @@
 
 What changed in each version, for the people who use Yeddin. The section of a version becomes its release page.
 
-## Next
+## 1.4.0
 
-- **Only a pinch clicks.** Pointing with the thumb near your other fingers, or moving your hand fast, no longer does. On 20 people Yeddin had never seen, who only point, false clicks fell from about 20 a minute to one in four minutes.
+- **Far fewer clicks you didn't make.** Pointing with the thumb near your other fingers, or moving your hand fast, hardly ever clicks now. On 20 people Yeddin had never seen, who only point, false clicks fell from about 20 a minute to one in four minutes. Pinch once your hand has slowed down.
 - **The right click is a tap:** touch your middle finger with your thumb and let go.
-- **A flick that starts with a swing the other way** is read the right way. Before a flick up, the hand often dips. Yeddin took that for a flick down, so "next" was hard to get and "previous" came by itself.
-- **A flick no longer plays or pauses** when the thumb brushes the index as it ends.
+- **"Next" is easier to get, and "previous" comes less often by itself.** Before a flick up, the hand often dips first, and Yeddin took the dip for a flick down. The same goes for flicks to the side.
+- **Moving a pointing hand about is rarely taken for a flick.** On the same 20 people, false flicks fell from about five a minute to one every six minutes. Yeddin now also learned from the hands of 30 other people.
+- **Bringing your hand back too far after a flick** is less often taken for a flick the other way.
+- **A thumb that brushes the index after a quick move** no longer plays or pauses.
 - **Fixed:** a hand that left the picture during a click and came back no longer clicks again by itself.
-- **Moving a pointing hand about is rarely taken for a flick.** The part that recognises flicks learned again, this time also from the hands of 30 other people. On 20 people it had never seen, who only point, false flicks fell from about five a minute to one every six minutes.
-- **It should see more flicks of people it doesn't know.** Until now it had learned from only two people.
-- **A hand that comes back too far after a flick** is less often taken for a flick the other way.
 
 ## 1.3.1
 
