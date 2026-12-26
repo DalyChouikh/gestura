@@ -41,6 +41,7 @@ from yeddin.infrastructure.recordings import LabelKind, Recording
 Array = npt.NDArray[Any]
 COPIES = 3  # of each swipe, by three hands
 MOVING, RESTING = 9000, 3000  # examples of "none" that move about as far as a swipe, and that hardly do
+CHANGED = 0.5  # share of the examples that move further or less far, faster or slower, than recorded
 SMALLER, LARGER, SLOWER, FASTER = 0.7, 1.5, 0.7, 1.4
 _FAR = 0.5  # palm lengths within the last _LAST steps
 _LAST = 20
@@ -126,10 +127,12 @@ def _examples(x: Array, y: Array, hands: Array, job: tuple[int, Array]) -> Array
     seed, some = job
     rng, made = np.random.default_rng(1000 + seed), []
     for i in some:
-        # only made smaller and slower when it isn't a swipe: larger or faster, it could be one
-        size = np.exp(rng.uniform(np.log(SMALLER), np.log(LARGER if y[i] else 1)))
-        speed = np.exp(rng.uniform(np.log(SLOWER), np.log(FASTER if y[i] else 1)))
-        movement = at_speed(at_size(x[i].reshape(SHAPE).astype(np.float64), size), speed)
+        movement = x[i].reshape(SHAPE).astype(np.float64)
+        if rng.random() < CHANGED:
+            # only made smaller and slower when it isn't a swipe: larger or faster, it could be one
+            size = np.exp(rng.uniform(np.log(SMALLER), np.log(LARGER if y[i] else 1)))
+            speed = np.exp(rng.uniform(np.log(SLOWER), np.log(FASTER if y[i] else 1)))
+            movement = at_speed(at_size(movement, size), speed)
         made.append(lend(movement, hands[rng.integers(len(hands))]).reshape(MOTION_STEPS, POSE_SIZE))
     return np.stack(made).astype(np.float16)
 
@@ -193,16 +196,17 @@ def main() -> int:
             made = list(pool.map(partial(_examples, x, y, hands), jobs))
             np.savez_compressed(args.out, motion_x=np.concatenate(made), motion_y=y[which])
             print(f"{int((y[which] > 0).sum())} examples of swipes and {int((y[which] == 0).sum())} of {NONE!r}, by")
-            print(f"{len(hands)} hands of {len({strangers.person(n) for n in names})} people: {args.out}")
+            lenders = {strangers.person(n) for n, some in zip(names, found, strict=True) if some}
+            print(f"{len(hands)} hands of {len(lenders)} people: {args.out}")
             return 0
     model = GestureModel.load(args.model) if args.model else load_bundled(MOTION_MODEL)
     windows, swipes = recorded_swipes(args.data)
     by_person: dict[str, list[Array]] = {}
     for name, some in zip(names, found, strict=True):
         by_person.setdefault(strangers.person(name), []).extend(some)
-    lenders = [hands for hands in by_person.values() if hands]
+    able = [hands for hands in by_person.values() if hands]
     rng = np.random.default_rng(0)
-    each = [lenders[k % len(lenders)] for k in range(len(swipes))]
+    each = [able[k % len(able)] for k in range(len(swipes))]
     hand_of = [hands[rng.integers(len(hands))] for hands in each]
 
     def lent(change: Any) -> Array:
@@ -210,7 +214,7 @@ def main() -> int:
             [lend(change(w), h) for (_, part), h in zip(swipes, hand_of, strict=True) for w in windows[part]]
         )
 
-    print(f"{len(swipes)} recorded swipes, by the hands of {len(lenders)} people the model never saw")
+    print(f"{len(swipes)} recorded swipes, by the hands of {len(able)} people the model never saw")
     print(f"{'the model is sure to':32}{LIKELY:.0%}{CERTAIN:8.0%}")
     for title, those in (
         ("as recorded", windows),
