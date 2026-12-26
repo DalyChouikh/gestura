@@ -100,7 +100,7 @@ def test_a_swipe_counts_with_the_wrist_under_the_edge_of_the_picture(name):
 
 
 def test_the_movement_alone_is_never_enough():
-    hand = Hand(confidence=0.2)
+    hand = Hand(confidence=0.45)
     hand.move(0, -1.5, 0.3)
     hand.rest(0.5)
     assert hand.labels == []
@@ -108,14 +108,14 @@ def test_the_movement_alone_is_never_enough():
 
 def test_the_surer_the_model_the_smaller_the_swipe_can_be():
     found = {}
-    for confidence in (0.35, 0.8, 0.97):
+    for confidence in (0.55, 0.8, 0.97):
         for travel, seconds in ((0.25, 0.4), (0.4, 0.3), (1.0, 0.35)):
             hand = Hand(confidence)
             hand.move(travel, 0, seconds)
             hand.rest(0.5)
             found[confidence, travel] = hand.labels
     assert [k for k, v in found.items() if v == ["right"]] == [
-        (0.35, 1.0), (0.8, 0.4), (0.8, 1.0), (0.97, 0.25), (0.97, 0.4), (0.97, 1.0),
+        (0.55, 1.0), (0.8, 0.4), (0.8, 1.0), (0.97, 0.25), (0.97, 0.4), (0.97, 1.0),
     ]  # fmt: skip
 
 

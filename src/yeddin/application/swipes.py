@@ -10,7 +10,7 @@ then down, which is how anyone looks for something on a page, did nothing either
 This rule also looks at the stroke itself, in palm lengths, so the distance to the camera doesn't matter:
 
 - **The less sure the model is, the more the movement must look like a swipe**: long, fast and straight
-  (``_NEEDED``). At 95% the model alone decides, as before; under 30% nothing counts. A first version let a clear
+  (``_NEEDED``). At 95% the model alone decides, as before; under 50% nothing counts. A first version let a clear
   stroke count without the model: on recorded windows of free movement it saw a swipe in one of three.
 - **Home** is where the hand last rested. A movement that starts away from home and goes towards it is the hand coming
   back, whether the swipe before it counted or not, and also when it began longer ago than a stroke is looked for. One
@@ -42,7 +42,9 @@ from yeddin.domain.hand import FloatArray, Hand, Landmark
 from yeddin.domain.ports import GestureClassifier
 
 CERTAIN = 0.95  # the model alone is enough from here
-LIKELY = 0.30  # under this, no movement is enough
+#: Under this, no movement is enough. It was 30% until 2026-12-26: with models that learned from one person, tested on
+#: the other, that found 4 swipes more of 419, and 7 more that nobody asked for (docs/DIFFICULTIES.md).
+LIKELY = 0.50
 SURE = 0.70  # a swipe the other way soon after one that counted: the hand coming back too far looks much the same
 
 

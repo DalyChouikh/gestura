@@ -65,6 +65,7 @@ _SWIPE_POINTS = [5, 9, 13, 17, 8, 12, 16, 20]
 #: share of the swipe can't be told from one until the hand turns round, so it is never an example of 'none'.
 WIND_UPS, _WIND_UP_WINDOWS = 2, 8
 _LOOKS_LIKE_A_SWIPE = 0.7
+BEFORE, WOUND, WINDING = "before", "wound", "winding"  # how their groups end: before the swing, after it, during it
 
 
 @dataclass(frozen=True, slots=True)
@@ -384,7 +385,7 @@ def wind_up_samples(rec: Recording, prefix: str, out: Samples, skip: frozenset[s
             continue
         onset, done, back = extent
         times = rec.t_ms[rec.segment == i]
-        add(rec, _window_ends(times, times[0], onset)[::-3], none, f"{seg.name}/before")
+        add(rec, _window_ends(times, times[0], onset)[::-3], none, f"{seg.name}/{BEFORE}")
         ends = _window_ends(rec.t_ms, done, min(onset + MOTION_SECONDS * 1000, back))
         for n in range(WIND_UPS):
             share = rng.uniform(0.15, 1.0 if n % 2 else 0.6)
@@ -392,10 +393,15 @@ def wind_up_samples(rec: Recording, prefix: str, out: Samples, skip: frozenset[s
             lead_ms = rng.uniform(130, 450)
             version, begins = wound_up(rec, i, extent, share=share, lead_ms=lead_ms, hold_ms=hold_ms)
             some = np.sort(rng.permutation(len(ends))[:_WIND_UP_WINDOWS])
-            add(version, [ends[k] for k in some], MOTION_CLASSES.index(seg.label), f"{seg.name}/wound{n + 1}")
+            add(version, [ends[k] for k in some], MOTION_CLASSES.index(seg.label), f"{seg.name}/{WOUND}{n + 1}")
             if share <= _LOOKS_LIKE_A_SWIPE:
                 swinging = _window_ends(rec.t_ms, begins + lead_ms / 4, onset + (done - onset) / 4)
-                add(version, swinging, none, f"{seg.name}/winding{n + 1}")
+                add(version, swinging, none, f"{seg.name}/{WINDING}{n + 1}")
+
+
+def ending(groups: npt.NDArray[np.str_], *endings: str) -> npt.NDArray[np.bool_]:
+    """Which examples have a group that ends in one of these, whatever its number."""
+    return np.array([g.rsplit("/", 1)[-1].rstrip("0123456789") in endings for g in groups.tolist()], bool)
 
 
 def build(sources: list[Source], data: Path, out: Path) -> dict[str, object]:

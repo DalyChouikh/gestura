@@ -31,7 +31,7 @@ from yeddin.application.mouse_control import knuckle_centre, region_in_image
 from yeddin.bootstrap import build_engine
 from yeddin.core.paths import settings_file
 from yeddin.core.settings import Settings
-from yeddin.domain.hand import Hand
+from yeddin.domain.hand import Hand, Handedness
 from yeddin.domain.ports import FrameSourceError
 from yeddin.infrastructure.recordings import NO_SEGMENT, Recording, RecordingWriter, Segment, summarize
 
@@ -83,9 +83,11 @@ def screen_size() -> tuple[int, int]:
     return int(metrics(78)), int(metrics(79))  # SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN
 
 
-def load_settings() -> Settings:
-    """The user's settings, tracking two hands so the dominant one can be picked when both are visible."""
+def load_settings(hand: Handedness | None = None) -> Settings:
+    """The user's settings, with ``hand`` if given, tracking two hands so that one can be picked when both are seen."""
     settings = Settings.load(settings_file())
+    if hand is not None:
+        settings = dataclasses.replace(settings, control=dataclasses.replace(settings.control, dominant_hand=hand))
     return dataclasses.replace(settings, tracking=dataclasses.replace(settings.tracking, max_hands=2))
 
 
@@ -191,10 +193,14 @@ def _still(points: Sequence[tuple[float, float] | None], travel: float) -> bool:
 
 
 def run_guided(
-    steps: Sequence[Step], segments: Sequence[Segment], out: Path, extra_meta: Mapping[str, Any] | None = None
+    steps: Sequence[Step],
+    segments: Sequence[Segment],
+    out: Path,
+    extra_meta: Mapping[str, Any] | None = None,
+    hand: Handedness | None = None,
 ) -> int:
     """Record ``steps``; Esc stops early and keeps the segments already finished. Returns a process exit code."""
-    settings = load_settings()
+    settings = load_settings(hand)
     writer = RecordingWriter(segments, settings.control.dominant_hand)
     try:
         with build_engine(settings) as engine:

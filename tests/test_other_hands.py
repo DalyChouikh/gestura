@@ -89,5 +89,12 @@ def test_left_hands_are_mirrored() -> None:
 def test_everything_is_lent_and_not_only_swipes() -> None:
     y = np.array([0, 2, 0, 0, 1])
     x = np.zeros((5, MOTION_STEPS, POSE_SIZE), np.float32)
-    which = other_hands.chosen(x, y, np.random.default_rng(0))
+    which = other_hands.chosen(x, y, np.zeros(len(y), bool), np.random.default_rng(0))
     assert sorted(y[which].tolist()) == [0] * 3 + [1] * other_hands.COPIES + [2] * other_hands.COPIES
+
+
+def test_every_example_of_a_wind_up_is_lent_once() -> None:
+    x = np.zeros((6, MOTION_STEPS, POSE_SIZE), np.float32)
+    y, wind_ups = np.array([0, 0, 3, 3, 0, 4]), np.array([False, True, False, True, False, False])
+    which = other_hands.chosen(x, y, wind_ups, np.random.default_rng(0))
+    assert np.bincount(which).tolist() == [1, 1, other_hands.COPIES, 1, 1, other_hands.COPIES]

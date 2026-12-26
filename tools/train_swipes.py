@@ -31,12 +31,16 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
+from build_dataset import WINDING, ending
 
 from yeddin.domain.features import FEATURES_VERSION, MOTION_SECONDS, MOTION_STEPS, POSE_SIZE
 
 Array = npt.NDArray[Any]
 COPIES, EPOCHS, BATCH, SEED = 2, 12, 256, 100
 LENT = 2.0  # with lent swipes, all swipes together count this many times as much as without; half of it is theirs
+#: A hand that swings back before a swipe looks most like a swipe the other way, and is 7% of "none". Counted once, the
+#: networks still took one in six of the swings before an up swipe for a down swipe.
+SWINGS = 4.0
 TURNS, SIZE, NOISE = (20, 20, 15), 0.1, 0.02  # degrees around x, y and z; share; palm lengths
 
 
@@ -52,6 +56,7 @@ def load(sources: Sources) -> tuple[Array, Array, Array, dict[str, Any]]:
     with np.load(sources.dataset) as z:
         meta = json.loads(str(z["meta"]))
         xs, ys = [z["motion_x"].astype(np.float16)], [z["motion_y"].astype(int)]
+        swinging = [ending(z["motion_group"], WINDING)]
     none = meta["motion_classes"].index("none")
     by_class = weights(ys[0], mirrored(meta["motion_classes"]))
     swipes = int((ys[0] != none).sum())
@@ -60,14 +65,17 @@ def load(sources: Sources) -> tuple[Array, Array, Array, dict[str, Any]]:
         with np.load(sources.strangers) as z:
             xs.append(z["motion_x"].astype(np.float16))
         ys.append(np.full(len(xs[-1]), none))
+        swinging.append(np.zeros(len(xs[-1]), bool))
         share.append(1.0)
     if sources.lent:
         with np.load(sources.lent) as z:
             xs.append(z["motion_x"].astype(np.float16))
             ys.append(z["motion_y"].astype(int))
+            swinging.append(ending(z["motion_group"], WINDING))
         share = [LENT / 2, *share[1:], LENT / 2 * swipes / max(1, int((ys[-1] != none).sum()))]
     counts = [np.where(y == none, 1.0, s) * by_class[y] for y, s in zip(ys, share, strict=True)]
-    return np.concatenate(xs), np.concatenate(ys), np.concatenate(counts).astype(np.float32), meta
+    counted = np.concatenate(counts) * np.where(np.concatenate(swinging), SWINGS, 1.0)
+    return np.concatenate(xs), np.concatenate(ys), counted.astype(np.float32), meta
 
 
 def mirrored(classes: list[str]) -> Array:
@@ -258,7 +266,14 @@ def main() -> int:
             "motion_seconds": MOTION_SECONDS,
             "motion_steps": MOTION_STEPS,
             "dataset": sources.dataset.name,
-            "training": {"epochs": EPOCHS, "batch": BATCH, "changed_copies": COPIES, "lent": LENT, "seed": SEED},
+            "training": {
+                "epochs": EPOCHS,
+                "batch": BATCH,
+                "changed_copies": COPIES,
+                "lent": LENT,
+                "swings": SWINGS,
+                "seed": SEED,
+            },
         }
         write(paths, check_inputs(sources.strangers), about, args.out)
     print(f"{args.out}: {args.networks} networks, same answers as Keras")

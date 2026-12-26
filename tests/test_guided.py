@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+import capture
 import pytest
-from _guided import Gate, Outcome, Step, _Session, _still
+from _guided import Gate, Outcome, Step, _Session, _still, duration, load_settings
 
+from yeddin.domain.hand import Handedness
 from yeddin.infrastructure.recordings import NO_SEGMENT
 
 STILL = (0.5, 0.5)
@@ -72,3 +74,15 @@ def test_redo_key_counts_down_then_records_again() -> None:
 def test_stop_during_a_redo_stops() -> None:
     session = _Scripted([Outcome.MOVED, Outcome.STOP])
     assert session._attempt(Step(1, 1.0, "idle", gate=Gate.STILL), 1) is Outcome.STOP
+
+
+def test_the_other_hand_can_be_recorded_without_changing_the_settings(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    monkeypatch.setattr("_guided.settings_file", lambda: tmp_path / "settings.json")
+    assert load_settings(Handedness.LEFT).control.dominant_hand is Handedness.LEFT
+    assert load_settings().control.dominant_hand is Handedness.RIGHT
+
+
+def test_a_capture_of_everyday_use_takes_about_four_minutes() -> None:
+    assert duration(capture.schedule(capture.SCRIPTS["everyday"])) == pytest.approx(4 * 60, abs=20)

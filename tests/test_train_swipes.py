@@ -40,15 +40,24 @@ def test_rare_classes_count_more_and_left_as_much_as_right() -> None:
 
 def test_what_strangers_do_is_none_and_lent_swipes_count_as_much_as_recorded_ones(tmp_path: Path) -> None:
     own, strangers, lent = tmp_path / "own.npz", tmp_path / "strangers.npz", tmp_path / "lent.npz"
-    np.savez(own, motion_x=_moving(1, 3), motion_y=np.array([2, 0, 2]), meta=json.dumps({"motion_classes": CLASSES}))
+    meta = json.dumps({"motion_classes": CLASSES})
+    np.savez(own, motion_x=_moving(1, 3), motion_y=np.array([2, 0, 2]), motion_group=["a/s/x"] * 3, meta=meta)
     np.savez(strangers, motion_x=_moving(1, 2))
-    np.savez(lent, motion_x=_moving(1, 7), motion_y=np.array([2, 2, 2, 2, 2, 2, 0]))
+    np.savez(lent, motion_x=_moving(1, 7), motion_y=np.array([2, 2, 2, 2, 2, 2, 0]), motion_group=["a/s/x"] * 7)
     x, y, counts, found = train_swipes.load(train_swipes.Sources(own, strangers, lent))
     assert (len(x), y.tolist(), found["motion_classes"]) == (12, [2, 0, 2, 0, 0, 2, 2, 2, 2, 2, 2, 0], CLASSES)
     assert counts[[0, 2]].sum() == pytest.approx(counts[5:11].sum())
     assert len({float(c) for c in counts[y == 0]}) == 1
     alone = train_swipes.load(train_swipes.Sources(own))[2]
     assert counts[y == 2].sum() == pytest.approx(train_swipes.LENT * alone[[0, 2]].sum())
+
+
+def test_a_hand_that_swings_back_counts_more(tmp_path: Path) -> None:
+    own, groups = tmp_path / "own.npz", ["a/s/swipe_up/1/wound1", "a/s/fist/move", "a/s/swipe_up/1/winding2"]
+    meta = json.dumps({"motion_classes": CLASSES})
+    np.savez(own, motion_x=_moving(1, 3), motion_y=np.array([3, 0, 0]), motion_group=groups, meta=meta)
+    counts = train_swipes.load(train_swipes.Sources(own))[2]
+    assert counts[2] == pytest.approx(train_swipes.SWINGS * counts[1])
 
 
 def test_the_check_of_the_file_flicks_in_the_four_directions(tmp_path: Path) -> None:

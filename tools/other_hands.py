@@ -26,7 +26,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 import strangers
-from build_dataset import MOTION_CLASSES, Samples, motion_samples
+from build_dataset import BEFORE, MOTION_CLASSES, WINDING, WOUND, Samples, ending, motion_samples
 from evaluate_models import load_tests
 
 from yeddin.application.gesture_recognition import KNUCKLES, NONE
@@ -137,12 +137,14 @@ def _examples(x: Array, y: Array, hands: Array, job: tuple[int, Array]) -> Array
     return np.stack(made).astype(np.float16)
 
 
-def chosen(x: Array, y: Array, rng: np.random.Generator) -> Array:
-    """Which examples are lent to other hands, ``y`` being 0 for "none"."""
+def chosen(x: Array, y: Array, wind_ups: Array, rng: np.random.Generator) -> Array:
+    """Which examples are lent to other hands, ``y`` being 0 for "none": those of wind-ups all once, as there are
+    several of each swipe already."""
     at = x.reshape(-1, *SHAPE)[:, -_LAST:, [*KNUCKLES, Landmark.INDEX_TIP], :2].mean(axis=2)
     far = np.ptp(at, axis=1).max(axis=1) > _FAR
-    moving, resting = (rng.permutation(np.flatnonzero((y == 0) & which)) for which in (far, ~far))
-    return np.concatenate([np.repeat(np.flatnonzero(y), COPIES), moving[:MOVING], resting[:RESTING]])
+    moving, resting = (rng.permutation(np.flatnonzero((y == 0) & ~wind_ups & which)) for which in (far, ~far))
+    swipes = np.repeat(np.flatnonzero((y > 0) & ~wind_ups), COPIES)
+    return np.concatenate([swipes, moving[:MOVING], resting[:RESTING], np.flatnonzero(wind_ups)])
 
 
 # ------------------------------------------------------------------------------------------------------ testing
@@ -187,14 +189,14 @@ def main() -> int:
         found = list(pool.map(partial(_still, args.folder), names))
         if args.train:
             with np.load(args.train) as z:
-                x, y = z["motion_x"], z["motion_y"]
+                x, y, groups = z["motion_x"], z["motion_y"], z["motion_group"]
                 if json.loads(str(z["meta"]))["motion_classes"][0] != NONE:
                     raise ValueError(f"the first class of {args.train} isn't {NONE!r}")
             hands = np.stack([h for some in found for h in some])
-            which = chosen(x, y, np.random.default_rng(1))
+            which = chosen(x, y, ending(groups, BEFORE, WOUND, WINDING), np.random.default_rng(1))
             jobs = list(enumerate(np.array_split(which, 16)))
             made = list(pool.map(partial(_examples, x, y, hands), jobs))
-            np.savez_compressed(args.out, motion_x=np.concatenate(made), motion_y=y[which])
+            np.savez_compressed(args.out, motion_x=np.concatenate(made), motion_y=y[which], motion_group=groups[which])
             print(f"{int((y[which] > 0).sum())} examples of swipes and {int((y[which] == 0).sum())} of {NONE!r}, by")
             lenders = {strangers.person(n) for n, some in zip(names, found, strict=True) if some}
             print(f"{len(hands)} hands of {len(lenders)} people: {args.out}")
