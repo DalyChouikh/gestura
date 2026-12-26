@@ -218,12 +218,22 @@ def test_what_is_not_a_quick_pinch():
         rig.hold(Pose.PINCH_INDEX, 0.4, dy=-0.25, pinch="index")
         rig.hold(Pose.POINT, 0.1)
 
+    def flicked_unseen(rig):  # a flick that didn't count as a swipe
+        rig.hold(Pose.POINT, 0.2, dx=0.2)
+        rig.hold(Pose.POINT, 0.2)
+
+    def flicked_and_rested(rig):
+        flicked_unseen(rig)
+        rig.hold(Pose.POINT, 0.8)
+
     def near_all_along(rig):
         rig.hold(Pose.POINT, 1.0, pinch="index", gap=0.025)
 
     assert taps() == [SystemKey.PLAY_PAUSE]
     assert taps(seconds=0.8) == [], "held"
     assert taps(dx=0.06) == [], "moved"
+    assert taps(flicked_unseen) == [], "the thumb brushed the finger at the end of a flick"
+    assert taps(flicked_and_rested) == [SystemKey.PLAY_PAUSE]
     assert taps(seconds=0.033) == [], "one frame"
     assert taps(pose=Pose.POINT) == [], "the thumb rests near the index, and the model says it points"
     assert taps(gap=0.025) == [], "the thumb came near the index finger, but never touched it"

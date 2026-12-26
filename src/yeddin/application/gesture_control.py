@@ -83,6 +83,9 @@ _TAP_TOUCH, _TAP_OPEN, _TAP_OPEN_S = 0.20, 0.40, 0.4
 #: than this (palm lengths) meanwhile isn't pinching to play or pause. Nor is one that comes back after a swipe.
 _TAP_WAIT_S, _TAP_LEAVES = 0.25, 0.25
 _TAP_AFTER_SWIPE_S = 0.6
+#: Nor is one that flew just before (palm lengths a second), swipe or not: a thumb can brush the index when a flick
+#: ends. In the test recordings, the hand did at most 1.9 before a quick pinch, and over 2.5 in most flicks to the side.
+_TAP_FLEW, _TAP_AFTER_FLIGHT_S = 2.5, 0.9
 _STAYING_S = 0.6  # a palm kept up this long after a switch: from here on, the interface shows it leads to sleep
 #: Two speeds: whether the hand is still, and how fast it goes right now (a hand that flies doesn't click). With fewer
 #: frames than this in the window, the speed isn't known, and counts as fast.
@@ -269,6 +272,7 @@ class GestureController:
         self._touched_at = -math.inf  # when a pinch that did something let go
         self._tap: _Tap | None = None
         self._open_at = -math.inf  # when thumb and index were last apart
+        self._flew_at = -math.inf  # when the hand was last too fast for a quick pinch
         self._swiped_at, self._swiped = -math.inf, ""
         self._fist_still_since = math.inf
         self._go_to: ControlState | None = None
@@ -323,7 +327,8 @@ class GestureController:
         features = hand_features(hand)
         reading = self._classifier.read(hand, features)
         anchor = knuckle_centre(hand)
-        self._pace.update(now, hand, anchor)
+        if _TAP_FLEW < self._pace.update(now, hand, anchor) < math.inf:
+            self._flew_at = now
         self._hold_pose(now, reading.pose, still=self._speed.update(now, hand, anchor) <= self._s.switch_max_speed)
         pose, held = self._hold.pose, self._hold.seconds(now)
 
@@ -482,7 +487,8 @@ class GestureController:
             self._tap = None
         elif now - tap.at >= _TAP_WAIT_S:
             self._tap = None
-            if tap.opened and tap.at - self._swiped_at > _TAP_AFTER_SWIPE_S:
+            rested = tap.at - self._flew_at > _TAP_AFTER_FLIGHT_S
+            if tap.opened and rested and tap.at - self._swiped_at > _TAP_AFTER_SWIPE_S:
                 self._press(now, SystemKey.PLAY_PAUSE)
 
     def _let_go(self, now: float) -> None:
@@ -582,7 +588,7 @@ class GestureController:
         self._cursor.reset()
         self._pinch.reset()
         self._touch = self._tap = None
-        self._touched_at = self._swiped_at = -math.inf
+        self._touched_at = self._swiped_at = self._flew_at = -math.inf
         self._scroll.stop()
         self._volume_at = None
         self._speed.clear()
