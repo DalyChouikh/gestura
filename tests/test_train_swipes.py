@@ -1,14 +1,17 @@
 """What tools/train_swipes.py does to the examples before Keras sees them."""
 
+import itertools
 import json
 from pathlib import Path
 
 import numpy as np
 import pytest
 import train_swipes
+from build_dataset import SWIPE_DIRECTIONS
 
 from handmaker import POINT, make_hand
 from yeddin.domain.features import MOTION_STEPS, POSE_SIZE
+from yeddin.domain.hand import Landmark
 
 CLASSES = ["none", "swipe_left", "swipe_right", "swipe_up", "swipe_down"]
 MIRROR = np.array([0, 2, 1, 3, 4])
@@ -61,12 +64,13 @@ def test_a_hand_that_swings_back_counts_more(tmp_path: Path) -> None:
 
 
 def test_the_check_of_the_file_flicks_in_the_four_directions(tmp_path: Path) -> None:
-    hand = make_hand(extended=POINT).landmarks.reshape(1, 1, POSE_SIZE)
-    np.savez(tmp_path / "strangers.npz", motion_x=np.repeat(np.repeat(hand, 64, axis=0), MOTION_STEPS, axis=1))
-    for x in (train_swipes.check_inputs(None), train_swipes.check_inputs(tmp_path / "strangers.npz")):
-        assert x.shape == (32, MOTION_STEPS, POSE_SIZE)
-        points = x.reshape(32, MOTION_STEPS, 21, 3)
-        moved = (points[:, -1] - points[:, 0]).mean(axis=1)
-        for k in range(32):
-            assert np.sign(moved[k, k % 4 // 2]) == (1 if k % 2 else -1)
-            assert moved[k, 1 - k % 4 // 2] == pytest.approx(0, abs=1e-5)
+    assert train_swipes.check_inputs(None).shape == (32, MOTION_STEPS, POSE_SIZE)
+    hand = make_hand(extended=POINT).landmarks
+    hand = hand / np.linalg.norm(hand[Landmark.MIDDLE_MCP] - hand[Landmark.WRIST])
+    still = np.tile(hand.reshape(1, 1, POSE_SIZE), (64, MOTION_STEPS, 1))
+    np.savez(tmp_path / "strangers.npz", motion_x=still)
+    x = train_swipes.check_inputs(tmp_path / "strangers.npz")
+    tip = x.reshape(32, MOTION_STEPS, 21, 3)[:, :, Landmark.INDEX_TIP, :2]
+    went = tip[:, -1] - tip[:, 0]
+    for k, way in enumerate(itertools.islice(itertools.cycle(SWIPE_DIRECTIONS.values()), 32)):
+        assert went[k] @ way > 0.9

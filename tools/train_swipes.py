@@ -31,7 +31,8 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
-from build_dataset import WINDING, ending
+from build_dataset import SWIPE_DIRECTIONS, WINDING, ease, ending
+from drawn_flicks import flicked
 
 from yeddin.domain.features import FEATURES_VERSION, MOTION_SECONDS, MOTION_STEPS, POSE_SIZE
 
@@ -186,14 +187,11 @@ def check_inputs(strangers: Path | None) -> Array:
             hands = z["motion_x"][:: max(1, len(z["motion_x"]) // 32)][:32, -1]
     else:
         hands = np.random.default_rng(SEED).normal(0, 1, (32, POSE_SIZE))
-    x = np.repeat(hands.reshape(-1, 1, 21, 3).astype(np.float32), MOTION_STEPS, axis=1)
-    reach = np.linalg.norm(x - x[:, :, :1], axis=3)
-    reach /= reach.max(axis=2, keepdims=True)
-    for k in range(len(x)):
-        u = np.clip((np.arange(MOTION_STEPS) - 30 - k // 4) / 9, 0, 1)
-        far = 1.6 * (u * u * (3 - 2 * u))[:, None] * (0.3 + reach[k])
-        x[k, :, :, k % 4 // 2] += far if k % 2 else -far
-    return (x - x[:, :, 0].mean(axis=1)[:, None, None]).reshape(-1, MOTION_STEPS, POSE_SIZE)
+    still = np.repeat(hands.reshape(-1, 1, 21, 3).astype(np.float64), MOTION_STEPS, axis=1)
+    rng, ways = np.random.default_rng(SEED), list(SWIPE_DIRECTIONS)
+    ends = [ease((np.arange(MOTION_STEPS) - 30 - k // 4) / 9) for k in range(len(still))]
+    x = [flicked(hand, ways[k % len(ways)], ends[k], rng) for k, hand in enumerate(still)]
+    return np.stack(x).reshape(-1, MOTION_STEPS, POSE_SIZE).astype(np.float32)
 
 
 def write(paths: list[Path], sample: Array, about: dict[str, Any], out: Path) -> None:

@@ -22,7 +22,7 @@ class BundledModel:
 
 
 POSE_MODEL = BundledModel("yeddin_pose.npz", "2a76411eb89c2105d8f226ffaeec6b5a948ce067096d4e543c3b283407c10e67")
-MOTION_MODEL = BundledModel("yeddin_motion.npz", "b8d0301cdb3d59f4c325df0606231874bb57f5bba0fd9a4493138056f95cc8d9")
+MOTION_MODEL = BundledModel("yeddin_motion.npz", "42a7b1dd04edbf4322f942c953de4c402fe0737cb085be05ec315e3e38de1c38")
 
 
 def load_bundled(model: BundledModel) -> GestureModel:

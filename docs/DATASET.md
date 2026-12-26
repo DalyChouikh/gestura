@@ -176,7 +176,9 @@ python tools/train_swipes.py D:/yeddin.npz --strangers D:/none.npz --lent D:/len
 python tools/train_poses.py D:/yeddin.npz --strangers D:/IPN --out D:/yeddin_pose.npz
 ```
 
-`none.npz` holds some moments of each person and every one that fools the model in the app. The model in the app now was trained with those that fooled the model of 1.3.1 (`--model`).
+`none.npz` holds some moments of each person and every one that fools the model in the app, or another one (`--model`). The model in the app now was trained with those that fooled the model of 1.3.1, and those that fooled a first try with drawn flicks.
+
+`lent.npz` also holds 14,000 windows drawn from a formula (`tools/drawn_flicks.py`), done by the same strangers' hands: flicks of the arm, of the wrist or of both, as long as the recorded ones, and what looks close to them but isn't a swipe (swinging back, coming back, going slowly).
 
 A model that meets strangers only as "none" learns to ignore strangers. So the second file has to go with the first (docs/DIFFICULTIES.md, 2026-12-25). For the poses, the recorded hands are used once more with the finger lengths of those people, for the same reason.
 
