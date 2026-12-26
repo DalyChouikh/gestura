@@ -1125,3 +1125,79 @@ About the same. The strangers cost nothing here, but they don't help with a new 
 - The strangers' swipes are computed. Nobody new has swiped in front of this model yet.
 - The 18 test recordings helped to find the last mistakes and to choose this training, so their numbers flatter it a little.
 - Swipes drawn from a formula instead of a recording are seen less often than by 1.3.1 (45% and 52%), mostly those going up. Real ones going up are seen more often: 99% by strangers' hands, 85% before.
+
+## 2026-12-26 · Clicks nobody made
+
+The last swipe model was tried on a real desk, and the first complaint wasn't about swipes: in mouse mode, pointing with the thumb near the index, or moving the hand fast, clicked. The tests hadn't said so, because nothing measured it. The steps where nobody clicks were only ever counted for swipes.
+
+**Measured** in mouse mode, through the whole app: the 20 people of IPN Hand kept for testing, who point for 44.6 minutes, and the steps of the own test recordings that aren't pinches (in one of them, moving the cursor, people were told to pinch now and then, so a few of those clicks are right).
+
+| | 1.3.1 | Now |
+|---|---|---|
+| Left clicks a minute, people who only point | 5.7 | 0.09 |
+| Right clicks a minute, the same | 15.5 | 0.13 |
+| Left and right clicks in those steps (35 minutes) | 128 and 113 | 20 and 2 |
+| Real index pinches that click, of 47 | 47 | 45 |
+| Real middle pinches that click, of 9 | 7 | 8 |
+
+**Why.**
+- The button was pressed whenever the model said "pinch" and thumb and finger were near each other. A pointing hand rests its thumb on the middle finger or beside the index, so both are often true.
+- A fast hand is blurred, and the tracker then guesses where the thumb is.
+- The pose model knew the pointing hands of two people. It named 68% of the strangers' pointing hands a point, and 22% of the moments where their thumb and index touch a pinch.
+- A bug, since the first version: when the hand was lost for half a second, the button was let go, but the pinch was still remembered as closed. A hand that came back pressed the button again at once.
+
+**What changed** (`src/yeddin/application/pinch.py`).
+- **A pinch is a movement, not a shape.** Thumb and index have to have been apart, close within 0.6 s, and touch while the hand isn't flying. Whatever closes in flight does nothing until it opens again. A patent of Google's describes the same filter: pinches seen while the hand moves fast are left out ([US 12572219](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/12572219)).
+- **The right click is a tap.** Thumb and middle finger touch and part again within 1.5 s, and the click comes when they part. A thumb that rests there does nothing.
+- **The pose model learned from other people too** (`tools/train_poses.py`): the 30 training people of IPN Hand, pointing, with the thumb beside the index, touching it, with an open hand and with a fist. The recorded poses are also used with the finger lengths of those people, so that a stranger's proportions say nothing about the pose. That lesson is from the day before.
+
+| Pose model: share named right | Before | Now |
+|---|---|---|
+| Own test recordings | 96.8% | 96.3% |
+| Strangers' pointing hands | 68% | 91% |
+| Strangers' thumb and index touching | 22% | 77% |
+| Strangers' open hands and fists | 66% and 68% | 94% and 80% |
+
+A relaxed hand is named right a little less often (94.5% before, 91% now), mostly as an open one. In 47 minutes of the own recordings that changed the mode 49 times instead of 45 where nobody asked for it, and muted 14 times instead of 23.
+
+**What it costs.** A click comes 33 ms later. And whoever pinches in the middle of a fast move gets no click: the hand has to have arrived first.
+
+**Play or pause by itself** was the other half of the complaint, and it couldn't be reproduced. In 75 minutes of the own test recordings and 37 of the 20 strangers, in swipe mode, there were 9 play/pauses that no step had asked for before, and 11 at first with the new models. Looked at one by one, the fingers really touched each time; four are in the step that asks to pinch now and then. One gap was found by reading the code: only a swipe that counted held back a quick pinch. After a flick that wasn't recognised, a thumb brushing the index could play or pause. Now a hand that has flown within the last 0.9 s doesn't. The four real pinches still count, one made while talking doesn't any more, and strangers hold the page by mistake 191 times instead of 457.
+
+## 2026-12-26 · "Previous" too easily, "next" hardly at all
+
+The second complaint: with the right hand, flicking down is seen all the time and flicking up is hard to get. The test recordings said 98% found, up as well as down.
+
+**What the recordings can't show.** In them, people hold their hand still, wait for the cue, and go. Without a cue, the hand swings back first, as an arm does before a throw: it dips before it goes up. That was tested by adding such a swing to every recorded flick, as long as the flick itself.
+
+| | Left | Right | Up | Down |
+|---|---|---|---|---|
+| The opposite counted first, before | 9% | 41% | 57% | 44% |
+| Now | 0% | 0% | 6% | 0% |
+| The flick itself found, before | 91% | 85% | 85% | 77% |
+| Now | 98% | 100% | 94% | 100% |
+| As a left hand (mirrored): the opposite first, before | 54% | 11% | 62% | 50% |
+| Now | 2% | 0% | 11% | 0% |
+
+The dip counted as a flick down. The flick up after it either counted as well, and the two cancelled out, or it was taken for the hand coming back and ignored. Either way a "previous" was seen and no "next". With a swing half as long, 21% of the flicks up did it; now 2%.
+
+**What changed.**
+- **The training knows swings** (`tools/build_dataset.py`): each cued swipe twice more with a swing before it, of 15 to 100% of its length, in 0.13 to 0.45 s; and the swing itself as "none", unless it is as long as a swipe, because then nobody can tell. All of it is also done by strangers' hands.
+- **The swing counts four times** in the training. Counted once, 15% of the flicks up with a half-length swing still did the opposite first.
+- **Under 50% from the model nothing counts,** 30% before. With models that learned from one of the two people and were tested on the other, that loses 4 of 419 swipes and 7 of 34 that nobody asked for.
+- **Flicks in other ways than the two recorded ones** (`tools/drawn_flicks.py`). All recorded swipes are of two people, and lending them to other hands changes the hand, not the way it moves. So strangers' still hands now also flick by a formula: with the arm, the wrist or both, as long as the recorded swipes, with and without a swing. The same formula draws what isn't a swipe.
+- **More of what fools it.** Drawn flicks made the model more open to any quick movement: false swipes on strangers who point doubled in the first trials. The 1,094 moments of the 30 training strangers that fooled those trials went into the training as "none".
+
+**The whole app** on the 18 test recordings and the 20 strangers kept for testing (44.6 minutes of pointing):
+
+| | 1.3.1 | The version tried | Now |
+|---|---|---|---|
+| Cued swipes found, of 419 | 412 | 413 | 412 |
+| Swipes the other way | 9 | 7 | 3 |
+| Other swipes nobody asked for | 27 | 22 | 18 |
+| Swipes a minute on people who only point | 4.8 | 0.45 | 0.16 |
+
+**What isn't known.**
+- Whether the drawn flicks help a new person. Trained on one of the two people and tested on the other, they changed little: 385 of 419 found without them, 382 with them, and the opposite 6 times and then 2. By a formula the training doesn't use, flicks of the test strangers' hands are found 73% of the time instead of 20%, but both formulas have the same author.
+- The swings are computed too, and so is the left hand: every own recording is of a right hand. `python tools/capture.py --script everyday --hand left` records what is missing, without cues.
+- The 18 test recordings have helped to choose three trainings by now, so their numbers flatter it a little.

@@ -98,10 +98,10 @@ The camera's picture is read in memory and thrown away. Nothing is recorded, not
 
 | | Result | Measured on |
 |---|---|---|
-| Hand shapes named correctly | 93.9% or more for every shape | Recordings the models never trained on |
-| Swipes found | 98.6% of 419 | The same |
-| Swipes counted that were really meant | 93.4% | The same |
-| Swipes counted while only pointing | About one every two minutes | 20 people of [IPN Hand](https://gibranbenitez.github.io/IPN_Hand/) the models never saw |
+| Hand shapes named correctly | 96.3%; the weakest, a relaxed hand, 90.9% | Recordings the models never trained on |
+| Swipes found | 98.3% of 419 | The same |
+| Swipes counted that were really meant | 95.2% | The same |
+| Swipes counted while only pointing | About one every six minutes | 20 people of [IPN Hand](https://gibranbenitez.github.io/IPN_Hand/) the models never saw |
 | Time to find the hand in a picture | 11 ms, at 30 pictures a second | A 4-core laptop without a graphics card |
 
 The recorded swipes come from only two people, and helped to choose the swipe rule and the model. Other hands, cameras and rooms may do worse.
