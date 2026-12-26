@@ -120,13 +120,13 @@ Recording takes about 10 minutes a person, at their own pace, and keeps landmark
 python tools/record_gestures.py --participant P1
 ```
 
-List the recordings in [dataset/recordings.toml](../dataset/recordings.toml), build the dataset, and run [notebooks/train_gestures.ipynb](../notebooks/train_gestures.ipynb) on Kaggle or Colab with that file:
+List the recordings in [dataset/recordings.toml](../dataset/recordings.toml), and build the dataset:
 
 ```powershell
 python tools/build_dataset.py    # -> %LOCALAPPDATA%\Yeddin\datasets\yeddin-<date>.npz
 ```
 
-That makes the pose model. The swipe model is trained on this computer, also with the hands of people who never recorded anything: the four commands are in [DATASET.md](DATASET.md#people-who-never-swipe).
+Both models are trained on this computer, also with the hands of people who never recorded anything: the commands are in [DATASET.md](DATASET.md#people-who-never-swipe-or-click). [notebooks/train_gestures.ipynb](../notebooks/train_gestures.ipynb) trained the first ones, on Kaggle or Colab.
 
 Then test the models on recordings they never saw (the `[[test]]` entries), the way the app runs them, with either swipe rule:
 

@@ -128,13 +128,15 @@ Output, one `.npz` in `%LOCALAPPDATA%\Yeddin\datasets\`:
 | `motion_group` | (M,) str | `<participant>/<session>/<segment>` |
 | `meta` | JSON string | Format, creation time, features version, window settings, class names, sources (file, SHA-256, participant, session, kinds used), swipes left out, how many `none` windows came from returns and pauses |
 
-The swipe model is trained with `tools/train_swipes.py` on a computer without a graphics card, on this dataset and on the hands of 30 people who never swipe (see [below](#people-who-never-swipe)). The file it writes holds none of the recordings: the hands in its self-check are strangers' hands, moved by a formula.
+Each cued swipe is there twice more with the hand **swinging back** first (`.../wound1`), as people do before a flick when nobody tells them "now"; the swing itself and the moments before it are `none` (`.../winding1`, `.../before`). See DIFFICULTIES.md, 2026-12-26.
 
-The notebook `notebooks/train_gestures.ipynb` trains the pose model on it, and a first version of the swipe model (Kaggle or Colab). Its cross-validation holds out whole people when there are several with every class, else whole sessions, else whole segments. For each model it saves:
+Both models are trained on a computer without a graphics card, with `tools/train_poses.py` and `tools/train_swipes.py`, on this dataset and on the hands of 30 other people (see [below](#people-who-never-swipe-or-click)). The files they write hold none of the recordings: the hands in their self-checks are strangers' hands.
+
+The notebook `notebooks/train_gestures.ipynb` trained the first versions of both (Kaggle or Colab). Its cross-validation holds out whole people when there are several with every class, else whole sessions, else whole segments. For each model it saves:
 - `yeddin_<kind>.npz`, what the app runs with NumPy: the layer list, the weights, and a self-check (real samples with Keras's outputs for them). The app refuses a model whose outputs on those samples differ from Keras's;
 - `yeddin_<kind>.keras` and `.tflite`, for further work and reference.
 
-`yeddin_models.json` holds the classes, settings and cross-validated scores of both models.
+`yeddin_models.json` in the app says from what both models were made, and how they did.
 
 ## Testing the models on recordings they never saw
 
@@ -161,9 +163,9 @@ Models are retrained and improved until all three pass. The first models scored 
 
 The app keeps its hand-written rules until a model does clearly better on these recordings.
 
-## People who never swipe
+## People who never swipe or click
 
-`tools/strangers.py` plays the pointing hands of [IPN Hand](https://gibranbenitez.github.io/IPN_Hand/) through the swipe rule. Nobody swipes there, so every swipe it sees is a mistake. Put the annotations, the hand points and `metadata.csv` from the dataset's page in one folder.
+`tools/strangers.py` plays the pointing hands of [IPN Hand](https://gibranbenitez.github.io/IPN_Hand/) through the swipe rule, and through the whole app in mouse mode. Nobody swipes or clicks there, so every swipe and click it sees is a mistake. Put the annotations, the hand points and `metadata.csv` from the dataset's page in one folder.
 
 ```powershell
 python tools/strangers.py D:/IPN                          # the 20 people kept for testing
@@ -171,13 +173,25 @@ python tools/strangers.py D:/IPN --windows D:/none.npz    # examples of "none" f
 python tools/other_hands.py D:/IPN                        # recorded swipes, done by the hands of those 20
 python tools/other_hands.py D:/IPN --train D:/yeddin.npz --out D:/lent.npz    # the same for training, by the other 30
 python tools/train_swipes.py D:/yeddin.npz --strangers D:/none.npz --lent D:/lent.npz --out D:/yeddin_motion.npz
+python tools/train_poses.py D:/yeddin.npz --strangers D:/IPN --out D:/yeddin_pose.npz
 ```
 
 `none.npz` holds some moments of each person and every one that fools the model in the app. The model in the app now was trained with those that fooled the model of 1.3.1 (`--model`).
 
-A model that meets strangers only as "none" learns to ignore strangers. So the second file has to go with the first (docs/DIFFICULTIES.md, 2026-12-25).
+A model that meets strangers only as "none" learns to ignore strangers. So the second file has to go with the first (docs/DIFFICULTIES.md, 2026-12-25). For the poses, the recorded hands are used once more with the finger lengths of those people, for the same reason.
 
 IPN Hand: G. Benitez-Garcia, J. Olivares-Mercado, G. Sanchez-Perez, K. Yanai, "IPN Hand: A Video Dataset and Benchmark for Real-Time Continuous Hand Gesture Recognition", ICPR 2020. Its hand points: G. Benitez-Garcia, J. Olivares-Mercado, G. Sanchez-Perez, H. Takahashi, "IPN HandS: Efficient Annotation Tool and Dataset for Skeleton-Based Hand Gesture Recognition", Applied Sciences 15(11), 6321, 2025. Both [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+## Everyday use
+
+Cued swipes start from a hand that waits for the cue. This records flicks, fast pointing, clicks and drags without one, 4 minutes with each hand, points of the hand only:
+
+```powershell
+python tools/capture.py --script everyday --hand right
+python tools/capture.py --script everyday --hand left
+```
+
+The files go to `%LOCALAPPDATA%/Yeddin/captures/`.
 
 ## Earlier tuning captures
 

@@ -1,10 +1,9 @@
 """The trained gesture models shipped inside the package (``src/yeddin/models``).
 
-The pose model is round 15 (docs/DIFFICULTIES.md), trained in ``notebooks/train_gestures.ipynb``. The swipe model was
-trained by ``tools/train_swipes.py`` on the same recordings and on hands of IPN Hand (docs/DATASET.md).
-``yeddin_models.json`` says from what each was made. Each file is checked against a pinned SHA-256 before it is loaded,
-then ``GestureModel.load`` runs its own self-check (its outputs against Keras's), so neither a damaged file nor a
-swapped one reaches the app. Replacing a model means replacing the file and its hash here.
+They are trained by ``tools/train_poses.py`` and ``tools/train_swipes.py``, on our recordings and on hands of IPN Hand
+(docs/DATASET.md). ``yeddin_models.json`` says from what each was made. Each file is checked against a pinned SHA-256
+before it is loaded, then ``GestureModel.load`` runs its own self-check (its outputs against Keras's), so neither a
+damaged file nor a swapped one reaches the app. Replacing a model means replacing the file and its hash here.
 """
 
 from __future__ import annotations
@@ -22,7 +21,7 @@ class BundledModel:
     sha256: str
 
 
-POSE_MODEL = BundledModel("yeddin_pose.npz", "78f069c8897ae2dfb926096d0cab70c45d8ccb11f89d8eebff08e50067965e14")
+POSE_MODEL = BundledModel("yeddin_pose.npz", "2a76411eb89c2105d8f226ffaeec6b5a948ce067096d4e543c3b283407c10e67")
 MOTION_MODEL = BundledModel("yeddin_motion.npz", "b8d0301cdb3d59f4c325df0606231874bb57f5bba0fd9a4493138056f95cc8d9")
 
 

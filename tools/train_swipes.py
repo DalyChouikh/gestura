@@ -9,7 +9,7 @@ movements for swipes several times a minute. LENT is what `tools/other_hands.py 
 done by the hands of those people. Without it, the model ignores every hand it doesn't know (docs/DIFFICULTIES.md,
 2026-12-25).
 
-The networks and the random changes are those of notebooks/train_gestures.ipynb, which still trains the pose model.
+The networks and the random changes are those of notebooks/train_gestures.ipynb, where the first models were trained.
 Two things differ: the changed copies are made as they are needed instead of all being held in memory, and the learning
 rate falls during the training, so that 12 rounds do instead of 60.
 """

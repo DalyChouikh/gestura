@@ -91,13 +91,14 @@ def with_fingers(x: Array, ratio: Array) -> Array:
 
 
 def clear_shapes(x: Array) -> dict[str, Array]:
-    """Which hands are an open palm, a fist or a V sign beyond doubt."""
+    """Which hands are an open palm, a fist or a V sign beyond doubt. An open palm is spread: with its fingers close
+    together, it is how some people hold a relaxed hand."""
     reach = np.linalg.norm(hands(x)[:, _TIPS], axis=2)
     thumb, index, middle, _, pinky = Landmark.THUMB_TIP, *_TIPS
     up, down = reach[:, :2] > 1.65, reach[:, 2:] < 0.95
     free = np.minimum(apart(x, thumb, index), apart(x, thumb, middle)) > 0.5
     return {
-        "open_palm": (reach > 1.6).all(axis=1) & (apart(x, thumb, index) > 0.75) & (apart(x, index, pinky) > 0.85),
+        "open_palm": (reach > 1.6).all(axis=1) & (apart(x, thumb, index) > 0.9) & (apart(x, index, pinky) > 1.0),
         "fist": (reach < 0.9).all(axis=1),
         "two_fingers": up.all(axis=1) & down.all(axis=1) & (apart(x, index, middle) > 0.4) & free,
     }
